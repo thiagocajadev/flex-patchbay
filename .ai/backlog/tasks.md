@@ -10,15 +10,6 @@
 
 <!-- - [TODO] description -->
 
-### Epic 1: Foundation
-
-> Before the first task: the dev machine runs Node v24.22.1 with no version manager, and two sibling repositories pin `engines.node` to `24.x`. The developer decides how Node 26 gets installed (a version manager such as `fnm`, or a global upgrade).
-
-- [TODO] feat: scaffold the npm package on the stack declared in `stack.md`, with the `flex-patchbay` bin and the build, test and lint commands, and fill `pattern`, `entry`, `test`, `lint` and `build` in `context.md`
-- [TODO] feat: wire the version bump as `npm run bump` and create `CHANGELOG.md` with an `## [Unreleased]` block
-- [TODO] feat: add the CI workflow that runs test and lint on every push
-- [TODO] feat: resolve the per-user settings folder and load `.env` and the settings file from it, with errors that name the file, the key and the fix
-
 ### Epic 2: Domain
 
 - [TODO] feat: define the canonical conversation model (messages, tool calls, tool results, stream events, usage) that every protocol adapter translates to and from
@@ -63,10 +54,12 @@
 - [TODO] feat: write the README and one setup guide per harness (Claude Code, Codex, Hermes)
 - [TODO] feat: ship example settings for the pairings Hermes + Claude, Claude Code + Nemotron and Codex + Mistral
 - [TODO] feat: write the provider notes: free-tier limits with the date checked, and the data-use terms of each provider
+- [TODO] docs: choose the license and set `license` in `package.json`. Epic 1 left the field out because the choice is the developer's
 - [TODO] feat: publish the first release to npm as `flex-patchbay`
 
 ## Done
 
 <!-- - [DONE] description -->
 
+- [DONE] feat: Epic 1, Foundation, on 2026-11-21. The `flex-patchbay` package scaffold (bin with `--version` and `--help`, `tsc` and Vite build, Vitest, Biome), `npm run bump` from a versioned `scripts/bump.mjs`, the CI workflow (Ubuntu and Windows, Node 24 and 26), and settings loading from the per-user folder with errors that name the file, the line or key, and the fix. Node 26 installed by a global winget upgrade. A fresh-context review found three parsing bugs in the loader, fixed before END.
 - [DONE] land: project inception on 2026-11-21. Vision, decisions, release `manual` and eol `lf` in `context.md`; stack in `stack.md`; 7 epics in this file; `.gitattributes` and `.editorconfig` from the LF recipe; `CHANGELOG.md` opened. No version yet: the first bump runs once Epic 1 creates `package.json`.

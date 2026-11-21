@@ -16,3 +16,7 @@ tmp/
 temp/
 
 # <<< spec-driven-guide
+
+# Build output and dependencies
+node_modules/
+dist/

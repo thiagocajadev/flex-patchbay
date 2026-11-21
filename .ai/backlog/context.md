@@ -1,8 +1,8 @@
 # flex-patchbay: an npm package that runs a local proxy and a settings page, connecting any agent harness to any model provider with fallback across free tiers
 
 stack: declared in .ai/backlog/stack.md
-pattern: [architecture pattern]
-entry: [main entry point file]
+pattern: Lite flavor in one package. `src/server/` holds the CLI, the proxy and the settings logic, compiled by `tsc` to `dist/server/`. `src/web/` is the Vite root of the settings page, built to `dist/web/`. Only `dist/` ships to npm.
+entry: `src/server/cli.start.ts`, the `flex-patchbay` bin (`dist/server/cli.start.js` once built). It runs directly with `node src/server/cli.start.ts` in development.
 
 ## Vision
 
@@ -14,11 +14,11 @@ entry: [main entry point file]
 
 > Phase TEST runs these by name. Without them the agent rediscovers the build on every cycle.
 
-test: [command that runs the full suite]
-lint: [command that lints and auto-fixes]
-build: [command that produces the artifact, or `none`]
+test: `npm test` (Vitest, `src/**/*.test.ts`)
+lint: `npm run lint` (Biome with auto-fix, then `tsc` typecheck of server and web). CI runs `npm run lint:ci`, the same checks without writing.
+build: `npm run build` (`tsc` for the server, then `vite build` for the page)
 release: `manual`. Solo development for now (developer, 2026-11-21): the bump runs locally and the release commit carries the version. See `versioning.md`, `VersionControl`.
-bump: `node .ai/kit/tooling/scripts/bump.mjs <type>`. It writes the version to the `package.json` that Epic 1 creates, and Epic 1 wires it as `npm run bump <type>`.
+bump: `npm run bump <type>`, which runs `scripts/bump.mjs`, a versioned copy of `.ai/kit/tooling/scripts/bump.mjs`, so a fresh clone bumps without `restore`.
 eol: `lf`, declared by `.gitattributes` (`* text=auto eol=lf`) and `.editorconfig`. Every checkout is LF, `core.autocrlf` included, so code never normalizes CRLF. The same file keeps `.bat` and `.cmd` on CRLF.
 
 ## Decisions
