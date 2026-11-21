@@ -1,6 +1,6 @@
 {
   "name": "flex-patchbay",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A local proxy and settings page that connect any agent harness to any model provider, with fallback across free tiers.",
   "type": "module",
   "bin": {
@@ -19,6 +19,7 @@
     "build:web": "vite build",
     "test": "vitest run",
     "test:watch": "vitest",
+    "smoke:providers": "node scripts/provider.smoke.ts",
     "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json",
     "lint": "biome check --write . && npm run typecheck",
     "lint:ci": "biome check . && npm run typecheck",

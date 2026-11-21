@@ -4,6 +4,6 @@
     "rootDir": ".",
     "noEmit": true
   },
-  "include": ["src/server", "vite.config.ts", "vitest.config.ts"],
+  "include": ["src/server", "scripts/provider.smoke.ts", "vite.config.ts", "vitest.config.ts"],
   "exclude": []
 }

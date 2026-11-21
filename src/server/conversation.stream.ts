@@ -12,11 +12,20 @@ type StreamResult<Value> = { isOk: true; value: Value } | { isOk: false; error: 
 type PartDraft =
   | { kind: "text"; text: string; isClosed: boolean }
   | { kind: "reasoning"; text: string; signature?: string; isClosed: boolean }
+  | { kind: "redacted_reasoning"; data: string; isClosed: boolean }
   | { kind: "tool_call"; id: string; name: string; inputJson: string; isClosed: boolean };
 
 type PartEvent = Extract<
   StreamEvent,
-  { type: "text_delta" | "reasoning_delta" | "tool_call_start" | "tool_call_delta" | "part_end" }
+  {
+    type:
+      | "text_delta"
+      | "reasoning_delta"
+      | "redacted_reasoning"
+      | "tool_call_start"
+      | "tool_call_delta"
+      | "part_end";
+  }
 >;
 
 type MessageEnd = Extract<StreamEvent, { type: "message_end" }>;
@@ -83,6 +92,8 @@ function applyPartEvent(
       return appendText(parts, { index: event.index, kind: "text", text: event.text });
     case "reasoning_delta":
       return appendReasoning(parts, event);
+    case "redacted_reasoning":
+      return startRedactedReasoning(parts, event);
     case "tool_call_start":
       return startToolCall(parts, event);
     case "tool_call_delta":
@@ -108,7 +119,7 @@ function appendText(parts: Map<number, PartDraft>, delta: TextDelta): StreamFail
     return failure;
   }
 
-  if (existing.kind !== "tool_call") {
+  if (existing.kind === "text" || existing.kind === "reasoning") {
     existing.text = `${existing.text}${text}`;
   }
 
@@ -131,6 +142,24 @@ function appendReasoning(
   }
 
   return failure;
+}
+
+function startRedactedReasoning(
+  parts: Map<number, PartDraft>,
+  event: Extract<StreamEvent, { type: "redacted_reasoning" }>,
+): StreamFailure | undefined {
+  if (parts.has(event.index)) {
+    const reusedIndex = {
+      reason: "redacted_reasoning reuses an index already open",
+      index: event.index,
+    };
+
+    return reusedIndex;
+  }
+
+  parts.set(event.index, { kind: "redacted_reasoning", data: event.data, isClosed: false });
+
+  return undefined;
 }
 
 function startToolCall(
@@ -260,6 +289,13 @@ function finishPart(
     const toolCall = finishToolCall(draft, index);
 
     return toolCall;
+  }
+
+  if (draft.kind === "redacted_reasoning") {
+    const part: AssistantPart = { type: "redacted_reasoning", data: draft.data, origin: protocol };
+    const finished: StreamResult<AssistantPart> = { isOk: true, value: part };
+
+    return finished;
   }
 
   const part: AssistantPart =

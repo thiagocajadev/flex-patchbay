@@ -34,6 +34,13 @@ describe("PROVIDER_PRESETS", () => {
 
     expect(actualIds).toEqual(expectedIds);
   });
+
+  it("offers the two current GPT-OSS models in the free Groq preset", () => {
+    const expectedModels = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"];
+    const actualModels = PROVIDER_PRESETS.find((preset) => preset.id === "groq")?.models;
+
+    expect(actualModels).toEqual(expectedModels);
+  });
 });
 
 describe("buildProviderRegistry", () => {

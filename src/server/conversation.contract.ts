@@ -15,6 +15,8 @@ type ImagePart = { type: "image"; source: ImageSource };
 // why: a signature is only valid on the protocol that issued it, so adapters drop it elsewhere
 type ReasoningPart = { type: "reasoning"; text: string; signature?: string; origin: WireProtocol };
 
+type RedactedReasoningPart = { type: "redacted_reasoning"; data: string; origin: WireProtocol };
+
 type ToolCallPart = { type: "tool_call"; id: string; name: string; input: Record<string, unknown> };
 
 type ToolResultPart = {
@@ -26,7 +28,7 @@ type ToolResultPart = {
 
 type UserPart = TextPart | ImagePart | ToolResultPart;
 
-type AssistantPart = TextPart | ReasoningPart | ToolCallPart;
+type AssistantPart = TextPart | ReasoningPart | RedactedReasoningPart | ToolCallPart;
 
 type ContentPart = UserPart | AssistantPart;
 
@@ -76,6 +78,7 @@ type StreamEvent =
   | { type: "message_start"; id: string; model: string; protocol: UpstreamProtocol }
   | { type: "text_delta"; index: number; text: string }
   | { type: "reasoning_delta"; index: number; text: string; signature?: string }
+  | { type: "redacted_reasoning"; index: number; data: string }
   | { type: "tool_call_start"; index: number; id: string; name: string }
   | { type: "tool_call_delta"; index: number; inputJson: string }
   | { type: "part_end"; index: number }
@@ -92,6 +95,7 @@ export type {
   Message,
   ReasoningPart,
   ReasoningRequest,
+  RedactedReasoningPart,
   StopReason,
   StreamEvent,
   TextPart,

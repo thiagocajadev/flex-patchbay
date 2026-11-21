@@ -8,6 +8,15 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Fixed
 
+## [0.3.0] - 2026-11-21
+
+### Added
+
+- Wire contracts for Claude Code, Codex and Hermes, plus the eight provider presets, recorded with request, streaming, error and model-list behavior in `docs/wire-contracts.md`.
+- A shared upstream streaming layer with SSE parsing, failure classification and secret redaction, including full short keys and echoed key fragments.
+- OpenAI-compatible and Anthropic Messages upstream clients that map canonical conversations, tool calls, reasoning and usage to streaming provider requests and responses. Anthropic redacted thinking survives a tool-use round trip.
+- A provider check that validates configured keys, lists available models where supported, and uses a one-token completion where a private model list is unavailable. `npm run smoke:providers` runs the optional live check. The default Groq preset now contains the two supported GPT-OSS models for free and developer tiers.
+
 ## [0.2.0] - 2026-11-21
 
 ### Added

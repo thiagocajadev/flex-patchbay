@@ -73,12 +73,7 @@ const PROVIDER_PRESETS: readonly Provider[] = [
     protocol: "openai-chat",
     baseUrl: "https://api.groq.com/openai/v1",
     keyVariable: "GROQ_API_KEY",
-    models: [
-      "openai/gpt-oss-120b",
-      "openai/gpt-oss-20b",
-      "llama-3.3-70b-versatile",
-      "llama-3.1-8b-instant",
-    ],
+    models: ["openai/gpt-oss-120b", "openai/gpt-oss-20b"],
     tier: "free",
   },
   {

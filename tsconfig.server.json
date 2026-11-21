@@ -11,5 +11,5 @@
     "outDir": "dist/server"
   },
   "include": ["src/server"],
-  "exclude": ["src/server/**/*.test.ts"]
+  "exclude": ["src/server/**/*.test.ts", "src/server/**/*.fixtures.ts"]
 }

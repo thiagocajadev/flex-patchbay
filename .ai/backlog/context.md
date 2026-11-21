@@ -26,7 +26,8 @@ eol: `lf`, declared by `.gitattributes` (`* text=auto eol=lf`) and `.editorconfi
 - No MVP cut: the developer wants a complete project, so every harness protocol and both upstream protocols ship in the first release.
 - Simple and easy to configure is the main requirement: one command starts the package, and the settings page replaces hand-edited files.
 - Distribution is an npm package, run with one command.
-- Keys live in a `.env` file that the settings page writes and a person can still edit by hand.
+- Keys live in a `.env` file that the settings page writes and a person can still edit by hand. Under review: the Epic 6 task that encrypts keys at rest settles whether this stays.
+- Every key and secret the project handles is kept from leaking: a key never travels in a URL, an error, a log line or a settings API response, and an upstream error that echoes a key is redacted before it goes anywhere (developer, 2026-11-21). Each epic applies this rule to the code it builds.
 - Providers are data, not code: a preset or a settings entry (base URL, key variable, model ids) adds one. Free tiers appear and disappear within months, as GitHub Models (retired 2026-07-30) and Cerebras (free tier replaced by a card-gated trial) showed.
 - One key per provider: the project does not rotate keys or accounts to multiply a free quota.
 - `alishahryar1/free-claude-code` is the reference for the experience only. It is AGPL-3.0-only, and no code from it enters this repository.
