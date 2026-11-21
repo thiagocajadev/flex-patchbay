@@ -1,0 +1,184 @@
+import { describe, expect, it } from "vitest";
+import { validateSections } from "./settings.validate.ts";
+
+const FILE = "/home/dev/.config/flex-patchbay/settings.json";
+
+function errorOf(parsed: Record<string, unknown>) {
+  const result = validateSections(FILE, parsed);
+  const error = result.isOk ? undefined : result.error;
+
+  return error;
+}
+
+describe("validateSections", () => {
+  it("reads absent sections as empty lists", () => {
+    const expected = { isOk: true, value: { providers: [], routes: [] } };
+    const actual = validateSections(FILE, { version: 1 });
+
+    expect(actual).toEqual(expected);
+  });
+
+  it("accepts a preset override, a custom provider and routes that use both", () => {
+    const parsed = {
+      providers: [
+        { id: "groq", models: ["openai/gpt-oss-120b"] },
+        {
+          id: "local-ollama",
+          label: "Ollama",
+          protocol: "openai-chat",
+          baseUrl: "http://127.0.0.1:11434/v1",
+          keyVariable: "OLLAMA_API_KEY",
+          models: ["qwen3:8b"],
+          tier: "free",
+        },
+      ],
+      routes: [
+        {
+          model: "claude-*",
+          chain: [
+            { provider: "local-ollama", model: "qwen3:8b" },
+            { provider: "groq", model: "openai/gpt-oss-120b" },
+          ],
+        },
+      ],
+    };
+
+    const expected = { isOk: true, value: parsed };
+    const actual = validateSections(FILE, parsed);
+
+    expect(actual).toEqual(expected);
+  });
+
+  it("names the chain entry whose provider is unknown", () => {
+    const parsed = {
+      routes: [
+        { model: "*", chain: [{ provider: "groq", model: "openai/gpt-oss-20b" }] },
+        { model: "gpt-6", chain: [{ provider: "groqq", model: "openai/gpt-oss-20b" }] },
+      ],
+    };
+
+    const expectedKey = "routes[1].chain[0].provider";
+    const expectedReason = 'found "groqq", which is neither a preset nor an entry of "providers"';
+    const actual = errorOf(parsed);
+
+    expect(actual?.key).toBe(expectedKey);
+    expect(actual?.reason).toBe(expectedReason);
+  });
+
+  it("names the missing fields of a custom provider", () => {
+    const parsed = {
+      providers: [{ id: "my-proxy", label: "My proxy", protocol: "openai-chat", models: [] }],
+    };
+
+    const expected = {
+      file: FILE,
+      key: "providers[0]",
+      reason: '"my-proxy" is not a preset, and a custom provider needs baseUrl, keyVariable, tier',
+      fix: "add the missing fields, or use the id of a preset: nvidia-nim, openrouter, groq, mistral, cerebras, cloudflare, google, anthropic",
+    };
+    const actual = errorOf(parsed);
+
+    expect(actual).toEqual(expected);
+  });
+
+  it.each([
+    [{ providers: {} }, "providers", "found {}, expected a list of providers"],
+    [{ providers: null }, "providers", "found null, expected a list of providers"],
+    [{ routes: null }, "routes", "found null, expected a list of routes"],
+    [
+      { providers: [{ id: "my-proxy", baseUrl: "https://{account-id}.example/v1" }] },
+      "providers[0].baseUrl",
+      'found "https://{account-id}.example/v1", expected a URL starting with https:// or http://, with {VARIABLE} placeholders only',
+    ],
+    [
+      { routes: [{ model: "claude *", chain: [] }] },
+      "routes[0].model",
+      'found "claude *", expected a model name with no spaces, optionally ending in "*", or "*" alone',
+    ],
+    [
+      { providers: [{ id: "Groq Cloud" }] },
+      "providers[0].id",
+      'found "Groq Cloud", expected an id of lowercase letters, digits and dashes',
+    ],
+    [
+      { providers: [{ id: "groq", protocol: "openai" }] },
+      "providers[0].protocol",
+      'found "openai", expected "openai-chat" or "anthropic-messages"',
+    ],
+    [
+      { providers: [{ id: "groq", baseUrl: "api.groq.com" }] },
+      "providers[0].baseUrl",
+      'found "api.groq.com", expected a URL starting with https:// or http://, with {VARIABLE} placeholders only',
+    ],
+    [
+      { providers: [{ id: "groq", tier: "freemium" }] },
+      "providers[0].tier",
+      'found "freemium", expected "free" or "paid"',
+    ],
+    [
+      { routes: [{ model: "claude-*-latest", chain: [] }] },
+      "routes[0].model",
+      'found "claude-*-latest", expected a model name with no spaces, optionally ending in "*", or "*" alone',
+    ],
+    [
+      { routes: [{ model: "*", chain: [] }] },
+      "routes[0].chain",
+      "found [], expected a non-empty list of provider and model entries",
+    ],
+    [
+      { routes: [{ model: "*", chain: [{ provider: "groq" }] }] },
+      "routes[0].chain[0].model",
+      "found no value, expected a model id",
+    ],
+  ])("rejects %j at %s", (parsed, expectedKey, expectedReason) => {
+    const actual = errorOf(parsed);
+
+    expect(actual?.key).toBe(expectedKey);
+    expect(actual?.reason).toBe(expectedReason);
+  });
+
+  it("rejects a top-level section it does not know, so a typo is not ignored", () => {
+    const parsed = { version: 1, routs: [] };
+
+    const expected = {
+      file: FILE,
+      key: "routs",
+      reason: '"routs" is not a known field',
+      fix: "remove it, or use one of: version, providers, routes",
+    };
+    const actual = errorOf(parsed);
+
+    expect(actual).toEqual(expected);
+  });
+
+  it("rejects a field it does not know, so a typo is not ignored", () => {
+    const parsed = { providers: [{ id: "groq", baseURL: "https://api.groq.com/openai/v1" }] };
+
+    const expected = {
+      file: FILE,
+      key: "providers[0].baseURL",
+      reason: '"baseURL" is not a known field',
+      fix: "remove it, or use one of: id, label, protocol, baseUrl, keyVariable, models, tier",
+    };
+    const actual = errorOf(parsed);
+
+    expect(actual).toEqual(expected);
+  });
+
+  it.each([
+    [{ providers: [{ id: "groq" }, { id: "groq" }] }, "providers[1].id"],
+    [
+      {
+        routes: [
+          { model: "*", chain: [{ provider: "groq", model: "a" }] },
+          { model: "*", chain: [{ provider: "groq", model: "b" }] },
+        ],
+      },
+      "routes[1].model",
+    ],
+  ])("rejects a repeated entry in %j", (parsed, expectedKey) => {
+    const actual = errorOf(parsed);
+
+    expect(actual?.key).toBe(expectedKey);
+  });
+});

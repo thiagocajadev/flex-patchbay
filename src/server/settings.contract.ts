@@ -1,5 +1,10 @@
+import type { ProviderSetting } from "./provider.registry.ts";
+import type { RouteSetting } from "./route.resolve.ts";
+
 type SettingsFile = {
   version: 1;
+  providers: ProviderSetting[];
+  routes: RouteSetting[];
 };
 
 type LoadedSettings = {

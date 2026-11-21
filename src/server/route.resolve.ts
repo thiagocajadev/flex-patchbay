@@ -1,0 +1,176 @@
+import type { UpstreamProtocol } from "./conversation.contract.ts";
+import type { ChainEntry, CooldownTracker } from "./fallback.policy.ts";
+import {
+  type Connection,
+  type Provider,
+  type ProviderRegistry,
+  type ProviderTier,
+  resolveConnection,
+} from "./provider.registry.ts";
+
+type RouteSetting = { model: string; chain: ChainEntry[] };
+
+type ResolvedEntry = {
+  provider: string;
+  model: string;
+  protocol: UpstreamProtocol;
+  baseUrl: string;
+  apiKey: string;
+  tier: ProviderTier;
+};
+
+type CoolingEntry = ChainEntry & { endsAt: number };
+
+type RouteFailure = { reason: string; fix: string; coolingEntries?: CoolingEntry[] };
+
+type RouteResult = { isOk: true; value: ResolvedEntry[] } | { isOk: false; error: RouteFailure };
+
+type RouteRequest = {
+  requestedModel: string;
+  routes: readonly RouteSetting[];
+  registry: ProviderRegistry;
+  keys: Readonly<Record<string, string>>;
+  cooldowns: CooldownTracker;
+};
+
+const WILDCARD = "*";
+
+function resolveRoute(request: RouteRequest): RouteResult {
+  const route = findRoute(request.routes, request.requestedModel);
+
+  if (route === undefined) {
+    const noRoute = failRoute({
+      reason: `no route matches the model "${request.requestedModel}"`,
+      fix: `add a route for "${request.requestedModel}", or a catch-all route with the model "*"`,
+    });
+
+    return noRoute;
+  }
+
+  const configuredEntries = selectConfiguredEntries(route, request);
+
+  if (configuredEntries.length === 0) {
+    const noProvider = failRoute({
+      reason: `no provider of the route "${route.model}" is set up in .env, so the model "${request.requestedModel}" has no answer`,
+      fix: `in .env, set ${describeMissingSetup(route, request)}`,
+    });
+
+    return noProvider;
+  }
+
+  const resolved = excludeCoolingEntries(route, configuredEntries, request.cooldowns);
+
+  return resolved;
+}
+
+function findRoute(
+  routes: readonly RouteSetting[],
+  requestedModel: string,
+): RouteSetting | undefined {
+  const exactRoute = routes.find((route) => route.model === requestedModel);
+
+  if (exactRoute !== undefined) {
+    return exactRoute;
+  }
+
+  const matchingPatterns = routes
+    .filter((route) => route.model.endsWith(WILDCARD))
+    .filter((route) => requestedModel.startsWith(route.model.slice(0, -WILDCARD.length)));
+  const longestPattern = matchingPatterns.reduce<RouteSetting | undefined>(
+    (longest, route) =>
+      longest === undefined || route.model.length > longest.model.length ? route : longest,
+    undefined,
+  );
+
+  return longestPattern;
+}
+
+function selectConfiguredEntries(route: RouteSetting, request: RouteRequest): ResolvedEntry[] {
+  const configuredEntries: ResolvedEntry[] = [];
+
+  for (const entry of route.chain) {
+    const provider = request.registry.get(entry.provider);
+    const connection =
+      provider === undefined ? undefined : resolveConnection(provider, request.keys);
+
+    if (provider !== undefined && connection?.isOk) {
+      configuredEntries.push(toResolvedEntry(provider, entry.model, connection.value));
+    }
+  }
+
+  return configuredEntries;
+}
+
+function toResolvedEntry(provider: Provider, model: string, connection: Connection): ResolvedEntry {
+  const resolvedEntry: ResolvedEntry = {
+    provider: provider.id,
+    model,
+    protocol: provider.protocol,
+    baseUrl: connection.baseUrl,
+    apiKey: connection.apiKey,
+    tier: provider.tier,
+  };
+
+  return resolvedEntry;
+}
+
+function excludeCoolingEntries(
+  route: RouteSetting,
+  entries: readonly ResolvedEntry[],
+  cooldowns: CooldownTracker,
+): RouteResult {
+  const availableEntries = entries.filter((entry) => cooldowns.cooldownEndsAt(entry) === undefined);
+
+  if (availableEntries.length > 0) {
+    const available: RouteResult = { isOk: true, value: availableEntries };
+
+    return available;
+  }
+
+  const coolingEntries = entries.map((entry) => ({
+    provider: entry.provider,
+    model: entry.model,
+    endsAt: cooldowns.cooldownEndsAt(entry) ?? 0,
+  }));
+  const allCooling = failRoute({
+    reason: `every provider of the route "${route.model}" is cooling down: ${describeCooling(coolingEntries)}`,
+    fix: "wait until the first cooldown ends, or add another provider to the route",
+    coolingEntries,
+  });
+
+  return allCooling;
+}
+
+function describeCooling(coolingEntries: readonly CoolingEntry[]): string {
+  const descriptions = coolingEntries.map(
+    (entry) => `${entry.provider} ${entry.model} until ${new Date(entry.endsAt).toISOString()}`,
+  );
+  const description = descriptions.join(", ");
+
+  return description;
+}
+
+function describeMissingSetup(route: RouteSetting, request: RouteRequest): string {
+  const providerIds = [...new Set(route.chain.map((entry) => entry.provider))];
+  const descriptions = providerIds.map((providerId) => {
+    const provider = request.registry.get(providerId);
+    const connection =
+      provider === undefined ? undefined : resolveConnection(provider, request.keys);
+    const missing = connection?.isOk === false ? connection.missingVariables.join(" and ") : "";
+    const described = `${missing} for ${providerId}`;
+
+    return described;
+  });
+  const listed = descriptions.join(", or ");
+
+  return listed;
+}
+
+function failRoute(error: RouteFailure): RouteResult {
+  const failed: RouteResult = { isOk: false, error };
+
+  return failed;
+}
+
+export type { CoolingEntry, ResolvedEntry, RouteFailure, RouteResult, RouteSetting };
+export { resolveRoute };

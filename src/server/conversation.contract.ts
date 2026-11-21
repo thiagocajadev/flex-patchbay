@@ -1,0 +1,106 @@
+type InboundProtocol = "anthropic-messages" | "openai-chat" | "openai-responses";
+
+type UpstreamProtocol = "anthropic-messages" | "openai-chat";
+
+type WireProtocol = InboundProtocol | UpstreamProtocol;
+
+type TextPart = { type: "text"; text: string };
+
+type ImageSource =
+  | { kind: "base64"; mediaType: string; data: string }
+  | { kind: "url"; url: string };
+
+type ImagePart = { type: "image"; source: ImageSource };
+
+// why: a signature is only valid on the protocol that issued it, so adapters drop it elsewhere
+type ReasoningPart = { type: "reasoning"; text: string; signature?: string; origin: WireProtocol };
+
+type ToolCallPart = { type: "tool_call"; id: string; name: string; input: Record<string, unknown> };
+
+type ToolResultPart = {
+  type: "tool_result";
+  toolCallId: string;
+  content: (TextPart | ImagePart)[];
+  isError: boolean;
+};
+
+type UserPart = TextPart | ImagePart | ToolResultPart;
+
+type AssistantPart = TextPart | ReasoningPart | ToolCallPart;
+
+type ContentPart = UserPart | AssistantPart;
+
+type Message =
+  | { role: "user"; content: UserPart[] }
+  | { role: "assistant"; content: AssistantPart[] };
+
+type ToolDefinition = { name: string; description?: string; inputSchema: Record<string, unknown> };
+
+type ToolChoice = "auto" | "none" | "required" | { name: string };
+
+type ReasoningRequest = { effort?: "low" | "medium" | "high"; budgetTokens?: number };
+
+type ConversationRequest = {
+  model: string;
+  system?: string;
+  messages: Message[];
+  tools?: ToolDefinition[];
+  toolChoice?: ToolChoice;
+  maxOutputTokens?: number;
+  temperature?: number;
+  topP?: number;
+  stopSequences?: string[];
+  reasoning?: ReasoningRequest;
+  stream: boolean;
+};
+
+type StopReason = "end_turn" | "max_tokens" | "tool_use" | "stop_sequence" | "refusal";
+
+type Usage = {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
+  reasoningTokens?: number;
+};
+
+type ConversationResponse = {
+  id: string;
+  model: string;
+  content: AssistantPart[];
+  stopReason: StopReason;
+  usage: Usage;
+};
+
+type StreamEvent =
+  | { type: "message_start"; id: string; model: string; protocol: UpstreamProtocol }
+  | { type: "text_delta"; index: number; text: string }
+  | { type: "reasoning_delta"; index: number; text: string; signature?: string }
+  | { type: "tool_call_start"; index: number; id: string; name: string }
+  | { type: "tool_call_delta"; index: number; inputJson: string }
+  | { type: "part_end"; index: number }
+  | { type: "message_end"; stopReason: StopReason; usage: Usage };
+
+export type {
+  AssistantPart,
+  ContentPart,
+  ConversationRequest,
+  ConversationResponse,
+  ImagePart,
+  ImageSource,
+  InboundProtocol,
+  Message,
+  ReasoningPart,
+  ReasoningRequest,
+  StopReason,
+  StreamEvent,
+  TextPart,
+  ToolCallPart,
+  ToolChoice,
+  ToolDefinition,
+  ToolResultPart,
+  UpstreamProtocol,
+  Usage,
+  UserPart,
+  WireProtocol,
+};

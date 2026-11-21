@@ -8,6 +8,16 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Fixed
 
+## [0.2.0] - 2026-11-21
+
+### Added
+
+- A canonical conversation model that every protocol adapter will translate to and from: requests, messages with text, image, reasoning, tool call and tool result parts, responses, usage and stream events. `collectStream` assembles a full response from stream events and returns an error, not an exception, when a tool call carries invalid JSON.
+- A provider registry with presets for NVIDIA NIM, OpenRouter, Groq, Mistral, Cerebras, Cloudflare Workers AI, Google AI Studio and Anthropic. Base URLs, key variables and model ids were checked on official docs on 2026-11-21. `settings.json` can override any preset field or add a custom provider. A base URL can read a value from `.env`, as Cloudflare does for the account id.
+- Routes in `settings.json` map the model name a harness asks for to an ordered chain of provider and model. An exact name wins over a pattern ending in `*`, the longest pattern wins, and `"*"` catches the rest. Entries without their `.env` values are skipped, and the error names the variables to set.
+- A fallback policy that classifies upstream failures and decides the next step. A rate limit cools the provider and model for the time `Retry-After` gives, or 60 seconds. A rejected key or exhausted credit (401, 402, 403) cools the whole provider for 5 minutes. A server or network error retries once, then moves on. A failure after the first streamed byte always stops. When every entry of a chain is cooling down, the request fails at once and names when each one frees.
+- Settings validation for `providers` and `routes`: an unknown field, an unknown provider in a chain or an incomplete custom provider returns an error with the file, the key path (such as `routes[1].chain[0].provider`) and the fix.
+
 ## [0.1.0] - 2026-11-21
 
 ### Added

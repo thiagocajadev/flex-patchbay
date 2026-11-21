@@ -10,13 +10,6 @@
 
 <!-- - [TODO] description -->
 
-### Epic 2: Domain
-
-- [TODO] feat: define the canonical conversation model (messages, tool calls, tool results, stream events, usage) that every protocol adapter translates to and from
-- [TODO] feat: model the provider registry (protocol, base URL, key variable, model ids, free or paid) and ship presets for NVIDIA NIM, OpenRouter, Groq, Mistral, Cerebras, Cloudflare Workers AI, Google AI Studio and Anthropic
-- [TODO] feat: model routes, where the model name a harness requests resolves to an ordered chain of provider and model
-- [TODO] feat: define the fallback policy: error classes, retries, cooldown after a rate limit, return to the first entry on the next request
-
 ### Epic 3: Integration
 
 - [TODO] feat: read the official documentation of each harness (Claude Code, Codex, Hermes) and each provider preset, and record the wire contract each adapter must meet
@@ -26,7 +19,7 @@
 
 ### Epic 4: Application
 
-- [TODO] feat: build the fallback engine that tries each entry of a chain in order under the policy, and stops retrying once the first streamed byte reached the harness
+- [TODO] feat: build the fallback engine that tries each entry of a chain in order under the policy, and stops retrying once the first streamed byte reached the harness. Before each attempt it checks `cooldownEndsAt` again, since an `auth` failure cools the whole provider in the middle of a chain `resolveRoute` already returned (Epic 2 review)
 - [TODO] feat: translate inbound Anthropic Messages (Claude Code) to and from the canonical model, token counting included
 - [TODO] feat: translate inbound OpenAI Chat Completions (Hermes and compatible harnesses) to and from the canonical model
 - [TODO] feat: translate inbound OpenAI Responses (Codex) to and from the canonical model
@@ -61,5 +54,6 @@
 
 <!-- - [DONE] description -->
 
+- [DONE] feat: Epic 2, Domain, on 2026-11-21. The canonical conversation model with `collectStream`; the provider registry with 8 presets checked on official docs and live `/models` endpoints; routes from `settings.json` resolved by exact name, longest `*` pattern, then `"*"`; the fallback policy with cooldowns and `Retry-After`; validation of `providers` and `routes` with key paths in errors. Mistral ships `paid`, since no official page confirms a free API plan, and HTTP 402 cools the provider like 401 (developer decisions). A fresh-context review found a zero cooldown from `Retry-After: 1.5`, a misleading fix when Cloudflare lacks its account id, and silently ignored top-level typos, all fixed before END.
 - [DONE] feat: Epic 1, Foundation, on 2026-11-21. The `flex-patchbay` package scaffold (bin with `--version` and `--help`, `tsc` and Vite build, Vitest, Biome), `npm run bump` from a versioned `scripts/bump.mjs`, the CI workflow (Ubuntu and Windows, Node 24 and 26), and settings loading from the per-user folder with errors that name the file, the line or key, and the fix. Node 26 installed by a global winget upgrade. A fresh-context review found three parsing bugs in the loader, fixed before END.
 - [DONE] land: project inception on 2026-11-21. Vision, decisions, release `manual` and eol `lf` in `context.md`; stack in `stack.md`; 7 epics in this file; `.gitattributes` and `.editorconfig` from the LF recipe; `CHANGELOG.md` opened. No version yet: the first bump runs once Epic 1 creates `package.json`.

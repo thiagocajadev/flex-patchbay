@@ -2,6 +2,9 @@ import fileSystem from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createCooldownTracker } from "./fallback.policy.ts";
+import { buildProviderRegistry } from "./provider.registry.ts";
+import { resolveRoute } from "./route.resolve.ts";
 import { formatSettingsError } from "./settings.contract.ts";
 import { loadSettings, loadUserSettings } from "./settings.load.ts";
 
@@ -36,7 +39,7 @@ describe("loadSettings", () => {
       value: {
         directory: settingsDirectory,
         keys: { GROQ_API_KEY: "gsk_example", MISTRAL_API_KEY: "ms-key" },
-        settings: { version: 1 },
+        settings: { version: 1, providers: [], routes: [] },
       },
     };
     const actual = await loadSettings(settingsDirectory);
@@ -57,7 +60,11 @@ describe("loadSettings", () => {
   it("returns empty settings when the folder has no files", async () => {
     const expected = {
       isOk: true,
-      value: { directory: settingsDirectory, keys: {}, settings: { version: 1 } },
+      value: {
+        directory: settingsDirectory,
+        keys: {},
+        settings: { version: 1, providers: [], routes: [] },
+      },
     };
     const actual = await loadSettings(settingsDirectory);
 
@@ -208,5 +215,74 @@ describe("loadUserSettings", () => {
     const actualError = actual.isOk ? undefined : actual.error;
 
     expect(actualError).toMatchObject(expectedError);
+  });
+});
+
+describe("loadSettings with providers and routes", () => {
+  it("loads a route from disk that resolves to the providers with a key in .env", async () => {
+    await writeSettingsFile(".env", "GROQ_API_KEY=gsk_example\n");
+    await writeSettingsFile(
+      "settings.json",
+      JSON.stringify({
+        version: 1,
+        providers: [{ id: "groq", models: ["openai/gpt-oss-120b"] }],
+        routes: [
+          {
+            model: "claude-*",
+            chain: [
+              { provider: "google", model: "gemini-3.8-flash" },
+              { provider: "groq", model: "openai/gpt-oss-120b" },
+            ],
+          },
+        ],
+      }),
+    );
+
+    const loaded = await loadSettings(settingsDirectory);
+    const registry = loaded.isOk
+      ? buildProviderRegistry(loaded.value.settings.providers)
+      : undefined;
+
+    const expected = {
+      isOk: true,
+      value: [
+        {
+          provider: "groq",
+          model: "openai/gpt-oss-120b",
+          protocol: "openai-chat",
+          baseUrl: "https://api.groq.com/openai/v1",
+          apiKey: "gsk_example",
+          tier: "free",
+        },
+      ],
+    };
+    const actual =
+      loaded.isOk && registry?.isOk
+        ? resolveRoute({
+            requestedModel: "claude-sonnet-5-5",
+            routes: loaded.value.settings.routes,
+            registry: registry.value,
+            keys: loaded.value.keys,
+            cooldowns: createCooldownTracker(),
+          })
+        : undefined;
+
+    expect(actual).toEqual(expected);
+  });
+
+  it("returns the validation error with the file and the key path", async () => {
+    const file = await writeSettingsFile(
+      "settings.json",
+      '{ "version": 1, "routes": [{ "model": "*", "chain": [{ "provider": "groqq", "model": "x" }] }] }\n',
+    );
+
+    const expectedFile = file;
+    const expectedKey = "routes[0].chain[0].provider";
+    const actual = await loadSettings(settingsDirectory);
+    const actualFile = actual.isOk ? undefined : actual.error.file;
+    const actualKey = actual.isOk ? undefined : actual.error.key;
+
+    expect(actualFile).toBe(expectedFile);
+    expect(actualKey).toBe(expectedKey);
   });
 });

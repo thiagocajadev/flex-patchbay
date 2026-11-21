@@ -11,6 +11,7 @@ import {
 } from "./settings.contract.ts";
 import { readEnvKeys } from "./settings.env.ts";
 import { currentSettingsHost, resolveSettingsDir, type SettingsHost } from "./settings.resolve.ts";
+import { validateSections } from "./settings.validate.ts";
 
 type FileRead = { isMissing: true } | { isMissing: false; text: string };
 
@@ -19,7 +20,7 @@ const JSON_LINE_COLUMN = /\(line (\d+) column \d+\)/;
 const JSON_POSITION = /in JSON at position (\d+)/;
 const JSON_END_OF_INPUT = /^Unexpected end of JSON input/;
 const JSON_UNEXPECTED_TOKEN = /^Unexpected token '(.+?)', /;
-const DEFAULT_SETTINGS: SettingsFile = { version: SETTINGS_VERSION };
+const DEFAULT_SETTINGS: SettingsFile = { version: SETTINGS_VERSION, providers: [], routes: [] };
 
 async function loadUserSettings(
   host: SettingsHost = currentSettingsHost(),
@@ -178,10 +179,10 @@ function validateSettings(file: string, parsed: unknown): SettingsResult<Setting
   const version = isObject ? (parsed as Record<string, unknown>).version : undefined;
 
   if (version === SETTINGS_VERSION) {
-    const validResult: SettingsResult<SettingsFile> = {
-      isOk: true,
-      value: { version: SETTINGS_VERSION },
-    };
+    const sectionsResult = validateSections(file, parsed as Record<string, unknown>);
+    const validResult: SettingsResult<SettingsFile> = sectionsResult.isOk
+      ? { isOk: true, value: { version: SETTINGS_VERSION, ...sectionsResult.value } }
+      : sectionsResult;
 
     return validResult;
   }

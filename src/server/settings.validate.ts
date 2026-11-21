@@ -1,0 +1,265 @@
+import {
+  BASE_URL_VARIABLE,
+  buildProviderRegistry,
+  PROVIDER_FIELDS,
+  PROVIDER_PRESETS,
+  type Provider,
+  type ProviderRegistry,
+  type ProviderSetting,
+} from "./provider.registry.ts";
+import type { RouteSetting } from "./route.resolve.ts";
+import {
+  checkField,
+  checkObject,
+  checkUnique,
+  describeInvalid,
+  describeValue,
+  type FieldRule,
+  failSettings,
+  type Located,
+} from "./settings.check.ts";
+import type { SettingsError, SettingsResult } from "./settings.contract.ts";
+
+type SettingsSections = { providers: ProviderSetting[]; routes: RouteSetting[] };
+
+type ChainEntrySetting = RouteSetting["chain"][number];
+
+const SETTINGS_FIELDS = ["version", "providers", "routes"];
+const ROUTE_FIELDS = ["model", "chain"];
+const CHAIN_FIELDS = ["provider", "model"];
+const PROVIDER_ID = /^[a-z0-9][a-z0-9-]*$/;
+const KEY_VARIABLE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const HTTP_URL = /^https?:\/\/\S+$/;
+const BRACE = /[{}]/;
+const ROUTE_MODEL = /^[^*\s]+\*?$|^\*$/;
+
+const isText = (value: unknown): value is string =>
+  typeof value === "string" && value.trim() !== "";
+
+const isBaseUrl = (value: unknown): boolean =>
+  typeof value === "string" &&
+  HTTP_URL.test(value) &&
+  !BRACE.test(value.replace(BASE_URL_VARIABLE, ""));
+
+const PROVIDER_RULES: Readonly<Record<keyof Provider, FieldRule>> = {
+  id: {
+    expectation: "an id of lowercase letters, digits and dashes",
+    isValid: (value) => typeof value === "string" && PROVIDER_ID.test(value),
+  },
+  label: { expectation: "a non-empty text", isValid: isText },
+  protocol: {
+    expectation: '"openai-chat" or "anthropic-messages"',
+    isValid: (value) => value === "openai-chat" || value === "anthropic-messages",
+  },
+  baseUrl: {
+    expectation: "a URL starting with https:// or http://, with {VARIABLE} placeholders only",
+    isValid: isBaseUrl,
+  },
+  keyVariable: {
+    expectation: "a variable name of letters, digits and underscores, such as GROQ_API_KEY",
+    isValid: (value) => typeof value === "string" && KEY_VARIABLE.test(value),
+  },
+  models: {
+    expectation: "a list of model ids",
+    isValid: (value) => Array.isArray(value) && value.every(isText),
+  },
+  tier: {
+    expectation: '"free" or "paid"',
+    isValid: (value) => value === "free" || value === "paid",
+  },
+};
+
+const ROUTE_MODEL_RULE: FieldRule = {
+  expectation: 'a model name with no spaces, optionally ending in "*", or "*" alone',
+  isValid: (value) => typeof value === "string" && ROUTE_MODEL.test(value),
+};
+const CHAIN_MODEL_RULE: FieldRule = { expectation: "a model id", isValid: isText };
+
+function validateSections(
+  file: string,
+  parsed: Readonly<Record<string, unknown>>,
+): SettingsResult<SettingsSections> {
+  const topLevelError = checkObject({ file, keyPath: "" }, parsed, SETTINGS_FIELDS);
+
+  if (topLevelError !== undefined) {
+    return failSettings(topLevelError);
+  }
+
+  const providersResult = validateProviders(
+    file,
+    parsed.providers === undefined ? [] : parsed.providers,
+  );
+
+  if (!providersResult.isOk) {
+    return providersResult;
+  }
+
+  const registryResult = buildRegistry(file, providersResult.value);
+
+  if (!registryResult.isOk) {
+    return registryResult;
+  }
+
+  const routesResult = validateRoutes(
+    file,
+    parsed.routes === undefined ? [] : parsed.routes,
+    registryResult.value,
+  );
+  const sections: SettingsResult<SettingsSections> = routesResult.isOk
+    ? { isOk: true, value: { providers: providersResult.value, routes: routesResult.value } }
+    : routesResult;
+
+  return sections;
+}
+
+function validateProviders(file: string, value: unknown): SettingsResult<ProviderSetting[]> {
+  if (!Array.isArray(value)) {
+    const notList = describeInvalid({ file, keyPath: "providers" }, value, "a list of providers");
+
+    return failSettings(notList);
+  }
+
+  const seenIds = new Set<string>();
+
+  for (const [index, provider] of value.entries()) {
+    const located = { file, keyPath: `providers[${index}]` };
+    const id = (provider as ProviderSetting).id;
+    const error =
+      checkObject(located, provider, PROVIDER_FIELDS) ??
+      checkProviderFields(located, provider as Record<string, unknown>) ??
+      checkUnique(located, { field: "id", value: id, seenValues: seenIds });
+
+    if (error !== undefined) {
+      return failSettings(error);
+    }
+
+    seenIds.add(id);
+  }
+
+  const providers: SettingsResult<ProviderSetting[]> = { isOk: true, value };
+
+  return providers;
+}
+
+function checkProviderFields(
+  located: Located,
+  provider: Readonly<Record<string, unknown>>,
+): SettingsError | undefined {
+  const idError = checkField(located, { field: "id", value: provider.id, rule: PROVIDER_RULES.id });
+
+  if (idError !== undefined) {
+    return idError;
+  }
+
+  const presentFields = PROVIDER_FIELDS.filter((field) => provider[field] !== undefined);
+  const fieldErrors = presentFields.map((field) =>
+    checkField(located, { field, value: provider[field], rule: PROVIDER_RULES[field] }),
+  );
+  const firstError = fieldErrors.find((error) => error !== undefined);
+
+  return firstError;
+}
+
+function buildRegistry(
+  file: string,
+  providers: ProviderSetting[],
+): SettingsResult<ProviderRegistry> {
+  const registryResult = buildProviderRegistry(providers);
+
+  if (registryResult.isOk) {
+    return registryResult;
+  }
+
+  const { index, id, missing } = registryResult.error;
+  const presetIds = PROVIDER_PRESETS.map((preset) => preset.id).join(", ");
+  const incomplete = failSettings<ProviderRegistry>({
+    file,
+    key: `providers[${index}]`,
+    reason: `"${id}" is not a preset, and a custom provider needs ${missing.join(", ")}`,
+    fix: `add the missing fields, or use the id of a preset: ${presetIds}`,
+  });
+
+  return incomplete;
+}
+
+function validateRoutes(
+  file: string,
+  value: unknown,
+  registry: ProviderRegistry,
+): SettingsResult<RouteSetting[]> {
+  if (!Array.isArray(value)) {
+    const notList = describeInvalid({ file, keyPath: "routes" }, value, "a list of routes");
+
+    return failSettings(notList);
+  }
+
+  const seenModels = new Set<string>();
+
+  for (const [index, route] of value.entries()) {
+    const located = { file, keyPath: `routes[${index}]` };
+    const model = (route as RouteSetting).model;
+    const error =
+      checkObject(located, route, ROUTE_FIELDS) ??
+      checkField(located, { field: "model", value: model, rule: ROUTE_MODEL_RULE }) ??
+      checkUnique(located, { field: "model", value: model, seenValues: seenModels }) ??
+      checkChain(located, (route as RouteSetting).chain, registry);
+
+    if (error !== undefined) {
+      return failSettings(error);
+    }
+
+    seenModels.add(model);
+  }
+
+  const routes: SettingsResult<RouteSetting[]> = { isOk: true, value };
+
+  return routes;
+}
+
+function checkChain(
+  located: Located,
+  chain: unknown,
+  registry: ProviderRegistry,
+): SettingsError | undefined {
+  const chainLocated = { file: located.file, keyPath: `${located.keyPath}.chain` };
+
+  if (!Array.isArray(chain) || chain.length === 0) {
+    return describeInvalid(chainLocated, chain, "a non-empty list of provider and model entries");
+  }
+
+  const entryErrors = chain.map((entry, index) => {
+    const entryLocated = { file: located.file, keyPath: `${chainLocated.keyPath}[${index}]` };
+    const { provider, model } = (entry ?? {}) as Partial<ChainEntrySetting>;
+    const entryError =
+      checkObject(entryLocated, entry, CHAIN_FIELDS) ??
+      checkChainProvider(entryLocated, provider, registry) ??
+      checkField(entryLocated, { field: "model", value: model, rule: CHAIN_MODEL_RULE });
+
+    return entryError;
+  });
+  const firstError = entryErrors.find((error) => error !== undefined);
+
+  return firstError;
+}
+
+function checkChainProvider(
+  located: Located,
+  provider: unknown,
+  registry: ProviderRegistry,
+): SettingsError | undefined {
+  if (typeof provider === "string" && registry.has(provider)) {
+    return undefined;
+  }
+
+  const unknownProvider = {
+    file: located.file,
+    key: `${located.keyPath}.provider`,
+    reason: `found ${describeValue(provider)}, which is neither a preset nor an entry of "providers"`,
+    fix: `use one of: ${[...registry.keys()].join(", ")}`,
+  };
+
+  return unknownProvider;
+}
+
+export type { SettingsSections };
+export { validateSections };

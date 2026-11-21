@@ -1,0 +1,212 @@
+import type { UpstreamProtocol } from "./conversation.contract.ts";
+
+type ProviderTier = "free" | "paid";
+
+type Provider = {
+  id: string;
+  label: string;
+  protocol: UpstreamProtocol;
+  baseUrl: string;
+  keyVariable: string;
+  models: string[];
+  tier: ProviderTier;
+};
+
+type ProviderSetting = Partial<Omit<Provider, "id">> & { id: string };
+
+type ProviderRegistry = ReadonlyMap<string, Provider>;
+
+type IncompleteProvider = { index: number; id: string; missing: (keyof Provider)[] };
+
+type RegistryResult =
+  | { isOk: true; value: ProviderRegistry }
+  | { isOk: false; error: IncompleteProvider };
+
+type Connection = { baseUrl: string; apiKey: string };
+
+type ConnectionResult =
+  | { isOk: true; value: Connection }
+  | { isOk: false; missingVariables: string[] };
+
+const PROVIDER_FIELDS: readonly (keyof Provider)[] = [
+  "id",
+  "label",
+  "protocol",
+  "baseUrl",
+  "keyVariable",
+  "models",
+  "tier",
+];
+const BASE_URL_VARIABLE = /\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
+
+// why: a base URL follows its protocol's SDK, so Anthropic's has no "/v1" (sources: learned.md)
+const PROVIDER_PRESETS: readonly Provider[] = [
+  {
+    id: "nvidia-nim",
+    label: "NVIDIA NIM",
+    protocol: "openai-chat",
+    baseUrl: "https://integrate.api.nvidia.com/v1",
+    keyVariable: "NVIDIA_API_KEY",
+    models: [
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-bolt-e4b",
+      "z-ai/glm-5.3-flash",
+    ],
+    tier: "free",
+  },
+  {
+    id: "openrouter",
+    label: "OpenRouter",
+    protocol: "openai-chat",
+    baseUrl: "https://openrouter.ai/api/v1",
+    keyVariable: "OPENROUTER_API_KEY",
+    models: [
+      "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "nvidia/nemotron-3.5-super-vl:free",
+      "google/gemma-4-31b-it:free",
+    ],
+    tier: "free",
+  },
+  {
+    id: "groq",
+    label: "Groq",
+    protocol: "openai-chat",
+    baseUrl: "https://api.groq.com/openai/v1",
+    keyVariable: "GROQ_API_KEY",
+    models: [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "llama-3.3-70b-versatile",
+      "llama-3.1-8b-instant",
+    ],
+    tier: "free",
+  },
+  {
+    id: "mistral",
+    label: "Mistral",
+    protocol: "openai-chat",
+    baseUrl: "https://api.mistral.ai/v1",
+    keyVariable: "MISTRAL_API_KEY",
+    models: ["mistral-large-4", "mistral-small-2603"],
+    tier: "paid",
+  },
+  {
+    id: "cerebras",
+    label: "Cerebras",
+    protocol: "openai-chat",
+    baseUrl: "https://api.cerebras.ai/v1",
+    keyVariable: "CEREBRAS_API_KEY",
+    models: ["gpt-oss-120b", "qwen-3.8-27b"],
+    tier: "paid",
+  },
+  {
+    id: "cloudflare",
+    label: "Cloudflare Workers AI",
+    protocol: "openai-chat",
+    baseUrl: "https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai/v1",
+    keyVariable: "CLOUDFLARE_API_KEY",
+    models: ["@cf/zai-org/glm-4.7-flash", "@cf/ibm-granite/granite-4.0-h-micro"],
+    tier: "free",
+  },
+  {
+    id: "google",
+    label: "Google AI Studio",
+    protocol: "openai-chat",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+    keyVariable: "GEMINI_API_KEY",
+    models: ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen"],
+    tier: "free",
+  },
+  {
+    id: "anthropic",
+    label: "Anthropic",
+    protocol: "anthropic-messages",
+    baseUrl: "https://api.anthropic.com",
+    keyVariable: "ANTHROPIC_API_KEY",
+    models: ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"],
+    tier: "paid",
+  },
+];
+
+function buildProviderRegistry(settings: readonly ProviderSetting[]): RegistryResult {
+  const providers = new Map(PROVIDER_PRESETS.map((preset) => [preset.id, preset]));
+
+  for (const [index, setting] of settings.entries()) {
+    const merged = { ...providers.get(setting.id), ...definedFields(setting) };
+    const missing = PROVIDER_FIELDS.filter((field) => merged[field] === undefined);
+
+    if (missing.length > 0) {
+      const incomplete: RegistryResult = {
+        isOk: false,
+        error: { index, id: setting.id, missing },
+      };
+
+      return incomplete;
+    }
+
+    providers.set(setting.id, merged as Provider);
+  }
+
+  const registry: RegistryResult = { isOk: true, value: providers };
+
+  return registry;
+}
+
+function definedFields(setting: ProviderSetting): ProviderSetting {
+  const entries = Object.entries(setting).filter(([, value]) => value !== undefined);
+  const defined = Object.fromEntries(entries) as ProviderSetting;
+
+  return defined;
+}
+
+function resolveConnection(
+  provider: Provider,
+  keys: Readonly<Record<string, string>>,
+): ConnectionResult {
+  const placeholders = [...provider.baseUrl.matchAll(BASE_URL_VARIABLE)].map(
+    (match) => match[1] ?? "",
+  );
+  const neededVariables = [...new Set([provider.keyVariable, ...placeholders])];
+  const missingVariables = neededVariables.filter((variable) => !hasValue(keys, variable));
+
+  if (missingVariables.length > 0) {
+    const missing: ConnectionResult = { isOk: false, missingVariables };
+
+    return missing;
+  }
+
+  const baseUrl = provider.baseUrl.replace(BASE_URL_VARIABLE, (_, variable: string) =>
+    encodeURIComponent(keys[variable] ?? ""),
+  );
+  const connection: ConnectionResult = {
+    isOk: true,
+    value: { baseUrl, apiKey: keys[provider.keyVariable] ?? "" },
+  };
+
+  return connection;
+}
+
+function hasValue(keys: Readonly<Record<string, string>>, variable: string): boolean {
+  const value = keys[variable];
+  const isPresent = value !== undefined && value.trim() !== "";
+
+  return isPresent;
+}
+
+export type {
+  Connection,
+  ConnectionResult,
+  IncompleteProvider,
+  Provider,
+  ProviderRegistry,
+  ProviderSetting,
+  ProviderTier,
+  RegistryResult,
+};
+export {
+  BASE_URL_VARIABLE,
+  buildProviderRegistry,
+  PROVIDER_FIELDS,
+  PROVIDER_PRESETS,
+  resolveConnection,
+};
