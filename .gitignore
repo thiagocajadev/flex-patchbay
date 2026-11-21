@@ -1,0 +1,18 @@
+# >>> spec-driven-guide, managed block
+# Rewritten whole on every init. Lines outside the markers are yours.
+
+# Environment: never commit secrets
+.env
+.env.*
+!.env.example
+
+# SDG kit: written by the CLI, pinned by the manifest
+.ai/kit/
+
+# AI artifacts: session state, not project logic
+.ai/backlog/session.md
+.ai/backlog/impact-map.md
+tmp/
+temp/
+
+# <<< spec-driven-guide
