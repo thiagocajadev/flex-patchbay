@@ -1,13 +1,31 @@
 {
   "name": "flex-patchbay",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "A local proxy and settings page that connect any agent harness to any model provider, with fallback across free tiers.",
+  "keywords": [
+    "llm",
+    "proxy",
+    "fallback",
+    "free-tier",
+    "claude-code",
+    "codex",
+    "hermes",
+    "anthropic",
+    "openai",
+    "openrouter"
+  ],
+  "license": "MIT",
+  "author": "Thiago Cajaiba",
   "type": "module",
   "bin": {
     "flex-patchbay": "dist/server/cli.start.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "docs/guides",
+    "examples",
+    "README.pt-BR.md",
+    "CHANGELOG.md"
   ],
   "engines": {
     "node": ">=24.12.0"
@@ -24,6 +42,7 @@
     "lint": "biome check --write . && npm run typecheck",
     "lint:ci": "biome check . && npm run typecheck",
     "bump": "node scripts/bump.mjs",
+    "prepublishOnly": "npm run lint:ci && npm test && npm run build",
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {

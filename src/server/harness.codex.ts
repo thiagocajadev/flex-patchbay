@@ -312,11 +312,13 @@ function composeHeaders(token: string): string {
   return headers;
 }
 
+// why: Codex 0.171 sends a hosted web_search tool by default, which the proxy refuses, so every turn failed (Epic 7 live run)
 function composeProfile(model: string): string {
   const profile = [
     PROFILE_HEADER,
     `model = ${JSON.stringify(model)}`,
     `model_provider = "${PROVIDER_ID}"`,
+    'web_search = "disabled"',
     "",
   ].join("\n");
 

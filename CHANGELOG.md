@@ -8,6 +8,20 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Fixed
 
+## [0.7.0] - 2026-11-22
+
+### Added
+
+- `README.md` and its Portuguese version `README.pt-BR.md` cover the quick start, the command-line options, how fallback and cooldowns work, the proxy's paths and protocols, the settings folder on each system, how keys are kept, what is out of scope, and the local development commands.
+- One guide per harness in `docs/guides/`: Claude Code, Codex and Hermes Agent. Each lists what Connect writes and where, the variable that moves the harness's folder, what Disconnect restores, and a table of errors with their fixes. The Codex guide records the live check with Codex 0.171.0.
+- `docs/guides/providers.md` gives the free-tier limits and the data-use terms of the eight presets, read on each provider's own pages on 2026-11-22, with a source link per fact and "unverified" where no official page confirmed it. It warns that NVIDIA's trial terms and Google's free tier use what you send to improve their models.
+- Three example settings in `examples/`: Hermes with Claude, Claude Code with Nemotron, and Codex with Mistral. A test loads each through the real settings loader and checks that every provider and model exists in the presets, that each paid provider is allowed under a daily cap, and that each chain ends on a free provider.
+- The package is MIT licensed and ships the guides, the examples, both READMEs and this changelog. `prepublishOnly` runs the CI lint, the tests and the build before `npm publish`.
+
+### Fixed
+
+- Codex turns through the proxy no longer fail at once. Codex 0.171 sends a hosted `web_search` tool by default, which the providers behind the proxy cannot run, so the proxy refused every request. Connect now writes `web_search = "disabled"` into the `flex-patchbay` profile; a profile connected before this release needs **Apply again**.
+
 ## [0.6.0] - 2026-11-22
 
 ### Added

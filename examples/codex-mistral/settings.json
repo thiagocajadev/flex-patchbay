@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "providers": [{ "id": "mistral", "allowPaid": true, "dailyRequestCap": 200 }],
+  "routes": [
+    {
+      "model": "mistral-large-4",
+      "chain": [
+        { "provider": "mistral", "model": "mistral-large-4" },
+        { "provider": "mistral", "model": "mistral-small-2603" },
+        { "provider": "groq", "model": "openai/gpt-oss-120b" }
+      ]
+    }
+  ]
+}

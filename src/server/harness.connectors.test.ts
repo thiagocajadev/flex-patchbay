@@ -388,6 +388,20 @@ describe("Codex connector", () => {
     });
   });
 
+  it("turns off the hosted web search the proxy cannot run", async () => {
+    const connector = connectorFor("codex");
+
+    await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
+
+    const expectedLine = 'web_search = "disabled"';
+    const actualProfile = await fileSystem.readFile(
+      path.join(home, ".codex", "flex-patchbay.config.toml"),
+      "utf8",
+    );
+
+    expect(actualProfile.split("\n")).toContain(expectedLine);
+  });
+
   it("removes the block and the profile on Disconnect, leaving the rest as it was", async () => {
     const original = 'model = "gpt-5.5"\n\n[tui]\ntheme = "dark"\n';
     const config = await writeHomeFile(".codex/config.toml", original);

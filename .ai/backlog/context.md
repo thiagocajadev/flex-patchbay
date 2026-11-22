@@ -30,6 +30,7 @@ eol: `lf`, declared by `.gitattributes` (`* text=auto eol=lf`) and `.editorconfi
 - Every key and secret the project handles is kept from leaking: a key never travels in a URL, an error, a log line or a settings API response, and an upstream error that echoes a key is redacted before it goes anywhere (developer, 2026-11-21). Each epic applies this rule to the code it builds.
 - Providers are data, not code: a preset or a settings entry (base URL, key variable, model ids) adds one. Free tiers appear and disappear within months, as GitHub Models (retired 2026-07-30) and Cerebras (free tier replaced by a card-gated trial) showed.
 - One key per provider: the project does not rotate keys or accounts to multiply a free quota.
+- Nothing leaves this machine before the developer validates it locally (developer, 2026-11-22): the GitHub repository is created private, turns public only on the developer's word, and `npm publish` waits for that same validation. The license is MIT and the first release is 0.7.0 (Epic 7 SPEC).
 - `alishahryar1/free-claude-code` is the reference for the experience only. It is AGPL-3.0-only, and no code from it enters this repository.
 
 ## Tooling (optional)

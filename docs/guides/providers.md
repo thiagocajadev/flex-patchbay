@@ -1,0 +1,89 @@
+# Provider notes
+
+This page lists the eight providers that flex-patchbay ships as presets: what each free tier allows and what each provider does with the prompts you send. It serves anyone choosing which provider to put first in a chain, and anyone about to send private code through a free tier.
+
+Every fact below was read on the provider's own pages on **2026-11-22**, and each one links to its source. Free tiers change within months, so check the source before you rely on a number. A fact no official page confirmed is marked **unverified**.
+
+## Fundamental concepts
+
+| Concept | What it is |
+| :-- | :-- |
+| **Free tier** | Use of a provider's API without paying and, unless noted, without a card |
+| **Paid provider** | A preset marked `paid`. The proxy skips it until its settings say `"allowPaid": true` |
+| **Daily cap** | `dailyRequestCap`, an optional number of requests per day for any provider, counted until local midnight. Past it, the proxy moves to the next entry of the chain |
+| **Data use** | Whether the provider uses your prompts and outputs to train or improve its models, and how long it keeps them |
+
+## At a glance
+
+| Preset | Tier in the preset | Free API access | Uses what you send to improve models |
+| :-- | :-- | :-- | :-- |
+| `nvidia-nim` | free | Trial credits, amount not stated | Yes by section 3.3 of the trial terms, though section 2.3 says otherwise; no opt-out |
+| `openrouter` | free | `:free` models, 50 requests a day | Not by OpenRouter; the upstream provider is unverified |
+| `groq` | free | Yes, limits shown in the console | No |
+| `mistral` | paid | No, by the current docs | Free mode may train, with an opt-out; the docs give Free mode no API access |
+| `cerebras` | paid | No; 5 USD trial after adding a card | No |
+| `cloudflare` | free | 10,000 neurons a day | No |
+| `google` | free | Yes, limits shown in AI Studio | Yes on the free tier, outside the EEA, UK and Switzerland |
+| `anthropic` | paid | No | No, by default |
+
+## Sending private code
+
+Two presets use what you send on their free tier to improve their models: NVIDIA NIM and Google AI Studio. Mistral may train on Free mode use unless you opt out, though its docs give Free mode no API access. On OpenRouter it depends on the upstream provider. Keep confidential code on a provider that does not train, such as Groq, Cloudflare or Cerebras, or on a paid tier.
+
+## NVIDIA NIM (`nvidia-nim`)
+
+**Free tier.** NVIDIA offers free credits "for application prototyping" and names no amount ([FAQ](https://docs.api.nvidia.com/nim/docs/faq)). The trial terms limit the credits to trial use; production needs a paid subscription ([trial terms](https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf), sections 1.2 and 1.4). The credit amount and the request rate are unverified: only forum posts give numbers.
+
+**Data use.** The trial terms contradict themselves. Section 2.3 says NVIDIA does not store content after each session. Section 3.3 says NVIDIA collects your content and the generated content "to improve NVIDIA products and services, including AI models". No opt-out appears in the terms ([trial terms](https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf)).
+
+**Note.** NVIDIA's streams carry no token counts, because NVIDIA rejects the `stream_options` field that asks for them. Harnesses show 0 tokens for its answers.
+
+## OpenRouter (`openrouter`)
+
+**Free tier.** Models whose id ends in `:free` allow 20 requests per minute and 50 per day, or 1,000 per day after you have bought at least 10 credits. The limits belong to the account: more keys or accounts do not raise them ([limits](https://openrouter.ai/docs/api-reference/limits), [FAQ](https://openrouter.ai/docs/faq)). Whether the per-minute limit counts each model apart, and whether a card is needed, is unverified.
+
+**Data use.** OpenRouter does not log prompts or completions unless you opt in ([FAQ](https://openrouter.ai/docs/faq)). A privacy setting stops OpenRouter from routing to providers that train on your data ([provider logging](https://openrouter.ai/docs/guides/privacy/provider-logging)). The preset's free models run on NVIDIA (the two Nemotron models) and Google AI Studio (Gemma). Whether those free endpoints train on what you send is unverified.
+
+## Groq (`groq`)
+
+**Free tier.** A free tier exists; a payment method is needed only to move to the Developer tier ([billing FAQ](https://console.groq.com/docs/billing-faqs)). The free limits show only in the logged-in console. The public table gives the Developer limits for both GPT-OSS models (30 requests per minute, 1,000 per day), and the free limits are lower. Limits apply to the whole organization, per model ([rate limits](https://console.groq.com/docs/rate-limits)).
+
+**Data use.** Groq may not use inputs or outputs to train any model without your permission ([services agreement](https://console.groq.com/docs/legal/services-agreement), section 4.2). Groq keeps no inference data by default, except logs for reliability and abuse kept up to 30 days, and you can turn on zero data retention ([your data](https://console.groq.com/docs/your-data)).
+
+## Mistral (`mistral`, paid)
+
+**Free tier.** The current docs say Free mode "doesn't include API access" and that creating API keys needs billing ([usage limits](https://docs.mistral.ai/admin/billing-usage/usage-limits)). A May 2026 announcement mentions a free "Experiment" API plan ([announcement](https://mistral.ai/news/vibe-agent/)), which no current docs page describes. The preset follows the docs and ships as `paid`.
+
+**Data use.** In Free mode, Mistral may use your inputs and outputs to train its models, and you can opt out in the admin panel ([training](https://help.mistral.ai/en/articles/347617-do-you-use-my-user-data-to-train-your-artificial-intelligence-models), [opt-out](https://help.mistral.ai/en/articles/455207-can-i-opt-out-of-my-input-or-output-data-being-used-for-training)). The opt-out does not cover Labs and Public Preview models. Both preset models are generally available ([models](https://docs.mistral.ai/models.md)). Retention is unverified.
+
+## Cerebras (`cerebras`, paid)
+
+**Free tier.** None that lasts. A new account receives 5 USD in credits after adding a payment method, and they expire after 30 days. Trial limits: `gpt-oss-120b` allows 5 requests per minute and 1 million tokens per day; `qwen-3.8-27b` allows 300 requests per minute ([rate limits](https://inference-docs.cerebras.ai/support/rate-limits), [pricing](https://www.cerebras.ai/pricing)).
+
+**Data use.** The terms do not let Cerebras train on your content ([terms](https://www.cerebras.ai/terms-of-service)), and the privacy policy says inference inputs and outputs are not retained ([privacy](https://www.cerebras.ai/privacy-policy)).
+
+## Cloudflare Workers AI (`cloudflare`)
+
+**Free tier.** 10,000 neurons per day in total for the account, reset at 00:00 UTC ([pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/)). A neuron is Cloudflare's unit of compute: one million input tokens cost 5,500 neurons on `glm-4.7-flash` and 1,542 on `granite-4.0-h-micro`. Free text models allow 300 requests per minute ([limits](https://developers.cloudflare.com/workers-ai/platform/limits/)). Whether a card is needed is unverified.
+
+**Data use.** Cloudflare does not use Workers AI content to train models and does not keep inputs and outputs once the request is served ([data usage](https://developers.cloudflare.com/workers-ai/platform/data-usage/)).
+
+**Setup.** The base URL carries your account id, so save `CLOUDFLARE_ACCOUNT_ID` next to the key. The key is a Cloudflare API token ([OpenAI compatibility](https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/)).
+
+## Google AI Studio (`google`)
+
+**Free tier.** All four preset models are free of charge on the free tier ([pricing](https://aistudio.google.com/docs/pricing)). The numeric limits show only inside AI Studio, and they apply per project, not per key ([rate limits](https://aistudio.google.com/docs/rate-limits)).
+
+**Data use.** On the free tier, Google uses your content to improve its products, human reviewers may read it, and the terms offer no opt-out. Google asks you not to send sensitive, confidential or personal information. Paid use is not used to improve products. In the EEA, the UK and Switzerland, the paid terms apply to free use too ([terms](https://aistudio.google.com/docs/terms)).
+
+## Anthropic (`anthropic`, paid)
+
+**Free tier.** The rate-limit page lists paid usage tiers only, and new organizations may start in a lower Evaluation tier ([rate limits](https://platform.claude.com/docs/en/api/rate-limits)). No free API credits appear there; the pricing page was not read, so the absence is unverified.
+
+**Data use.** Anthropic does not train on API inputs or outputs by default ([training](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training)) and deletes them within 30 days, with exceptions such as zero data retention agreements and policy enforcement ([retention](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data)).
+
+## A provider that is not here
+
+Any endpoint that speaks OpenAI Chat Completions or Anthropic Messages can join a chain. On **Providers**, click **Add provider** and fill in its id, name, protocol, base URL, key variable, model ids and tier.
+
+Back to the [README](../../README.md).

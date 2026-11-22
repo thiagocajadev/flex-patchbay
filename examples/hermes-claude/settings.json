@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "providers": [{ "id": "anthropic", "allowPaid": true, "dailyRequestCap": 200 }],
+  "routes": [
+    {
+      "model": "claude-sonnet-5-5",
+      "chain": [
+        { "provider": "anthropic", "model": "claude-sonnet-5-5" },
+        { "provider": "anthropic", "model": "claude-haiku-5-5" },
+        { "provider": "openrouter", "model": "nvidia/nemotron-3-ultra-550b-a55b:free" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,155 @@
+<!-- prettier-ignore -->
+<div align="center">
+  <h1 align="center">flex-patchbay</h1>
+  <p align="center">
+    A local proxy and settings page that connect any agent harness to any model provider, with fallback across free tiers.<br>
+    <a href="README.pt-BR.md">Versão em Português (Brasil)</a>
+  </p>
+  <a href="https://www.npmjs.com/package/flex-patchbay"><img src="https://img.shields.io/npm/v/flex-patchbay?style=flat-square&logo=npm&color=cb3837" alt="npm version" /></a>
+  <a href="https://nodejs.org"><img src="https://img.shields.io/badge/node-%3E%3D24.12-brightgreen?style=flat-square&logo=nodedotjs" alt="Node 24.12 or later" /></a>
+  <a href="https://www.typescriptlang.org"><img src="https://img.shields.io/badge/TypeScript-7.0-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 7.0" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License: MIT" /></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/changelog-keep%20a%20changelog-f5a623?style=flat-square" alt="Changelog" /></a>
+</div>
+
+<br>
+
+flex-patchbay is an npm package that one command starts. It runs a small web server on your machine, opens a settings page, and proxies requests from agent harnesses such as Claude Code, Codex and Hermes to the model providers you choose. When a provider fails or reaches its limit, the proxy sends the request to the next one in your list, so the harness keeps working without being reconfigured.
+
+If you want to use it, read from [Quick start](#quick-start) to [Security](#security). If you want to change it, [Development](#development) covers the local setup.
+
+## Fundamental concepts
+
+| Concept | What it is |
+| :-- | :-- |
+| **Harness** | An agent program that sends requests to a model, such as Claude Code, Codex or Hermes Agent |
+| **Provider** | A service that runs models behind an API key, such as NVIDIA NIM, OpenRouter or Anthropic |
+| **Route** | A rule that maps the model name a harness asks for to a fallback chain. `*` matches every name, and `claude-*` every name that starts with `claude-` |
+| **Fallback chain** | The ordered list of provider and model pairs a route tries, first to last |
+| **Access token** | A secret the proxy creates. Harnesses send it with each request, so other programs and web pages cannot use the proxy |
+| **Settings folder** | The folder where flex-patchbay keeps its settings and encrypted keys |
+
+## Quick start
+
+You need Node.js 24.12 or later and an API key from at least one provider. The [provider notes](docs/guides/providers.md) list the free tiers.
+
+1. Start the proxy:
+
+   ```sh
+   npx flex-patchbay
+   ```
+
+   It listens on `http://127.0.0.1:4180` and opens the settings page in your browser.
+
+2. On **Providers**, paste a key, click **Test**, and save it.
+3. On **Routes**, add a route and its chain. **Add a route for any model** creates a `*` route.
+4. On **Harnesses**, click **Connect** on your harness. Connect writes the proxy address and the access token into the harness's own settings file and keeps a copy of the file.
+5. Run the harness as usual. **Status** lists each request, the provider that answered it, and the providers resting after a failure.
+
+Each harness has a guide that shows what Connect writes and how to undo it:
+
+- [Claude Code](docs/guides/claude-code.md)
+- [Codex](docs/guides/codex.md)
+- [Hermes Agent](docs/guides/hermes.md)
+
+## Examples
+
+Each example is a `settings.json` with a short README. Copy it into your [settings folder](#settings-folder), or build the same route on the **Routes** screen.
+
+| Example | Harness | Chain |
+| :-- | :-- | :-- |
+| [Hermes with Claude](examples/hermes-claude/README.md) | Hermes Agent | Claude Sonnet, then Claude Haiku, then free Nemotron on OpenRouter |
+| [Claude Code with Nemotron](examples/claude-code-nemotron/README.md) | Claude Code | Nemotron on NVIDIA NIM, then on OpenRouter, then Nemotron Bolt |
+| [Codex with Mistral](examples/codex-mistral/README.md) | Codex | Mistral Large, then Mistral Small, then GPT-OSS on Groq |
+
+## Command-line options
+
+| Option | What it does |
+| :-- | :-- |
+| `--port <number>` | Listens on another port of `127.0.0.1`. The default is `4180`, or the value of `FLEX_PATCHBAY_PORT` |
+| `--no-open` | Starts without opening the settings page |
+| `-h`, `--help` | Shows the options |
+| `-v`, `--version` | Shows the version |
+
+`FLEX_PATCHBAY_HOME` moves the settings folder. It takes an absolute path.
+
+## How fallback works
+
+The proxy tries the entries of the matching route in order. An entry that answers with a rate limit, a server error, a bad key or an unknown model goes on a cooldown and the request moves to the next entry:
+
+| Failure | Cooldown |
+| :-- | :-- |
+| Rate limit (429) | That entry rests 1 minute, or for the provider's `retry-after` up to one day |
+| Server error or network failure | The proxy tries the same entry once more, then that entry rests 30 seconds. A 120-second timeout moves on at once |
+| Rejected key (401, 402, 403) | Every entry of that provider rests 5 minutes |
+| Unknown model (404) | That entry rests 5 minutes |
+
+The proxy waits 120 seconds for the first byte and 120 seconds between bytes before it moves on. Once the first byte of an answer has reached the harness, the proxy stays with that provider, because the harness has already started reading.
+
+When every entry fails, the error names each entry and why it failed. When every entry is cooling down, the proxy answers 429 with `retry-after`.
+
+**Paid providers.** Presets marked paid (Anthropic, Mistral, Cerebras) take part in a chain only after you allow paid use on the **Providers** screen, where you can also set a daily request cap. Past the cap, the provider's entries are skipped until local midnight. A free provider takes a cap too, through `dailyRequestCap` in `settings.json`.
+
+## Protocols
+
+The proxy speaks the three request formats harnesses use, on these paths:
+
+| Path | Format | Used by |
+| :-- | :-- | :-- |
+| `/v1/messages` | Anthropic Messages | Claude Code |
+| `/v1/messages/count_tokens` | Anthropic token counting | Claude Code |
+| `/v1/chat/completions` | OpenAI Chat Completions | Hermes Agent and most other tools |
+| `/v1/responses` | OpenAI Responses | Codex |
+| `/v1/models` | Model list | Any harness that lists models |
+
+Upstream, it talks to any provider that speaks OpenAI Chat Completions or Anthropic Messages. To use another harness, set its base URL to `http://127.0.0.1:4180/v1` (or `http://127.0.0.1:4180` for Anthropic clients) and paste the access token from **Harnesses** as its API key.
+
+## Settings folder
+
+| System | Default folder |
+| :-- | :-- |
+| Windows | `%APPDATA%\flex-patchbay` |
+| macOS | `~/Library/Application Support/flex-patchbay` |
+| Linux | `$XDG_CONFIG_HOME/flex-patchbay`, or `~/.config/flex-patchbay` |
+
+The folder holds:
+
+- `settings.json`: providers you added or changed, and routes;
+- `secrets.enc`: saved keys, the access token and the harness records, encrypted;
+- `usage.json`: the request counts behind each daily cap;
+- `.env`: keys you write by hand, if any;
+- `secrets.json`: the access token and the harness records, only on a system without a keychain.
+
+## Security
+
+- **Keys at rest.** The page encrypts saved keys (AES-256-GCM) into `secrets.enc`, with a 32-byte master key kept in the system keychain: Windows Credential Manager, macOS Keychain or the Linux Secret Service. Without a keychain, as on a headless Linux server, keys stay in `.env` and the rest in `secrets.json`, both readable by your user alone.
+- **Where a key comes from.** The proxy reads a key from the process environment first, then from `secrets.enc`, then from `.env`. Saving a key on the page moves it out of `.env`.
+- **Keys stay out of sight.** The page shows a key's last four characters at most. Keys never appear in URLs, logs, error messages or settings responses, and the proxy removes a key from a provider error before passing it on.
+- **Local only.** The proxy listens on `127.0.0.1`. It refuses requests without the access token, requests whose Host is not loopback, and requests from other web pages.
+
+## Not supported
+
+- Signing in with a subscription (ChatGPT, Copilot, Claude.ai) instead of an API key.
+- More than one key or account per provider.
+- Hosting the proxy for other people or other machines.
+- Choosing providers by cost, latency or quality. The chain order is the only rule.
+- Response caching and telemetry.
+
+## Development
+
+Clone the repository, then:
+
+```sh
+npm install
+npm test          # Vitest
+npm run lint      # Biome with fixes, then the TypeScript check
+npm run build     # compiles the server to dist/server and the page to dist/web
+```
+
+To run from source, start `node src/server/cli.start.ts`. Node runs the TypeScript files directly. For the page with hot reload, keep the proxy running and start `npm run dev:web` in another terminal; Vite forwards `/api` and `/v1` to the proxy.
+
+`src/server/` holds the CLI, the proxy and the settings API. `src/web/` holds the settings page, a React app. [docs/wire-contracts.md](docs/wire-contracts.md) records the request and stream formats of each harness and provider.
+
+## License
+
+[MIT](LICENSE)

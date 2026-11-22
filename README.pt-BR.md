@@ -1,0 +1,155 @@
+<!-- prettier-ignore -->
+<div align="center">
+  <h1 align="center">flex-patchbay</h1>
+  <p align="center">
+    Um proxy local e uma página de configuração que ligam qualquer harness de agente a qualquer provedor de modelos, com fallback entre planos gratuitos.<br>
+    <a href="README.md">English version</a>
+  </p>
+  <a href="https://www.npmjs.com/package/flex-patchbay"><img src="https://img.shields.io/npm/v/flex-patchbay?style=flat-square&logo=npm&color=cb3837" alt="Versão no npm" /></a>
+  <a href="https://nodejs.org"><img src="https://img.shields.io/badge/node-%3E%3D24.12-brightgreen?style=flat-square&logo=nodedotjs" alt="Node 24.12 ou superior" /></a>
+  <a href="https://www.typescriptlang.org"><img src="https://img.shields.io/badge/TypeScript-7.0-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 7.0" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="Licença: MIT" /></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/changelog-keep%20a%20changelog-f5a623?style=flat-square" alt="Changelog" /></a>
+</div>
+
+<br>
+
+O flex-patchbay é um pacote npm que sobe com um comando. Ele roda um servidor web pequeno na sua máquina, abre uma página de configuração e repassa as requisições de harnesses de agente, como Claude Code, Codex e Hermes, para os provedores de modelos que você escolher. Quando um provedor falha ou atinge o limite, o proxy manda a requisição para o próximo da sua lista, e o harness continua funcionando sem que você precise reconfigurá-lo.
+
+Quem vai usar lê de [Começo rápido](#começo-rápido) até [Segurança](#segurança). Quem vai alterar o código encontra a preparação local em [Desenvolvimento](#desenvolvimento). Os guias por harness e as notas de provedores estão em inglês.
+
+## Conceitos fundamentais
+
+| Conceito | O que é |
+| :-- | :-- |
+| **Harness** (programa de agente) | Um programa de agente que envia requisições a um modelo, como Claude Code, Codex ou Hermes Agent |
+| **Provider** (provedor) | Um serviço que roda modelos atrás de uma chave de API, como NVIDIA NIM, OpenRouter ou Anthropic |
+| **Route** (rota) | Uma regra que liga o nome de modelo pedido pelo harness a uma cadeia de fallback. `*` vale para qualquer nome, e `claude-*` para todo nome que começa com `claude-` |
+| **Fallback chain** (cadeia de fallback) | A lista ordenada de pares provedor e modelo que uma rota tenta, do primeiro ao último |
+| **Access token** (token de acesso) | Um segredo que o proxy cria. O harness o envia em cada requisição, e assim outros programas e páginas web não conseguem usar o proxy |
+| **Settings folder** (pasta de configuração) | A pasta onde o flex-patchbay guarda as configurações e as chaves criptografadas |
+
+## Começo rápido
+
+Você precisa do Node.js 24.12 ou superior e de uma chave de API de pelo menos um provedor. As [notas de provedores](docs/guides/providers.md) listam os planos gratuitos.
+
+1. Suba o proxy:
+
+   ```sh
+   npx flex-patchbay
+   ```
+
+   Ele escuta em `http://127.0.0.1:4180` e abre a página de configuração no navegador. O botão **PT-BR** no topo mostra a página em português.
+
+2. Em **Provedores**, cole uma chave, clique em **Testar** e salve.
+3. Em **Rotas**, adicione uma rota e a cadeia dela. **Adicionar uma rota para qualquer modelo** cria uma rota `*`.
+4. Em **Harnesses**, clique em **Conectar** no seu harness. O Conectar grava o endereço do proxy e o token de acesso no arquivo de configuração do próprio harness e guarda uma cópia do arquivo.
+5. Rode o harness como sempre. **Status** lista cada requisição, o provedor que respondeu e os provedores em descanso depois de uma falha.
+
+Cada harness tem um guia, em inglês, que mostra o que o Conectar grava e como desfazer:
+
+- [Claude Code](docs/guides/claude-code.md)
+- [Codex](docs/guides/codex.md)
+- [Hermes Agent](docs/guides/hermes.md)
+
+## Exemplos
+
+Cada exemplo é um `settings.json` com um README curto. Copie para a sua [pasta de configuração](#pasta-de-configuração) ou monte a mesma rota na tela **Rotas**.
+
+| Exemplo | Harness | Cadeia |
+| :-- | :-- | :-- |
+| [Hermes com Claude](examples/hermes-claude/README.md) | Hermes Agent | Claude Sonnet, depois Claude Haiku, depois Nemotron gratuito no OpenRouter |
+| [Claude Code com Nemotron](examples/claude-code-nemotron/README.md) | Claude Code | Nemotron na NVIDIA NIM, depois no OpenRouter, depois Nemotron Bolt |
+| [Codex com Mistral](examples/codex-mistral/README.md) | Codex | Mistral Large, depois Mistral Small, depois GPT-OSS na Groq |
+
+## Opções de linha de comando
+
+| Opção | O que faz |
+| :-- | :-- |
+| `--port <número>` | Escuta em outra porta de `127.0.0.1`. O padrão é `4180`, ou o valor de `FLEX_PATCHBAY_PORT` |
+| `--no-open` | Sobe sem abrir a página de configuração |
+| `-h`, `--help` | Mostra as opções |
+| `-v`, `--version` | Mostra a versão |
+
+`FLEX_PATCHBAY_HOME` muda a pasta de configuração. Ela recebe um caminho absoluto.
+
+## Como o fallback funciona
+
+O proxy tenta as entradas da rota correspondente em ordem. Uma entrada que responde com limite de taxa, erro de servidor, chave recusada ou modelo desconhecido entra em descanso, e a requisição passa para a próxima entrada:
+
+| Falha | Descanso |
+| :-- | :-- |
+| Limite de taxa (429) | A entrada descansa 1 minuto, ou o `retry-after` do provedor, até um dia |
+| Erro de servidor ou de rede | O proxy tenta a mesma entrada mais uma vez; depois ela descansa 30 segundos. Um timeout de 120 segundos passa adiante na hora |
+| Chave recusada (401, 402, 403) | Todas as entradas daquele provedor descansam 5 minutos |
+| Modelo desconhecido (404) | A entrada descansa 5 minutos |
+
+O proxy espera 120 segundos pelo primeiro byte e 120 segundos entre bytes antes de passar adiante. Depois que o primeiro byte de uma resposta chega ao harness, o proxy fica com aquele provedor, porque o harness já começou a ler.
+
+Quando todas as entradas falham, o erro cita cada entrada e o motivo da falha. Quando todas estão em descanso, o proxy responde 429 com `retry-after`.
+
+**Provedores pagos.** Os presets marcados como pagos (Anthropic, Mistral, Cerebras) só entram numa cadeia depois que você libera o uso pago na tela **Provedores**, onde também dá para definir um limite diário de requisições. Passado o limite, as entradas do provedor ficam de fora até a meia-noite local. Um provedor gratuito também aceita limite, pelo campo `dailyRequestCap` do `settings.json`.
+
+## Protocolos
+
+O proxy fala os três formatos de requisição que os harnesses usam, nestes caminhos:
+
+| Caminho | Formato | Usado por |
+| :-- | :-- | :-- |
+| `/v1/messages` | Anthropic Messages | Claude Code |
+| `/v1/messages/count_tokens` | Contagem de tokens da Anthropic | Claude Code |
+| `/v1/chat/completions` | OpenAI Chat Completions | Hermes Agent e a maioria das outras ferramentas |
+| `/v1/responses` | OpenAI Responses | Codex |
+| `/v1/models` | Lista de modelos | Qualquer harness que lista modelos |
+
+Do outro lado, ele conversa com qualquer provedor que fale OpenAI Chat Completions ou Anthropic Messages. Para usar outro harness, aponte a URL base dele para `http://127.0.0.1:4180/v1` (ou `http://127.0.0.1:4180` em clientes da Anthropic) e cole o token de acesso da tela **Harnesses** como chave de API.
+
+## Pasta de configuração
+
+| Sistema | Pasta padrão |
+| :-- | :-- |
+| Windows | `%APPDATA%\flex-patchbay` |
+| macOS | `~/Library/Application Support/flex-patchbay` |
+| Linux | `$XDG_CONFIG_HOME/flex-patchbay`, ou `~/.config/flex-patchbay` |
+
+A pasta guarda:
+
+- `settings.json`: os provedores que você adicionou ou alterou, e as rotas;
+- `secrets.enc`: as chaves salvas, o token de acesso e os registros dos harnesses, criptografados;
+- `usage.json`: as contagens de requisições de cada limite diário;
+- `.env`: as chaves que você escreve à mão, se houver;
+- `secrets.json`: o token de acesso e os registros dos harnesses, só num sistema sem chaveiro.
+
+## Segurança
+
+- **Chaves em repouso.** A página criptografa as chaves salvas (AES-256-GCM) em `secrets.enc`, com uma chave mestra de 32 bytes guardada no chaveiro do sistema: Gerenciador de Credenciais do Windows, Keychain do macOS ou Secret Service no Linux. Sem chaveiro, como num servidor Linux sem interface gráfica, as chaves ficam no `.env` e o resto no `secrets.json`, os dois legíveis só pelo seu usuário.
+- **De onde vem uma chave.** O proxy lê a chave primeiro das variáveis de ambiente do processo, depois do `secrets.enc`, depois do `.env`. Salvar uma chave pela página tira essa chave do `.env`.
+- **Chaves fora de vista.** A página mostra no máximo os quatro últimos caracteres de uma chave. As chaves nunca aparecem em URLs, logs, mensagens de erro ou respostas da API de configuração, e o proxy remove a chave de um erro do provedor antes de repassá-lo.
+- **Só local.** O proxy escuta em `127.0.0.1`. Ele recusa requisições sem o token de acesso, requisições cujo Host não é loopback e requisições vindas de outras páginas web.
+
+## Fora do escopo
+
+- Entrar com uma assinatura (ChatGPT, Copilot, Claude.ai) no lugar de uma chave de API.
+- Mais de uma chave ou conta por provedor.
+- Hospedar o proxy para outras pessoas ou outras máquinas.
+- Escolher provedor por custo, latência ou qualidade. A ordem da cadeia é a única regra.
+- Cache de respostas e telemetria.
+
+## Desenvolvimento
+
+Clone o repositório e rode:
+
+```sh
+npm install
+npm test          # Vitest
+npm run lint      # Biome com correções, depois a checagem do TypeScript
+npm run build     # compila o servidor em dist/server e a página em dist/web
+```
+
+Para rodar a partir do código-fonte, use `node src/server/cli.start.ts`. O Node executa os arquivos TypeScript direto. Para a página com recarga automática, deixe o proxy rodando e use `npm run dev:web` em outro terminal; o Vite repassa `/api` e `/v1` para o proxy.
+
+`src/server/` reúne a CLI, o proxy e a API de configuração. `src/web/` reúne a página de configuração, um app React. O [docs/wire-contracts.md](docs/wire-contracts.md) registra os formatos de requisição e de stream de cada harness e provedor.
+
+## Licença
+
+[MIT](LICENSE)
