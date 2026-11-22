@@ -5,8 +5,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createCooldownTracker } from "./fallback.policy.ts";
 import { buildProviderRegistry } from "./provider.registry.ts";
 import { resolveRoute } from "./route.resolve.ts";
+import type { LoadedSettings, SettingsResult } from "./settings.contract.ts";
 import { formatSettingsError } from "./settings.contract.ts";
-import { loadSettings, loadUserSettings } from "./settings.load.ts";
+import { createKeyStore } from "./settings.key-store.ts";
+import { createSettingsService } from "./settings.service.ts";
 
 let settingsDirectory: string;
 
@@ -17,6 +19,12 @@ beforeEach(async () => {
 afterEach(async () => {
   await fileSystem.rm(settingsDirectory, { recursive: true, force: true });
 });
+
+function loadSettings(directory: string): Promise<SettingsResult<LoadedSettings>> {
+  const loaded = createSettingsService(directory, {}).load();
+
+  return loaded;
+}
 
 async function writeSettingsFile(name: string, text: string): Promise<string> {
   const file = path.join(settingsDirectory, name);
@@ -50,11 +58,15 @@ describe("loadSettings", () => {
   it("accepts a double-quoted value that spans lines", async () => {
     await writeSettingsFile(".env", 'CERT="line one\nline two"\nNEXT_KEY=next\n');
 
-    const expectedKeys = { CERT: "line one\nline two", NEXT_KEY: "next" };
-    const actual = await loadSettings(settingsDirectory);
-    const actualKeys = actual.isOk ? actual.value.keys : undefined;
+    const store = createKeyStore(settingsDirectory, {});
 
-    expect(actualKeys).toEqual(expectedKeys);
+    const expectedCert = { isOk: true, value: "line one\nline two" };
+    const expectedNext = { isOk: true, value: "next" };
+    const actualCert = await store.get("CERT");
+    const actualNext = await store.get("NEXT_KEY");
+
+    expect(actualCert).toEqual(expectedCert);
+    expect(actualNext).toEqual(expectedNext);
   });
 
   it("returns empty settings when the folder has no files", async () => {
@@ -177,41 +189,6 @@ describe("loadSettings", () => {
 
     const expectedError = { file, fix: "make sure it is a regular file that your user can read" };
     const actual = await loadSettings(settingsDirectory);
-    const actualError = actual.isOk ? undefined : actual.error;
-
-    expect(actualError).toMatchObject(expectedError);
-  });
-});
-
-describe("loadUserSettings", () => {
-  it("loads from the folder FLEX_PATCHBAY_HOME names", async () => {
-    await writeSettingsFile(".env", "GROQ_API_KEY=gsk_example\n");
-
-    const host = {
-      env: { FLEX_PATCHBAY_HOME: settingsDirectory },
-      platform: process.platform,
-      homeDirectory: os.homedir(),
-    };
-
-    const expectedDirectory = path.normalize(settingsDirectory);
-    const expectedKeys = { GROQ_API_KEY: "gsk_example" };
-    const actual = await loadUserSettings(host);
-    const actualDirectory = actual.isOk ? actual.value.directory : undefined;
-    const actualKeys = actual.isOk ? actual.value.keys : undefined;
-
-    expect(actualDirectory).toBe(expectedDirectory);
-    expect(actualKeys).toEqual(expectedKeys);
-  });
-
-  it("returns the folder error before reading any file", async () => {
-    const host = {
-      env: { FLEX_PATCHBAY_HOME: "patchbay" },
-      platform: process.platform,
-      homeDirectory: "",
-    };
-
-    const expectedError = { file: "environment", key: "FLEX_PATCHBAY_HOME" };
-    const actual = await loadUserSettings(host);
     const actualError = actual.isOk ? undefined : actual.error;
 
     expect(actualError).toMatchObject(expectedError);

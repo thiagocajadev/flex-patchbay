@@ -8,6 +8,21 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Fixed
 
+## [0.5.0] - 2026-11-22
+
+### Added
+
+- The proxy serves `/v1/messages`, `/v1/messages/count_tokens`, `/v1/chat/completions`, `/v1/responses` and `/v1/models` on `127.0.0.1`. Settings are read on every request, so a hand edit of `.env` or `settings.json` applies at once. Errors use each protocol's own envelope: 400 for a bad body, 404 for a model without a route, 429 with `retry-after` while the route cools down, 503 for a missing key or invalid settings (with `x-should-retry: false`), and 502 when the chain fails. A stream picks its HTTP status at the first content or failure, holding back leading pings for up to 45 seconds. `/v1/models` lists the route names in one body that both the Anthropic and the OpenAI clients accept.
+- `npx flex-patchbay` starts the server on port 4180 and opens the settings page. `--port` or `FLEX_PATCHBAY_PORT` changes the port, `--no-open` skips the browser, and a port in use exits with code 1 and the fix. The settings API under `/api` answers in a `{ ok, meta, data }` envelope with RFC 9457 problem details, writes only the variables a provider declares, takes key values in the body only, and reports a key as set or not, never its value. The old `loadSettings` and `loadUserSettings` are gone, and the provider smoke script uses the settings service.
+- The settings page, in English with a switch to Portuguese (pt-BR), in light and dark themes that follow the system. The Providers screen pastes a key into a password field, tests it before saving, saves it to `.env` and removes it. It also adds and removes custom providers, refusing an id a preset already uses.
+- The Routes screen edits the fallback chain of each model name: reorder entries, add and remove entries and routes, and save the whole list at once. It marks entries whose provider has no key and checks names and chains before saving.
+- The Harnesses screen connects Claude Code (the `env` block of `settings.json`), Codex (a marked `[model_providers.flex-patchbay]` block in `config.toml` plus the `flex-patchbay` profile) and Hermes (`model:` in `config.yaml`, edited with comments kept) to the proxy, after a preview of what will be written. The first Connect keeps a `.flex-patchbay.bak` copy of the file. Disconnect puts back the values from before the first Connect, leaves alone a value changed by hand, and keeps the file's byte order mark, line endings and indentation. `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `HERMES_HOME` are honored.
+- The Status screen lists the last 100 requests with the provider that answered, each failed attempt and its reason, the result and the duration, plus the providers cooling down. It refreshes every 2 seconds. Requests refused before the chain, such as a model without a route, appear too.
+
+### Fixed
+
+- A `.env` file saved with a UTF-8 byte order mark, as Windows Notepad does, no longer hides its first key from the key store.
+
 ## [0.4.0] - 2026-11-21
 
 ### Added

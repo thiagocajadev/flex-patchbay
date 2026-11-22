@@ -1,16 +1,10 @@
 import fileSystem from "node:fs/promises";
-import path from "node:path";
 import {
-  ENV_FILE_NAME,
-  type LoadedSettings,
-  SETTINGS_FILE_NAME,
   SETTINGS_VERSION,
   type SettingsError,
   type SettingsFile,
   type SettingsResult,
 } from "./settings.contract.ts";
-import { readEnvKeys } from "./settings.env.ts";
-import { currentSettingsHost, resolveSettingsDir, type SettingsHost } from "./settings.resolve.ts";
 import { validateSections } from "./settings.validate.ts";
 
 type FileRead = { isMissing: true } | { isMissing: false; text: string };
@@ -21,59 +15,6 @@ const JSON_POSITION = /in JSON at position (\d+)/;
 const JSON_END_OF_INPUT = /^Unexpected end of JSON input/;
 const JSON_UNEXPECTED_TOKEN = /^Unexpected token '(.+?)', /;
 const DEFAULT_SETTINGS: SettingsFile = { version: SETTINGS_VERSION, providers: [], routes: [] };
-
-async function loadUserSettings(
-  host: SettingsHost = currentSettingsHost(),
-): Promise<SettingsResult<LoadedSettings>> {
-  const directoryResult = resolveSettingsDir(host);
-
-  if (!directoryResult.isOk) {
-    return directoryResult;
-  }
-
-  const loaded = await loadSettings(directoryResult.value);
-
-  return loaded;
-}
-
-async function loadSettings(directory: string): Promise<SettingsResult<LoadedSettings>> {
-  const keysResult = await loadEnvKeys(path.join(directory, ENV_FILE_NAME));
-
-  if (!keysResult.isOk) {
-    return keysResult;
-  }
-
-  const settingsResult = await loadSettingsFile(path.join(directory, SETTINGS_FILE_NAME));
-
-  if (!settingsResult.isOk) {
-    return settingsResult;
-  }
-
-  const loaded: SettingsResult<LoadedSettings> = {
-    isOk: true,
-    value: { directory, keys: keysResult.value, settings: settingsResult.value },
-  };
-
-  return loaded;
-}
-
-async function loadEnvKeys(file: string): Promise<SettingsResult<Record<string, string>>> {
-  const fileRead = await readOptionalFile(file);
-
-  if (!fileRead.isOk) {
-    return fileRead;
-  }
-
-  if (fileRead.value.isMissing) {
-    const emptyKeys: SettingsResult<Record<string, string>> = { isOk: true, value: {} };
-
-    return emptyKeys;
-  }
-
-  const keysResult = readEnvKeys(file, fileRead.value.text);
-
-  return keysResult;
-}
 
 async function loadSettingsFile(file: string): Promise<SettingsResult<SettingsFile>> {
   const fileRead = await readOptionalFile(file);
@@ -245,4 +186,4 @@ async function readOptionalFile(file: string): Promise<SettingsResult<FileRead>>
   }
 }
 
-export { loadSettings, loadSettingsFile, loadUserSettings };
+export { loadSettingsFile };

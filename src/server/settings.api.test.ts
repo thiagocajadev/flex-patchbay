@@ -1,0 +1,220 @@
+import fileSystem from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createCooldownTracker } from "./fallback.policy.ts";
+import { createSettingsApi } from "./settings.api.ts";
+import { createSettingsService } from "./settings.service.ts";
+import { createStatusRecorder } from "./status.recorder.ts";
+import { createFakeTransport, jsonResponse, TEST_KEY } from "./upstream.fixtures.ts";
+
+const NOW = Date.parse("2026-11-21T12:00:00Z");
+
+type TestEnvelope = {
+  ok: boolean;
+  meta: { action: string; timestamp?: string };
+  data: {
+    variables: { name: string; isSet: boolean }[];
+    routes: unknown[];
+    requests: { requestedModel: string }[];
+    cooldowns: unknown[];
+  };
+  error: { status: number; code: string; errors: { field: string; line?: number }[] };
+};
+
+let directory: string;
+
+beforeEach(async () => {
+  directory = await fileSystem.mkdtemp(path.join(os.tmpdir(), "flex-patchbay-api-"));
+});
+
+afterEach(async () => {
+  const target = await fileSystem.realpath(directory);
+  const allowed = await fileSystem.realpath(os.tmpdir());
+
+  if (!target.startsWith(`${allowed}${path.sep}`)) {
+    throw new Error("test cleanup escaped the temporary directory");
+  }
+
+  await fileSystem.rm(target, { recursive: true, force: true });
+});
+
+function createApi(upstream: () => Response = () => jsonResponse(200, { data: [] })) {
+  const transport = createFakeTransport(upstream);
+  const recorder = createStatusRecorder(() => NOW);
+  const api = createSettingsApi({
+    settings: createSettingsService(directory, {}),
+    recorder,
+    cooldowns: createCooldownTracker(() => NOW),
+    transport,
+    server: { version: "0.4.0", address: "http://127.0.0.1:4180", settingsDirectory: directory },
+  });
+  const created = { api, transport, recorder };
+
+  return created;
+}
+
+async function readEnvelope(response: Response): Promise<TestEnvelope> {
+  const envelope = (await response.json()) as TestEnvelope;
+
+  return envelope;
+}
+
+function send(method: string, route: string, body?: unknown): Request {
+  const request = new Request(`http://127.0.0.1${route}`, {
+    method,
+    headers: { "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+  return request;
+}
+
+describe("settings API", () => {
+  it("saves a key to .env and answers only whether it is set", async () => {
+    const { api } = createApi();
+
+    const response = await api.request(send("PUT", "/api/keys/GROQ_API_KEY", { value: TEST_KEY }));
+    const actualText = await response.text();
+    const actualEnv = await fileSystem.readFile(path.join(directory, ".env"), "utf8");
+    const actualBody = JSON.parse(actualText) as TestEnvelope;
+
+    const expectedStatus = 200;
+    const expectedVariable = { name: "GROQ_API_KEY", isSet: true };
+
+    expect(response.status).toBe(expectedStatus);
+    expect(actualEnv).toContain(TEST_KEY);
+    expect(actualBody).toMatchObject({ ok: true, meta: { action: "keys.save" } });
+    expect(actualBody.data.variables).toContainEqual(expectedVariable);
+    expect(actualText).not.toContain(TEST_KEY);
+  });
+
+  it("refuses a variable that no provider declares", async () => {
+    const { api } = createApi();
+
+    const response = await api.request(send("PUT", "/api/keys/NODE_OPTIONS", { value: "--x" }));
+    const actualBody = await readEnvelope(response);
+
+    const expectedStatus = 404;
+    const expectedError = { ok: false, error: { status: 404, code: "NOT_FOUND" } };
+
+    expect(response.status).toBe(expectedStatus);
+    expect(actualBody).toMatchObject(expectedError);
+  });
+
+  it("refuses a key value on more than one line", async () => {
+    const { api } = createApi();
+
+    const response = await api.request(
+      send("PUT", "/api/keys/GROQ_API_KEY", { value: "abc\nEVIL=1" }),
+    );
+
+    const expectedStatus = 400;
+
+    expect(response.status).toBe(expectedStatus);
+  });
+
+  it("removes a key", async () => {
+    const { api } = createApi();
+
+    await api.request(send("PUT", "/api/keys/GROQ_API_KEY", { value: TEST_KEY }));
+    const response = await api.request(send("DELETE", "/api/keys/GROQ_API_KEY"));
+    const actualBody = await readEnvelope(response);
+
+    const expectedVariable = { name: "GROQ_API_KEY", isSet: false };
+
+    expect(actualBody.data.variables).toContainEqual(expectedVariable);
+  });
+
+  it("checks a pasted key before it is saved, without echoing it", async () => {
+    const { api, transport } = createApi(() =>
+      jsonResponse(401, { error: { message: `Invalid API Key ${TEST_KEY}` } }),
+    );
+
+    const response = await api.request(
+      send("POST", "/api/providers/groq/check", { values: { GROQ_API_KEY: TEST_KEY } }),
+    );
+    const actualText = await response.text();
+    const actualBody = JSON.parse(actualText) as TestEnvelope;
+    const actualSentAuthorization = new Headers(transport.requests[0]?.init.headers).get(
+      "authorization",
+    );
+
+    const expectedCheck = { provider: "groq", key: "rejected" };
+
+    expect(actualBody.data).toMatchObject(expectedCheck);
+    expect(actualSentAuthorization).toBe(`Bearer ${TEST_KEY}`);
+    expect(actualText).not.toContain(TEST_KEY.slice(0, 8));
+  });
+
+  it("refuses check values for a variable the provider does not use", async () => {
+    const { api } = createApi();
+
+    const response = await api.request(
+      send("POST", "/api/providers/groq/check", { values: { GEMINI_API_KEY: "x" } }),
+    );
+
+    const expectedStatus = 400;
+
+    expect(response.status).toBe(expectedStatus);
+  });
+
+  it("saves routes and names the key path of an invalid entry", async () => {
+    const { api } = createApi();
+
+    const saved = await api.request(
+      send("PUT", "/api/routes", {
+        routes: [{ model: "fast", chain: [{ provider: "groq", model: "openai/gpt-oss-120b" }] }],
+      }),
+    );
+    const refused = await api.request(
+      send("PUT", "/api/routes", { routes: [{ model: "fast", chain: [{ provider: 7 }] }] }),
+    );
+    const actualSaved = await readEnvelope(saved);
+    const actualRefused = await readEnvelope(refused);
+    const actualFile = JSON.parse(
+      await fileSystem.readFile(path.join(directory, "settings.json"), "utf8"),
+    );
+
+    const expectedRoutes = [
+      { model: "fast", chain: [{ provider: "groq", model: "openai/gpt-oss-120b" }] },
+    ];
+    const expectedRefusedStatus = 400;
+
+    expect(actualSaved.data.routes).toEqual(expectedRoutes);
+    expect(actualFile.routes).toEqual(expectedRoutes);
+    expect(refused.status).toBe(expectedRefusedStatus);
+    expect(actualRefused.error.errors[0]?.field).toContain("routes[0]");
+  });
+
+  it("reports a broken settings file as a conflict with its line", async () => {
+    await fileSystem.writeFile(
+      path.join(directory, "settings.json"),
+      '{\n  "version": 1,\n  oops\n}',
+    );
+    const { api } = createApi();
+
+    const response = await api.request(send("GET", "/api/settings"));
+    const actualBody = await readEnvelope(response);
+
+    const expectedStatus = 409;
+    const expectedLine = 3;
+
+    expect(response.status).toBe(expectedStatus);
+    expect(actualBody.error.errors[0]?.line).toBe(expectedLine);
+    expect(actualBody.meta.timestamp).toMatch(/Z$/);
+  });
+
+  it("lists recent requests and active cooldowns", async () => {
+    const { api, recorder } = createApi();
+
+    recorder.begin({ protocol: "openai-chat", requestedModel: "fast", isStream: false });
+    const response = await api.request(send("GET", "/api/status"));
+    const actualBody = await readEnvelope(response);
+
+    const expectedModel = "fast";
+
+    expect(actualBody.data.requests[0]?.requestedModel).toBe(expectedModel);
+    expect(actualBody.data.cooldowns).toEqual([]);
+  });
+});

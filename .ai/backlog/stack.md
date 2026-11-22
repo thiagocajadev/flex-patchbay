@@ -11,13 +11,14 @@
 - `Node.js@26 LTS`: runtime of the proxy and the settings server. 26.x is the newest LTS line (v26.13.1). The dev machine runs v26.13.1, upgraded globally through winget during Epic 1. The published package declares `engines.node >=24.12`, and `@types/node` follows that floor. Type stripping, which runs `.ts` files directly, is stable since v24.12.0, but Node refuses it inside `node_modules`, so the package ships compiled JavaScript.
 - `TypeScript@7.0`: typed superset for the server and the settings page. 7.0 is the current release on `typescriptlang.org/docs/`, and 7.1 is in beta.
 - `Hono@4.13`: HTTP routes for the proxy endpoints and the settings API. `@hono/node-server@2.1` runs it on Node.
+- `yaml@2.9`: edits the Hermes `config.yaml` in place, keeping comments and key order (Epic 5). The only runtime dependency besides Hono.
 
 ### Frontend
 
 - `React@19.3`: the settings page, a single-page app.
 - `Vite@8.3`: builds the settings page into static files that the npm package ships, so installing the package downloads no build tool.
 - `Tailwind CSS@4.3`: styles.
-- `shadcn/ui`: component layer, set up by the Epic 5 task that builds the settings page shell.
+- `shadcn/ui`: component layer, set up in Epic 5 by hand under `src/web/components/ui`, with `class-variance-authority`, `clsx`, `tailwind-merge` and `lucide-react` icons. Fonts are Inter and JetBrains Mono through `@fontsource-variable`, bundled by Vite.
 
 ### Data
 

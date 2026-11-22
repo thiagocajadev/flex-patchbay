@@ -2,12 +2,22 @@ import { checkProviders, type ProviderCheck } from "../src/server/provider.check
 import { buildProviderRegistry, type ProviderRegistry } from "../src/server/provider.registry.ts";
 import { maskSecret } from "../src/server/secret.redact.ts";
 import { formatSettingsError } from "../src/server/settings.contract.ts";
-import { loadUserSettings } from "../src/server/settings.load.ts";
+import { currentSettingsHost, resolveSettingsDir } from "../src/server/settings.resolve.ts";
+import { createSettingsService } from "../src/server/settings.service.ts";
 
 const CHECK_TIMEOUT_MS = 20_000;
 
 async function main(): Promise<void> {
-  const loaded = await loadUserSettings();
+  const directory = resolveSettingsDir(currentSettingsHost());
+
+  if (!directory.isOk) {
+    console.error(formatSettingsError(directory.error));
+    process.exitCode = 1;
+
+    return;
+  }
+
+  const loaded = await createSettingsService(directory.value).load();
 
   if (!loaded.isOk) {
     console.error(formatSettingsError(loaded.error));

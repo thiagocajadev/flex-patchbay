@@ -32,9 +32,14 @@ type FailedAttempt = {
 
 type ChainEntry = { provider: string; model: string };
 
+type ActiveCooldown =
+  | { scope: "provider"; provider: string; endsAt: number }
+  | { scope: "entry"; provider: string; model: string; endsAt: number };
+
 type CooldownTracker = {
   coolDown: (entry: ChainEntry, cooldown: Cooldown) => void;
   cooldownEndsAt: (entry: ChainEntry) => number | undefined;
+  list: () => ActiveCooldown[];
 };
 
 const SECOND_MS = 1000;
@@ -152,26 +157,37 @@ function parseRetryAfter(retryAfter: string, now: number): number | undefined {
 }
 
 function createCooldownTracker(clock: () => number = Date.now): CooldownTracker {
-  const endsAtByKey = new Map<string, number>();
+  const activeByKey = new Map<string, ActiveCooldown>();
 
   const coolDown = (entry: ChainEntry, cooldown: Cooldown) => {
     const key = cooldown.scope === "provider" ? providerKey(entry) : entryKey(entry);
-    const endsAt = Math.max(endsAtByKey.get(key) ?? 0, clock() + cooldown.durationMs);
+    const endsAt = Math.max(activeByKey.get(key)?.endsAt ?? 0, clock() + cooldown.durationMs);
+    const active: ActiveCooldown =
+      cooldown.scope === "provider"
+        ? { scope: "provider", provider: entry.provider, endsAt }
+        : { scope: "entry", provider: entry.provider, model: entry.model, endsAt };
 
-    endsAtByKey.set(key, endsAt);
+    activeByKey.set(key, active);
   };
 
   const cooldownEndsAt = (entry: ChainEntry) => {
     const latestEnd = Math.max(
-      endsAtByKey.get(providerKey(entry)) ?? 0,
-      endsAtByKey.get(entryKey(entry)) ?? 0,
+      activeByKey.get(providerKey(entry))?.endsAt ?? 0,
+      activeByKey.get(entryKey(entry))?.endsAt ?? 0,
     );
     const endsAt = latestEnd > clock() ? latestEnd : undefined;
 
     return endsAt;
   };
 
-  const tracker: CooldownTracker = { coolDown, cooldownEndsAt };
+  const list = () => {
+    const now = clock();
+    const active = [...activeByKey.values()].filter((cooldown) => cooldown.endsAt > now);
+
+    return active;
+  };
+
+  const tracker: CooldownTracker = { coolDown, cooldownEndsAt, list };
 
   return tracker;
 }
@@ -189,6 +205,7 @@ function entryKey(entry: ChainEntry): string {
 }
 
 export type {
+  ActiveCooldown,
   ChainEntry,
   Cooldown,
   CooldownTracker,

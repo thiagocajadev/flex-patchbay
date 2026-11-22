@@ -115,6 +115,49 @@ describe("startFallback", () => {
     expect(actualLastEvent).toMatchObject({ isOk: true, event: { type: "message_end" } });
   });
 
+  it("reports each attempt to the observer with its outcome", async () => {
+    const client: UpstreamClient = async (call) => {
+      const answer =
+        call.request.model === "first"
+          ? {
+              isOk: false as const,
+              failure: { kind: "http" as const, status: 429 },
+              detail: "limit",
+            }
+          : { isOk: true as const, events: entriesFor(call.request.model) };
+
+      return answer;
+    };
+    const outcomes: unknown[] = [];
+    const run = startFallback({
+      entries: ENTRIES,
+      request: REQUEST,
+      registry: registry(),
+      cooldowns: createCooldownTracker(() => NOW),
+      transport: { fetch },
+      signal: new AbortController().signal,
+      clients: { "openai-chat": client, "anthropic-messages": client },
+      clock: () => NOW,
+      onAttempt: (outcome) => outcomes.push(outcome),
+    });
+
+    await collectFallback(run);
+
+    const expected = [
+      {
+        provider: "groq",
+        model: "first",
+        isAnswered: false,
+        failure: { kind: "http", status: 429 },
+        detail: "limit",
+      },
+      { provider: "groq", model: "second", isAnswered: true },
+    ];
+    const actual = outcomes;
+
+    expect(actual).toEqual(expected);
+  });
+
   it("moves past an entry whose provider is not configured", async () => {
     const attempted: string[] = [];
     const client: UpstreamClient = async (call) => {

@@ -21,7 +21,14 @@ type ResolvedEntry = {
 
 type CoolingEntry = ChainEntry & { endsAt: number };
 
-type RouteFailure = { reason: string; fix: string; coolingEntries?: CoolingEntry[] };
+type RouteFailureKind = "no_route" | "not_set_up" | "cooling";
+
+type RouteFailure = {
+  kind: RouteFailureKind;
+  reason: string;
+  fix: string;
+  coolingEntries?: CoolingEntry[];
+};
 
 type RouteResult = { isOk: true; value: ResolvedEntry[] } | { isOk: false; error: RouteFailure };
 
@@ -40,6 +47,7 @@ function resolveRoute(request: RouteRequest): RouteResult {
 
   if (route === undefined) {
     const noRoute = failRoute({
+      kind: "no_route",
       reason: `no route matches the model "${request.requestedModel}"`,
       fix: `add a route for "${request.requestedModel}", or a catch-all route with the model "*"`,
     });
@@ -51,6 +59,7 @@ function resolveRoute(request: RouteRequest): RouteResult {
 
   if (configuredEntries.length === 0) {
     const noProvider = failRoute({
+      kind: "not_set_up",
       reason: `no provider of the route "${route.model}" is set up in .env, so the model "${request.requestedModel}" has no answer`,
       fix: `in .env, set ${describeMissingSetup(route, request)}`,
     });
@@ -133,6 +142,7 @@ function excludeCoolingEntries(
     endsAt: cooldowns.cooldownEndsAt(entry) ?? 0,
   }));
   const allCooling = failRoute({
+    kind: "cooling",
     reason: `every provider of the route "${route.model}" is cooling down: ${describeCooling(coolingEntries)}`,
     fix: "wait until the first cooldown ends, or add another provider to the route",
     coolingEntries,
@@ -172,5 +182,12 @@ function failRoute(error: RouteFailure): RouteResult {
   return failed;
 }
 
-export type { CoolingEntry, ResolvedEntry, RouteFailure, RouteResult, RouteSetting };
+export type {
+  CoolingEntry,
+  ResolvedEntry,
+  RouteFailure,
+  RouteFailureKind,
+  RouteResult,
+  RouteSetting,
+};
 export { resolveRoute };

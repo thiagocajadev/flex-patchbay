@@ -1,0 +1,62 @@
+import { type ApiClient, createApiClient } from "./api.client.ts";
+import type {
+  ApiResult,
+  HarnessFile,
+  HarnessView,
+  ProviderCheck,
+  ProviderSetting,
+  RouteSetting,
+  ServerFacts,
+  SettingsPage,
+  StatusPage,
+} from "./api.contract.ts";
+
+type SettingsApi = {
+  fetchServer: () => Promise<ApiResult<ServerFacts>>;
+  fetchSettings: () => Promise<ApiResult<SettingsPage>>;
+  saveKey: (name: string, value: string) => Promise<ApiResult<SettingsPage>>;
+  removeKey: (name: string) => Promise<ApiResult<SettingsPage>>;
+  checkProvider: (
+    providerId: string,
+    values: Readonly<Record<string, string>>,
+  ) => Promise<ApiResult<ProviderCheck>>;
+  saveProviders: (providers: ProviderSetting[]) => Promise<ApiResult<SettingsPage>>;
+  saveRoutes: (routes: RouteSetting[]) => Promise<ApiResult<SettingsPage>>;
+  fetchStatus: () => Promise<ApiResult<StatusPage>>;
+  fetchHarnesses: () => Promise<ApiResult<HarnessView[]>>;
+  previewHarness: (
+    harnessId: string,
+    model: string | undefined,
+  ) => Promise<ApiResult<HarnessFile[]>>;
+  connectHarness: (harnessId: string, model: string | undefined) => Promise<ApiResult<HarnessView>>;
+  disconnectHarness: (harnessId: string) => Promise<ApiResult<HarnessView>>;
+};
+
+// why: names and ids go in the path encoded; key values travel only in a body (context.md, Decisions)
+function createSettingsApi(client: ApiClient = createApiClient()): SettingsApi {
+  const api: SettingsApi = {
+    fetchServer: () => client("GET", "/api/server"),
+    fetchSettings: () => client("GET", "/api/settings"),
+    saveKey: (name, value) => client("PUT", `/api/keys/${encodeURIComponent(name)}`, { value }),
+    removeKey: (name) => client("DELETE", `/api/keys/${encodeURIComponent(name)}`),
+    checkProvider: (providerId, values) =>
+      client("POST", `/api/providers/${encodeURIComponent(providerId)}/check`, { values }),
+    saveProviders: (providers) => client("PUT", "/api/providers", { providers }),
+    saveRoutes: (routes) => client("PUT", "/api/routes", { routes }),
+    fetchStatus: () => client("GET", "/api/status"),
+    fetchHarnesses: () => client("GET", "/api/harnesses"),
+    previewHarness: (harnessId, model) =>
+      client("POST", `/api/harnesses/${encodeURIComponent(harnessId)}/preview`, { model }),
+    connectHarness: (harnessId, model) =>
+      client("POST", `/api/harnesses/${encodeURIComponent(harnessId)}/connect`, { model }),
+    disconnectHarness: (harnessId) =>
+      client("POST", `/api/harnesses/${encodeURIComponent(harnessId)}/disconnect`),
+  };
+
+  return api;
+}
+
+const settingsApi = createSettingsApi();
+
+export type { SettingsApi };
+export { createSettingsApi, settingsApi };

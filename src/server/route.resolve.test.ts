@@ -153,6 +153,7 @@ describe("resolveRoute", () => {
     const expected = {
       isOk: false,
       error: {
+        kind: "no_route",
         reason: 'no route matches the model "gpt-6"',
         fix: 'add a route for "gpt-6", or a catch-all route with the model "*"',
       },
@@ -172,6 +173,7 @@ describe("resolveRoute", () => {
     const expected = {
       isOk: false,
       error: {
+        kind: "not_set_up",
         reason:
           'no provider of the route "claude-sonnet-5-5" is set up in .env, so the model "claude-sonnet-5-5" has no answer',
         fix: "in .env, set NVIDIA_API_KEY for nvidia-nim, or GROQ_API_KEY for groq, or GEMINI_API_KEY for google",

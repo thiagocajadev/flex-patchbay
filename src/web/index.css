@@ -1,1 +1,155 @@
 @import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Design contract: Zinc neutrals + Blue H=250, CLEAN preset, Inter body + JetBrains Mono display and identifiers. */
+
+:root {
+  --zinc-50: oklch(98.5% 0 0);
+  --zinc-100: oklch(96.7% 0.001 286.4);
+  --zinc-200: oklch(92% 0.004 286.3);
+  --zinc-300: oklch(87.1% 0.006 286.3);
+  --zinc-400: oklch(70.5% 0.015 286.1);
+  --zinc-500: oklch(55.2% 0.016 285.9);
+  --zinc-600: oklch(44.2% 0.017 285.8);
+  --zinc-700: oklch(37% 0.013 285.8);
+  --zinc-800: oklch(27.4% 0.006 286);
+  --zinc-900: oklch(21% 0.006 285.9);
+  --zinc-950: oklch(14.1% 0.005 285.8);
+
+  --background: var(--zinc-50);
+  --foreground: var(--zinc-900);
+  --muted: var(--zinc-100);
+  --muted-foreground: var(--zinc-600);
+  --card: var(--zinc-50);
+  --card-foreground: var(--zinc-900);
+  --popover: var(--zinc-50);
+  --popover-foreground: var(--zinc-900);
+  --border: var(--zinc-200);
+  --field: var(--zinc-100);
+  --field-border: var(--zinc-300);
+  --primary: oklch(50% 0.14 250);
+  --primary-hover: oklch(45% 0.13 250);
+  --primary-foreground: var(--zinc-50);
+  --primary-soft: oklch(96% 0.03 250);
+  --ring: oklch(60% 0.15 250);
+
+  --destructive: oklch(52% 0.17 25);
+  --destructive-fill: oklch(96% 0.03 25);
+  --destructive-ink: oklch(40% 0.12 25);
+  --destructive-line: oklch(90% 0.06 25);
+  --success-fill: oklch(96% 0.03 150);
+  --success-ink: oklch(40% 0.1 150);
+  --success-line: oklch(90% 0.06 150);
+  --warning-fill: oklch(96% 0.04 75);
+  --warning-ink: oklch(42% 0.1 60);
+  --warning-line: oklch(88% 0.08 75);
+  --info-ink: oklch(40% 0.12 250);
+  --info-line: oklch(90% 0.06 250);
+
+  --radius: 0.5rem;
+  color-scheme: light;
+}
+
+.dark {
+  --background: var(--zinc-950);
+  --foreground: oklch(92% 0.004 286.3);
+  --muted: var(--zinc-900);
+  --muted-foreground: var(--zinc-400);
+  --card: var(--zinc-900);
+  --card-foreground: oklch(92% 0.004 286.3);
+  --popover: var(--zinc-800);
+  --popover-foreground: oklch(92% 0.004 286.3);
+  --border: var(--zinc-800);
+  --field: var(--zinc-950);
+  --field-border: var(--zinc-700);
+  --primary: oklch(70% 0.12 250);
+  --primary-hover: oklch(76% 0.11 250);
+  --primary-foreground: var(--zinc-950);
+  --primary-soft: oklch(25% 0.05 250);
+  --ring: oklch(70% 0.12 250);
+
+  --destructive: oklch(65% 0.15 25);
+  --destructive-fill: oklch(24% 0.05 25);
+  --destructive-ink: oklch(82% 0.08 25);
+  --destructive-line: oklch(35% 0.08 25);
+  --success-fill: oklch(24% 0.04 150);
+  --success-ink: oklch(82% 0.08 150);
+  --success-line: oklch(35% 0.06 150);
+  --warning-fill: oklch(25% 0.04 75);
+  --warning-ink: oklch(84% 0.09 75);
+  --warning-line: oklch(38% 0.07 75);
+  --info-ink: oklch(82% 0.08 250);
+  --info-line: oklch(38% 0.07 250);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-border: var(--border);
+  --color-field: var(--field);
+  --color-field-border: var(--field-border);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
+  --color-destructive-fill: var(--destructive-fill);
+  --color-destructive-ink: var(--destructive-ink);
+  --color-destructive-line: var(--destructive-line);
+  --color-success-fill: var(--success-fill);
+  --color-success-ink: var(--success-ink);
+  --color-success-line: var(--success-line);
+  --color-warning-fill: var(--warning-fill);
+  --color-warning-ink: var(--warning-ink);
+  --color-warning-line: var(--warning-line);
+  --color-info-ink: var(--info-ink);
+  --color-info-line: var(--info-line);
+  --font-body: "Inter Variable", ui-sans-serif, sans-serif;
+  --font-display: "JetBrains Mono Variable", ui-monospace, monospace;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+
+  html {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-body);
+  }
+
+  body {
+    min-height: 100dvh;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+}

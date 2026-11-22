@@ -15,6 +15,8 @@ const ASSIGNMENT = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/;
 const OPEN_QUOTE = /^\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*\s*=\s*(["'`])/;
 // why: single quotes and backticks keep the value literal, while double quotes expand \n
 const QUOTES = ["'", "`", '"'] as const;
+// why: Windows Notepad saves .env with a byte order mark, which would hide the first key
+const BYTE_ORDER_MARK = String.fromCodePoint(0xfeff);
 
 function createKeyStore(
   directory: string,
@@ -220,7 +222,8 @@ function replaceAssignment(text: string, name: string, assignment: string | unde
 
 async function readEnvFile(file: string): Promise<SettingsResult<string>> {
   try {
-    const text = await fileSystem.readFile(file, "utf8");
+    const rawText = await fileSystem.readFile(file, "utf8");
+    const text = rawText.startsWith(BYTE_ORDER_MARK) ? rawText.slice(1) : rawText;
     const read: SettingsResult<string> = { isOk: true, value: text };
 
     return read;

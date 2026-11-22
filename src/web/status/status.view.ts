@@ -1,0 +1,133 @@
+import type { ActiveCooldown, FailureClass, RequestRecord } from "@/api/api.contract.ts";
+import type { BadgeProps } from "@/components/ui/badge.tsx";
+import type { TextKey } from "@/i18n/text.en.ts";
+import type { Language } from "@/i18n/text.format.ts";
+
+type RequestRow = {
+  id: number;
+  time: string;
+  model: string;
+  isStream: boolean;
+  answeredBy: string | undefined;
+  failures: { key: string; target: string; reason: TextKey; count: number }[];
+  resultTone: NonNullable<BadgeProps["tone"]>;
+  resultLabel: { text: TextKey } | { code: number };
+  detail: string | undefined;
+  duration: string | undefined;
+};
+
+type CooldownRow = { key: string; provider: string; model: string | undefined; until: string };
+
+const STATUS_OK = 200;
+const MILLISECONDS_PER_SECOND = 1000;
+const TIME_FORMAT: Intl.DateTimeFormatOptions = {
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+};
+const REASON_LABELS: Readonly<Record<FailureClass, TextKey>> = {
+  rate_limited: "status.reasonRateLimited",
+  auth: "status.reasonAuth",
+  model_not_found: "status.reasonModelNotFound",
+  server: "status.reasonServer",
+  network: "status.reasonNetwork",
+  invalid_request: "status.reasonInvalidRequest",
+  cancelled: "status.reasonCancelled",
+};
+
+function buildRequestRows(records: readonly RequestRecord[], language: Language): RequestRow[] {
+  const rows = records.map((record) => {
+    const row: RequestRow = {
+      id: record.id,
+      time: formatClock(Date.parse(record.startedAt), language),
+      model: record.requestedModel,
+      isStream: record.isStream,
+      answeredBy:
+        record.answeredBy === undefined
+          ? undefined
+          : `${record.answeredBy.provider} · ${record.answeredBy.model}`,
+      failures: groupFailures(record),
+      resultTone: describeTone(record),
+      resultLabel:
+        record.status === undefined ? { text: "status.inProgress" } : { code: record.status },
+      detail: record.status === STATUS_OK ? undefined : record.detail,
+      duration: record.durationMs === undefined ? undefined : formatDuration(record.durationMs),
+    };
+
+    return row;
+  });
+
+  return rows;
+}
+
+// why: a retry on the same entry repeats the same line, so repeats collapse into one line with a count
+function groupFailures(record: RequestRecord): RequestRow["failures"] {
+  const groups: RequestRow["failures"] = [];
+
+  for (const attempt of record.attempts.filter((candidate) => !candidate.isAnswered)) {
+    const target = `${attempt.provider} · ${attempt.model}`;
+    const reason = REASON_LABELS[attempt.reason ?? "server"];
+    const last = groups.at(-1);
+
+    if (last !== undefined && last.target === target && last.reason === reason) {
+      last.count += 1;
+      continue;
+    }
+
+    groups.push({ key: `${groups.length}-${target}`, target, reason, count: 1 });
+  }
+
+  return groups;
+}
+
+function describeTone(record: RequestRecord): RequestRow["resultTone"] {
+  const tone: RequestRow["resultTone"] =
+    record.status === undefined
+      ? "neutral"
+      : record.status === STATUS_OK && record.detail === undefined
+        ? "success"
+        : record.status === STATUS_OK
+          ? "warning"
+          : "destructive";
+
+  return tone;
+}
+
+function buildCooldownRows(
+  cooldowns: readonly ActiveCooldown[],
+  language: Language,
+): CooldownRow[] {
+  const rows = [...cooldowns]
+    .sort((first, second) => first.endsAt - second.endsAt)
+    .map((cooldown) => {
+      const model = cooldown.scope === "entry" ? cooldown.model : undefined;
+      const row: CooldownRow = {
+        key: `${cooldown.provider}:${model ?? ""}`,
+        provider: cooldown.provider,
+        model,
+        until: formatClock(cooldown.endsAt, language),
+      };
+
+      return row;
+    });
+
+  return rows;
+}
+
+function formatClock(epochMs: number, language: Language): string {
+  const clock = new Date(epochMs).toLocaleTimeString(language, TIME_FORMAT);
+
+  return clock;
+}
+
+function formatDuration(milliseconds: number): string {
+  const duration =
+    milliseconds < MILLISECONDS_PER_SECOND
+      ? `${milliseconds} ms`
+      : `${(milliseconds / MILLISECONDS_PER_SECOND).toFixed(1)} s`;
+
+  return duration;
+}
+
+export type { CooldownRow, RequestRow };
+export { buildCooldownRows, buildRequestRows, formatDuration };

@@ -6,7 +6,12 @@ import type {
   UpstreamProtocol,
 } from "./conversation.contract.ts";
 import { collectStream } from "./conversation.stream.ts";
-import { type CooldownTracker, decideNextStep, type FailedAttempt } from "./fallback.policy.ts";
+import {
+  type CooldownTracker,
+  decideNextStep,
+  type FailedAttempt,
+  type UpstreamFailure,
+} from "./fallback.policy.ts";
 import type { ProviderRegistry } from "./provider.registry.ts";
 import type { ResolvedEntry } from "./route.resolve.ts";
 import { sendAnthropicMessages } from "./upstream.anthropic.ts";
@@ -18,6 +23,16 @@ type FallbackFailure =
   | { kind: "upstream"; error: UpstreamError };
 
 type FallbackEvent = { isOk: true; event: StreamEvent } | { isOk: false; error: FallbackFailure };
+
+type AttemptOutcome =
+  | { provider: string; model: string; isAnswered: true }
+  | {
+      provider: string;
+      model: string;
+      isAnswered: false;
+      failure: UpstreamFailure;
+      detail: string;
+    };
 
 type FallbackClients = Readonly<Record<UpstreamProtocol, UpstreamClient>>;
 
@@ -31,6 +46,7 @@ type FallbackContext = {
   clients?: FallbackClients;
   clock?: () => number;
   delay?: (milliseconds: number, signal: AbortSignal) => Promise<void>;
+  onAttempt?: (outcome: AttemptOutcome) => void;
 };
 
 type FallbackRun = { events: AsyncIterable<FallbackEvent>; markResponseSent: () => void };
@@ -131,6 +147,11 @@ async function* followChain(
             break;
           }
 
+          // why: a consumer such as collectFallback stops at message_end and never resumes the generator
+          if (received.event.type === "message_end") {
+            context.onAttempt?.({ provider: entry.provider, model: entry.model, isAnswered: true });
+          }
+
           yield { isOk: true, event: received.event };
 
           if (received.event.type === "message_end") {
@@ -147,6 +168,13 @@ async function* followChain(
       }
 
       lastError = failure;
+      context.onAttempt?.({
+        provider: entry.provider,
+        model: entry.model,
+        isAnswered: false,
+        failure: failure.failure,
+        detail: failure.detail,
+      });
       const failedAttempt: FailedAttempt = {
         failure: failure.failure,
         attempt,
@@ -203,5 +231,12 @@ function waitForRetry(milliseconds: number, signal: AbortSignal): Promise<void> 
   return waited;
 }
 
-export type { CollectedFallback, FallbackContext, FallbackEvent, FallbackFailure, FallbackRun };
+export type {
+  AttemptOutcome,
+  CollectedFallback,
+  FallbackContext,
+  FallbackEvent,
+  FallbackFailure,
+  FallbackRun,
+};
 export { collectFallback, startFallback };

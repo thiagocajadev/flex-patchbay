@@ -1,0 +1,197 @@
+import { Check, ChevronDown, KeyRound } from "lucide-react";
+import type { SettingsPage } from "@/api/api.contract.ts";
+import { Alert } from "@/components/ui/alert.tsx";
+import { Badge } from "@/components/ui/badge.tsx";
+import { Button } from "@/components/ui/button.tsx";
+import { Input } from "@/components/ui/input.tsx";
+import { Label } from "@/components/ui/label.tsx";
+import { useText } from "@/i18n/language.context.tsx";
+import { cn } from "@/lib/ui.classes.ts";
+import { ProblemAlert } from "@/shell/screen.frame.tsx";
+import type { ProviderRowView } from "./providers.view.ts";
+import { CHECK_TITLES, CHECK_TONES, MODEL_LABELS } from "./providers.view.ts";
+import { type KeyFeedback, useKeyFormVM } from "./providers.vm.ts";
+
+type ProviderRowProps = {
+  row: ProviderRowView;
+  isOpen: boolean;
+  onToggle: (providerId: string) => void;
+  applyPage: (page: SettingsPage) => void;
+};
+
+function ProviderRow({ row, isOpen, onToggle, applyPage }: ProviderRowProps) {
+  const { text } = useText();
+  const panelId = `provider-${row.id}`;
+  const view = (
+    <li className="flex flex-col">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+        <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-0.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-medium">{row.label}</span>
+            <code className="font-mono text-xs text-muted-foreground">{row.id}</code>
+          </div>
+          <span className="text-xs text-muted-foreground">
+            {text(row.protocolLabel)} · {text("providers.models", { count: row.modelCount })}
+          </span>
+        </div>
+        <div className="flex flex-none flex-wrap items-center gap-2">
+          {row.isCustom ? <Badge>{text("providers.custom")}</Badge> : null}
+          <Badge>{text(row.tierLabel)}</Badge>
+          {row.isReady ? (
+            <Badge tone="success">
+              <Check aria-hidden />
+              {text("providers.keySet")}
+            </Badge>
+          ) : null}
+          <Button
+            size="small"
+            variant={row.isReady ? "ghost" : "secondary"}
+            aria-expanded={isOpen}
+            aria-controls={panelId}
+            onClick={() => onToggle(row.id)}
+          >
+            {row.isReady || isOpen ? null : <KeyRound aria-hidden />}
+            {isOpen
+              ? text("providers.close")
+              : text(row.isReady ? "providers.changeKey" : "providers.setKey")}
+            <ChevronDown
+              aria-hidden
+              className={cn("transition-transform", isOpen ? "rotate-180" : "")}
+            />
+          </Button>
+        </div>
+      </div>
+      {isOpen ? (
+        <div id={panelId} className="border-t border-border bg-muted/50 px-4 py-4">
+          <KeyForm row={row} applyPage={applyPage} />
+        </div>
+      ) : null}
+    </li>
+  );
+
+  return view;
+}
+
+function KeyForm({
+  row,
+  applyPage,
+}: {
+  row: ProviderRowView;
+  applyPage: (page: SettingsPage) => void;
+}) {
+  const { text } = useText();
+  const viewModel = useKeyFormVM(row, applyPage);
+  const fields = row.variables.map((variable) => {
+    const inputId = `${row.id}-${variable.name}`;
+    const helpId = `${inputId}-help`;
+    const field = (
+      <div key={variable.name} className="flex flex-col gap-1.5">
+        <Label htmlFor={inputId} className="font-mono text-xs">
+          {variable.name}
+        </Label>
+        <Input
+          id={inputId}
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder={text("providers.keyPlaceholder")}
+          value={viewModel.values[variable.name] ?? ""}
+          onChange={(event) => viewModel.change(variable.name, event.target.value)}
+          aria-describedby={helpId}
+          className="max-w-md font-mono"
+        />
+        <p id={helpId} className="text-xs text-muted-foreground">
+          {text("providers.keyHelp")}
+        </p>
+      </div>
+    );
+
+    return field;
+  });
+  const keyName = row.variables[0]?.name ?? "";
+  const view = (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void viewModel.save();
+      }}
+    >
+      {fields}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="submit" variant="primary" disabled={viewModel.isSaving}>
+          {text(viewModel.isSaving ? "providers.saving" : "providers.save")}
+        </Button>
+        <Button onClick={() => void viewModel.test()} disabled={viewModel.isTesting}>
+          {text(viewModel.isTesting ? "providers.testing" : "providers.test")}
+        </Button>
+        {viewModel.hasSavedKey ? (
+          <Button
+            variant="destructive"
+            className="sm:ml-auto"
+            onClick={() => void viewModel.remove()}
+            disabled={viewModel.isRemoving}
+          >
+            {text("providers.removeKey")}
+          </Button>
+        ) : null}
+      </div>
+      {viewModel.isConfirmingRemove ? (
+        <Alert tone="warning" title={text("providers.removeKeyConfirm", { name: keyName })} />
+      ) : null}
+      <KeyFeedbackView feedback={viewModel.feedback} />
+    </form>
+  );
+
+  return view;
+}
+
+function KeyFeedbackView({ feedback }: { feedback: KeyFeedback | undefined }) {
+  const { text } = useText();
+
+  if (feedback === undefined) {
+    return null;
+  }
+
+  if (feedback.kind === "problem") {
+    const problem = <ProblemAlert problem={feedback.problem} title={text("state.saveFailed")} />;
+
+    return problem;
+  }
+
+  if (feedback.kind === "need-value") {
+    const needValue = <Alert tone="warning" title={text("providers.needValue")} />;
+
+    return needValue;
+  }
+
+  if (feedback.kind !== "check") {
+    const done = (
+      <Alert
+        tone="success"
+        title={text(feedback.kind === "saved" ? "providers.saved" : "providers.removed")}
+      />
+    );
+
+    return done;
+  }
+
+  const { check } = feedback;
+  const checked = (
+    <Alert tone={CHECK_TONES[check.key]} title={text(CHECK_TITLES[check.key])}>
+      {check.detail === undefined ? null : <p>{check.detail}</p>}
+      <ul className="mt-1 grid gap-x-4 gap-y-0.5 text-xs sm:grid-cols-[minmax(0,1fr)_auto]">
+        {check.models.map((model) => (
+          <li key={model.id} className="contents">
+            <code className="truncate font-mono">{model.id}</code>
+            <span>{text(MODEL_LABELS[model.status])}</span>
+          </li>
+        ))}
+      </ul>
+    </Alert>
+  );
+
+  return checked;
+}
+
+export { ProviderRow };

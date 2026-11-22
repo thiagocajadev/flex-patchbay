@@ -1,0 +1,133 @@
+type UpstreamProtocol = "anthropic-messages" | "openai-chat";
+
+type ProviderTier = "free" | "paid";
+
+type Provider = {
+  id: string;
+  label: string;
+  protocol: UpstreamProtocol;
+  baseUrl: string;
+  keyVariable: string;
+  models: string[];
+  tier: ProviderTier;
+};
+
+type ProviderSetting = Partial<Omit<Provider, "id">> & { id: string };
+
+type ChainEntry = { provider: string; model: string };
+
+type RouteSetting = { model: string; chain: ChainEntry[] };
+
+type VariableStatus = { name: string; isSet: boolean };
+
+type SettingsPage = {
+  providers: Provider[];
+  overrides: ProviderSetting[];
+  routes: RouteSetting[];
+  variables: VariableStatus[];
+  presetIds: string[];
+};
+
+type ServerFacts = { version: string; address: string; settingsDirectory: string };
+
+type KeyStatus = "missing" | "ok" | "rejected" | "unreachable";
+
+type ModelStatus = "listed" | "absent" | "unknown";
+
+type ProviderCheck = {
+  provider: string;
+  key: KeyStatus;
+  models: { id: string; status: ModelStatus }[];
+  detail?: string;
+};
+
+type FailureClass =
+  | "rate_limited"
+  | "auth"
+  | "model_not_found"
+  | "server"
+  | "network"
+  | "invalid_request"
+  | "cancelled";
+
+type AttemptRecord = {
+  provider: string;
+  model: string;
+  isAnswered: boolean;
+  reason?: FailureClass;
+  detail?: string;
+};
+
+type RequestRecord = {
+  id: number;
+  startedAt: string;
+  durationMs?: number;
+  protocol: "anthropic-messages" | "openai-chat" | "openai-responses";
+  requestedModel: string;
+  isStream: boolean;
+  status?: number;
+  answeredBy?: ChainEntry;
+  attempts: AttemptRecord[];
+  detail?: string;
+};
+
+type ActiveCooldown =
+  | { scope: "provider"; provider: string; endsAt: number }
+  | { scope: "entry"; provider: string; model: string; endsAt: number };
+
+type StatusPage = { requests: RequestRecord[]; cooldowns: ActiveCooldown[] };
+
+type HarnessId = "claude-code" | "codex" | "hermes";
+
+type HarnessState = "connected" | "not-connected" | "other-address" | "unreadable";
+
+type HarnessView = {
+  id: HarnessId;
+  name: string;
+  files: string[];
+  state: HarnessState;
+  model?: string;
+  needsModel: boolean;
+  runHint?: string;
+  detail?: string;
+};
+
+type HarnessFile = { file: string; text: string };
+
+type ApiIssue = { field?: string; line?: number; reason: string; fix: string };
+
+type ApiProblem = {
+  status: number;
+  title: string;
+  detail: string;
+  errors?: ApiIssue[];
+};
+
+type ApiResult<Value> = { isOk: true; value: Value } | { isOk: false; problem: ApiProblem };
+
+export type {
+  ActiveCooldown,
+  ApiIssue,
+  ApiProblem,
+  ApiResult,
+  AttemptRecord,
+  ChainEntry,
+  FailureClass,
+  HarnessFile,
+  HarnessId,
+  HarnessState,
+  HarnessView,
+  KeyStatus,
+  ModelStatus,
+  Provider,
+  ProviderCheck,
+  ProviderSetting,
+  ProviderTier,
+  RequestRecord,
+  RouteSetting,
+  ServerFacts,
+  SettingsPage,
+  StatusPage,
+  UpstreamProtocol,
+  VariableStatus,
+};

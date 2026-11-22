@@ -1,0 +1,381 @@
+import { type Context, Hono } from "hono";
+import {
+  type ApiProblem,
+  composeFailure,
+  composeSuccess,
+  describeSettingsIssue,
+} from "./api.envelope.ts";
+import type { CooldownTracker } from "./fallback.policy.ts";
+import { isRecord } from "./inbound.contract.ts";
+import { checkProviders } from "./provider.check.ts";
+import {
+  BASE_URL_VARIABLE,
+  buildProviderRegistry,
+  PROVIDER_PRESETS,
+  type Provider,
+  type ProviderSetting,
+} from "./provider.registry.ts";
+import type { RouteSetting } from "./route.resolve.ts";
+import type { SettingsResult } from "./settings.contract.ts";
+import type { SettingsService, SettingsView } from "./settings.service.ts";
+import type { StatusRecorder } from "./status.recorder.ts";
+import type { UpstreamTransport } from "./upstream.contract.ts";
+
+type ServerFacts = { version: string; address: string; settingsDirectory: string };
+
+type SettingsApiDependencies = {
+  settings: SettingsService;
+  recorder: StatusRecorder;
+  cooldowns: CooldownTracker;
+  transport: UpstreamTransport;
+  server: ServerFacts;
+};
+
+type SettingsPage = SettingsView & { presetIds: string[] };
+
+type BodyResult =
+  | { isOk: true; value: Record<string, unknown> }
+  | { isOk: false; problem: ApiProblem };
+
+const STATUS_BAD_REQUEST = 400;
+const STATUS_NOT_FOUND = 404;
+const STATUS_CONFLICT = 409;
+const CHECK_TIMEOUT_MS = 20_000;
+const LINE_BREAK = /[\r\n]/;
+const PRESET_IDS = PROVIDER_PRESETS.map((preset) => preset.id);
+
+function createSettingsApi(dependencies: SettingsApiDependencies): Hono {
+  const api = new Hono();
+
+  api.get("/api/server", () => composeSuccess("server.read", dependencies.server));
+  api.get("/api/settings", (context) => readSettingsPage(context, dependencies, "settings.read"));
+  api.put("/api/keys/:name", (context) => saveKey(context, dependencies));
+  api.delete("/api/keys/:name", (context) => deleteKey(context, dependencies));
+  api.post("/api/providers/:id/check", (context) => checkOneProvider(context, dependencies));
+  api.put("/api/providers", (context) => saveProviderList(context, dependencies));
+  api.put("/api/routes", (context) => saveRouteList(context, dependencies));
+  api.get("/api/status", () =>
+    composeSuccess("status.read", {
+      requests: dependencies.recorder.list(),
+      cooldowns: dependencies.cooldowns.list(),
+    }),
+  );
+
+  return api;
+}
+
+async function readSettingsPage(
+  context: Context,
+  dependencies: SettingsApiDependencies,
+  action: string,
+): Promise<Response> {
+  const view = await dependencies.settings.read();
+  const response = view.isOk
+    ? composeSuccess(action, toSettingsPage(view.value))
+    : composeFailure(
+        action,
+        context.req.path,
+        describeSettingsIssue(view.error, STATUS_CONFLICT, "CONFLICT"),
+      );
+
+  return response;
+}
+
+// why: the page shows only whether a key is set; a key value never leaves the server (context.md, Decisions)
+async function saveKey(context: Context, dependencies: SettingsApiDependencies): Promise<Response> {
+  const action = "keys.save";
+  const name = context.req.param("name") ?? "";
+  const known = await findKnownVariable(context, dependencies, action, name);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const body = await readBody(context);
+  const value = body.isOk ? body.value.value : undefined;
+
+  if (!body.isOk || typeof value !== "string" || value.trim() === "" || LINE_BREAK.test(value)) {
+    const invalid = composeFailure(action, context.req.path, {
+      status: STATUS_BAD_REQUEST,
+      code: "INVALID_INPUT",
+      title: "The key was not saved",
+      detail: "value must be a non-empty string on one line",
+    });
+
+    return invalid;
+  }
+
+  const saved = await dependencies.settings.setKey(name, value.trim());
+  const response = await answerWithView(context, dependencies, action, saved);
+
+  return response;
+}
+
+async function deleteKey(
+  context: Context,
+  dependencies: SettingsApiDependencies,
+): Promise<Response> {
+  const action = "keys.delete";
+  const name = context.req.param("name") ?? "";
+  const known = await findKnownVariable(context, dependencies, action, name);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const removed = await dependencies.settings.removeKey(name);
+  const response = await answerWithView(context, dependencies, action, removed);
+
+  return response;
+}
+
+// why: default deny, so the page can write only the variables a provider declares, never PATH or NODE_OPTIONS
+async function findKnownVariable(
+  context: Context,
+  dependencies: SettingsApiDependencies,
+  action: string,
+  name: string,
+): Promise<Response | undefined> {
+  const view = await dependencies.settings.read();
+
+  if (!view.isOk) {
+    const unreadable = composeFailure(
+      action,
+      context.req.path,
+      describeSettingsIssue(view.error, STATUS_CONFLICT, "CONFLICT"),
+    );
+
+    return unreadable;
+  }
+
+  const isKnown = view.value.variables.some((variable) => variable.name === name);
+
+  if (isKnown) {
+    return undefined;
+  }
+
+  const unknown = composeFailure(action, context.req.path, {
+    status: STATUS_NOT_FOUND,
+    code: "NOT_FOUND",
+    title: "Unknown variable",
+    detail: `no provider declares the variable "${name}"`,
+  });
+
+  return unknown;
+}
+
+async function answerWithView(
+  context: Context,
+  dependencies: SettingsApiDependencies,
+  action: string,
+  changed: SettingsResult<undefined>,
+): Promise<Response> {
+  if (!changed.isOk) {
+    const failed = composeFailure(
+      action,
+      context.req.path,
+      describeSettingsIssue(changed.error, STATUS_BAD_REQUEST, "INVALID_INPUT"),
+    );
+
+    return failed;
+  }
+
+  const response = await readSettingsPage(context, dependencies, action);
+
+  return response;
+}
+
+async function checkOneProvider(
+  context: Context,
+  dependencies: SettingsApiDependencies,
+): Promise<Response> {
+  const action = "providers.check";
+  const loaded = await dependencies.settings.load();
+
+  if (!loaded.isOk) {
+    const unreadable = composeFailure(
+      action,
+      context.req.path,
+      describeSettingsIssue(loaded.error, STATUS_CONFLICT, "CONFLICT"),
+    );
+
+    return unreadable;
+  }
+
+  const registry = buildProviderRegistry(loaded.value.settings.providers);
+  const provider = registry.isOk ? registry.value.get(context.req.param("id") ?? "") : undefined;
+
+  if (provider === undefined) {
+    const missing = composeFailure(action, context.req.path, {
+      status: STATUS_NOT_FOUND,
+      code: "NOT_FOUND",
+      title: "Unknown provider",
+      detail: `no provider has the id "${context.req.param("id")}"`,
+    });
+
+    return missing;
+  }
+
+  const trial = await readTrialValues(context, provider);
+
+  if (!trial.isOk) {
+    const invalid = composeFailure(action, context.req.path, trial.problem);
+
+    return invalid;
+  }
+
+  const [checked] = await checkProviders(
+    new Map([[provider.id, provider]]),
+    { ...loaded.value.keys, ...trial.value },
+    {
+      transport: dependencies.transport,
+      signal: AbortSignal.any([context.req.raw.signal, AbortSignal.timeout(CHECK_TIMEOUT_MS)]),
+    },
+  );
+  const response = composeSuccess(action, checked);
+
+  return response;
+}
+
+// why: a pasted key is tested before it is saved, so the body may carry values that are not in .env yet
+async function readTrialValues(
+  context: Context,
+  provider: Provider,
+): Promise<{ isOk: true; value: Record<string, string> } | { isOk: false; problem: ApiProblem }> {
+  const text = await context.req.text();
+
+  if (text.trim() === "") {
+    const empty = { isOk: true as const, value: {} };
+
+    return empty;
+  }
+
+  const body = parseBody(text);
+  const values = body.isOk ? (body.value.values ?? {}) : undefined;
+  const allowed = new Set([
+    provider.keyVariable,
+    ...[...provider.baseUrl.matchAll(BASE_URL_VARIABLE)].map((match) => match[1] ?? ""),
+  ]);
+  const isValid =
+    isRecord(values) &&
+    Object.entries(values).every(
+      ([name, value]) =>
+        allowed.has(name) &&
+        typeof value === "string" &&
+        value.trim() !== "" &&
+        !LINE_BREAK.test(value),
+    );
+
+  if (!isValid) {
+    const invalid = {
+      isOk: false as const,
+      problem: {
+        status: STATUS_BAD_REQUEST,
+        code: "INVALID_INPUT" as const,
+        title: "The provider was not checked",
+        detail: `values may only set ${[...allowed].join(", ")}, each as a non-empty string on one line`,
+      },
+    };
+
+    return invalid;
+  }
+
+  const trimmed = Object.fromEntries(
+    Object.entries(values as Record<string, string>).map(([name, value]) => [name, value.trim()]),
+  );
+  const accepted = { isOk: true as const, value: trimmed };
+
+  return accepted;
+}
+
+async function saveProviderList(
+  context: Context,
+  dependencies: SettingsApiDependencies,
+): Promise<Response> {
+  const response = await saveSection(context, "providers.save", "providers", (list) =>
+    dependencies.settings.saveProviders(list as ProviderSetting[]),
+  );
+
+  return response;
+}
+
+async function saveRouteList(
+  context: Context,
+  dependencies: SettingsApiDependencies,
+): Promise<Response> {
+  const response = await saveSection(context, "routes.save", "routes", (list) =>
+    dependencies.settings.saveRoutes(list as RouteSetting[]),
+  );
+
+  return response;
+}
+
+// why: only the array shape is checked here; validateSections checks every field and names its key path
+async function saveSection(
+  context: Context,
+  action: string,
+  field: "providers" | "routes",
+  save: (list: unknown[]) => Promise<SettingsResult<SettingsView>>,
+): Promise<Response> {
+  const body = await readBody(context);
+  const list = body.isOk ? body.value[field] : undefined;
+
+  if (!Array.isArray(list)) {
+    const invalid = composeFailure(action, context.req.path, {
+      status: STATUS_BAD_REQUEST,
+      code: "INVALID_INPUT",
+      title: "The settings were not saved",
+      detail: `the body must be an object whose "${field}" is an array`,
+    });
+
+    return invalid;
+  }
+
+  const saved = await save(list);
+  const response = saved.isOk
+    ? composeSuccess(action, toSettingsPage(saved.value))
+    : composeFailure(
+        action,
+        context.req.path,
+        describeSettingsIssue(saved.error, STATUS_BAD_REQUEST, "INVALID_INPUT"),
+      );
+
+  return response;
+}
+
+async function readBody(context: Context): Promise<BodyResult> {
+  const text = await context.req.text();
+  const body = parseBody(text);
+
+  return body;
+}
+
+function parseBody(text: string): BodyResult {
+  const invalid: BodyResult = {
+    isOk: false,
+    problem: {
+      status: STATUS_BAD_REQUEST,
+      code: "INVALID_INPUT",
+      title: "The request was not understood",
+      detail: "the body must be a JSON object",
+    },
+  };
+
+  try {
+    const parsed: unknown = JSON.parse(text);
+    const body: BodyResult = isRecord(parsed) ? { isOk: true, value: parsed } : invalid;
+
+    return body;
+  } catch {
+    return invalid;
+  }
+}
+
+function toSettingsPage(view: SettingsView): SettingsPage {
+  const page: SettingsPage = { ...view, presetIds: PRESET_IDS };
+
+  return page;
+}
+
+export type { ServerFacts, SettingsApiDependencies, SettingsPage };
+export { createSettingsApi };

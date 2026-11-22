@@ -214,6 +214,20 @@ describe("createCooldownTracker", () => {
     expect(actualEndsAt).toBe(expectedEndsAt);
   });
 
+  it("lists only the cooldowns that have not ended yet", () => {
+    const { clock, advance } = createFakeClock(NOW);
+    const tracker = createCooldownTracker(clock);
+
+    tracker.coolDown(GROQ_LLAMA, { scope: "entry", durationMs: 30_000 });
+    tracker.coolDown(GROQ_QWEN, { scope: "provider", durationMs: 120_000 });
+    advance(60_000);
+
+    const expected = [{ scope: "provider", provider: "groq", endsAt: NOW + 120_000 }];
+    const actual = tracker.list();
+
+    expect(actual).toEqual(expected);
+  });
+
   it("keeps the later end when a shorter cooldown arrives", () => {
     const { clock } = createFakeClock(NOW);
     const tracker = createCooldownTracker(clock);
