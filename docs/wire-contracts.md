@@ -183,3 +183,19 @@ These facts were checked against the presets during Epic 3:
 - **Mistral:** the model page names `mistral-large-4-0`, while the official Studio Agents quickstart uses the preset's `mistral-large-4` alias (`docs.mistral.ai/studio/agents/getting-started/quickstart`). The preset needs no change.
 - **Groq:** `/docs/deprecations` shut down `llama-3.3-70b-versatile` and `llama-3.1-8b-instant` for free and developer tiers on 2026-08-16. The developer chose to remove them from the default preset on 2026-11-21. The preset keeps `openai/gpt-oss-120b` and `openai/gpt-oss-20b`, the documented replacements. Enterprise users can still add the Llama IDs in settings.
 - **Google:** a 200 from `/models` proves the key exists, not that inference is enabled (troubleshooting page).
+
+## Inbound translation rules (Epic 4)
+
+Decisions the inbound translators take where the protocols do not line up. Each one is the project's own rule, not a vendor fact.
+
+### Token counting
+
+- **Anthropic route:** `POST /v1/messages/count_tokens` gets only `model`, `system`, `messages`, `tools`, `tool_choice` and `thinking`, the fields that count toward input. The answer's `input_tokens` is returned as is.
+- **Any other route, or a failed native count:** a deterministic estimate (`inbound.tokens.ts`). The system prompt, messages and tools are serialized to JSON, image parts are left out, and the length is divided by 4 characters per token, rounded up. Each image then adds a fixed 1,600 tokens, roughly what Anthropic charges for a full-size image, so a base64 screenshot does not count as hundreds of thousands of tokens.
+- The estimate exists so Claude Code can plan its context. It is not a billing figure and differs from what the upstream will report.
+
+### Reasoning across protocols
+
+- **Effort:** `none` turns reasoning off and `minimal` maps to `low`; `low` and `medium` pass through; any other value maps to `high`. From Claude Code, `thinking: {type:"disabled"}` turns reasoning off whatever the effort says, and `adaptive` or `enabled` with no effort turns it on at the provider's default.
+- **Signed thinking through Codex:** a signed Anthropic thinking block, or a redacted one, leaves as a Responses `reasoning` item whose `encrypted_content` carries the text and signature (`flex-patchbay.reasoning.v1.` followed by base64url JSON). Codex returns the item in the next `input`, and the proxy replays the block to Anthropic unchanged. Encrypted content from any other source is ignored.
+- **Signed thinking through Chat Completions:** the protocol has no field to carry a signature. When thinking is on and the last assistant turn has a tool call without signed Anthropic thinking, the Anthropic body leaves thinking off for that request and keeps the effort, since the API refuses such a tool turn with thinking on (`build-with-claude/thinking`; the rule in the Upstream section above).

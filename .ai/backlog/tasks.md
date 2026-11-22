@@ -10,18 +10,10 @@
 
 <!-- - [TODO] description -->
 
-### Epic 4: Application
-
-- [TODO] feat: build the fallback engine that tries each entry of a chain in order under the policy, and stops retrying once the first streamed byte reached the harness. Before each attempt it checks `cooldownEndsAt` again, since an `auth` failure cools the whole provider in the middle of a chain `resolveRoute` already returned (Epic 2 review)
-- [TODO] feat: translate inbound Anthropic Messages (Claude Code) to and from the canonical model, token counting included
-- [TODO] feat: translate inbound OpenAI Chat Completions (Hermes and compatible harnesses) to and from the canonical model
-- [TODO] feat: translate inbound OpenAI Responses (Codex) to and from the canonical model
-- [TODO] feat: build the settings service that reads and writes keys in `.env` and providers and routes in the settings file, the one path the settings page and the CLI both use. Keys go through one key-store module with `get`, `set` and `remove`, so the Epic 6 task that encrypts keys at rest swaps the backend without touching its callers
-
 ### Epic 5: Delivery
 
 - [TODO] feat: serve the proxy endpoints on `127.0.0.1`: `/v1/messages`, `/v1/chat/completions`, `/v1/responses` and `/v1/models`
-- [TODO] feat: make `npx flex-patchbay` start the server and open the settings page in the browser
+- [TODO] feat: make `npx flex-patchbay` start the server and open the settings page in the browser. Load settings through `createSettingsService`, then remove `loadSettings` and `loadUserSettings` from `settings.load.ts`: they have no caller since Epic 4, and they ignore the process environment that the key store honors (Epic 4 review)
 - [TODO] feat: build the settings page shell and the Providers screen: paste a key, test it, save it to `.env`. The SPEC of this task declares the language of the UI copy
 - [TODO] feat: build the Routes screen: order the fallback chain for each model name, add and remove entries
 - [TODO] feat: build the Harnesses screen: one card per harness with the settings that point it at the proxy, applied on request
@@ -39,6 +31,7 @@
 - [TODO] feat: guard paid providers: a paid entry answers only when the settings opt in, with an optional daily request cap
 - [TODO] feat: return one clear error when a whole chain fails, naming each provider tried and its reason
 - [TODO] feat: enforce timeouts and cancel the upstream request when the harness disconnects
+- [TODO] feat: decide how Codex sees an answer cut by `max_tokens`. The Responses adapter ends it as `response.completed` today. `response.incomplete` with `incomplete_details` is the faithful event, but Codex may end the turn with an error on it, so check `codex-rs` before switching (Epic 4 review)
 
 ### Epic 7: Polish
 
@@ -52,6 +45,6 @@
 
 <!-- - [DONE] description -->
 
+- [DONE] feat: Epic 4, Application, on 2026-11-21. The ordered fallback engine with a cooldown check before every attempt and a commit boundary at the first content byte; inbound Anthropic Messages, OpenAI Chat Completions and OpenAI Responses through the canonical model; native or estimated token counting; and the settings service over a replaceable `.env` key store. A fresh-context review found Anthropic block indexes that skipped 0, thinking signatures lost on Codex and Hermes routes to Anthropic, parallel Codex tool calls split into separate messages, and ten smaller defects, all fixed before END. Removing the old settings loaders moved to Epic 5, and the `max_tokens` terminal event for Codex moved to Epic 6. Tests (235), lint and build passed.
 - [DONE] feat: Epic 3, Integration, on 2026-11-21. Wire contracts for Claude Code, Codex, Hermes and eight provider presets; a shared upstream SSE, failure and secret-redaction layer; OpenAI-compatible and Anthropic Messages streaming clients; and a provider check with an optional live smoke script. Fresh-context review fixed short-key leakage, malformed model-list reporting and Anthropic redacted-thinking replay. The developer approved removing two retired Groq Llama IDs from the default preset; Mistral's `mistral-large-4` alias was confirmed in the official quickstart. Tests, lint and build passed.
 - [DONE] feat: Epic 2, Domain, on 2026-11-21. The canonical conversation model with `collectStream`; the provider registry with 8 presets checked on official docs and live `/models` endpoints; routes from `settings.json` resolved by exact name, longest `*` pattern, then `"*"`; the fallback policy with cooldowns and `Retry-After`; validation of `providers` and `routes` with key paths in errors. Mistral ships `paid`, since no official page confirms a free API plan, and HTTP 402 cools the provider like 401 (developer decisions). A fresh-context review found a zero cooldown from `Retry-After: 1.5`, a misleading fix when Cloudflare lacks its account id, and silently ignored top-level typos, all fixed before END.
-- [DONE] feat: Epic 1, Foundation, on 2026-11-21. The `flex-patchbay` package scaffold (bin with `--version` and `--help`, `tsc` and Vite build, Vitest, Biome), `npm run bump` from a versioned `scripts/bump.mjs`, the CI workflow (Ubuntu and Windows, Node 24 and 26), and settings loading from the per-user folder with errors that name the file, the line or key, and the fix. Node 26 installed by a global winget upgrade. A fresh-context review found three parsing bugs in the loader, fixed before END.

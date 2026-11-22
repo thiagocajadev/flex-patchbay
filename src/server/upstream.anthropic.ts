@@ -209,15 +209,17 @@ function applyMessagesEvent(
 }
 
 function startMessage(state: MessagesStreamState, payload: unknown): MessagesStep {
+  const usage = mergeUsage(state.usage, readPath(payload, ["message", "usage"]));
   const opening: StreamEvent = {
     type: "message_start",
     id: readString(payload, ["message", "id"]) ?? `msg_${crypto.randomUUID()}`,
     model: readString(payload, ["message", "model"]) ?? "",
     protocol: "anthropic-messages",
+    usage,
   };
   const nextState: MessagesStreamState = {
     ...state,
-    usage: mergeUsage(state.usage, readPath(payload, ["message", "usage"])),
+    usage,
   };
   const started = emit(nextState, [opening]);
 

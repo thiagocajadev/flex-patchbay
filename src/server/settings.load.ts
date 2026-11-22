@@ -245,4 +245,4 @@ async function readOptionalFile(file: string): Promise<SettingsResult<FileRead>>
   }
 }
 
-export { loadSettings, loadUserSettings };
+export { loadSettings, loadSettingsFile, loadUserSettings };

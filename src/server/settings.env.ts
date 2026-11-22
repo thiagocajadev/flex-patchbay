@@ -137,4 +137,4 @@ function parseEnvText(text: string): Record<string, string> {
   return keys;
 }
 
-export { readEnvKeys };
+export { closesQuote, readEnvKeys };

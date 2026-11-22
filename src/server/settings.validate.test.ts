@@ -88,7 +88,7 @@ describe("validateSections", () => {
     [
       { providers: [{ id: "my-proxy", baseUrl: "https://{account-id}.example/v1" }] },
       "providers[0].baseUrl",
-      'found "https://{account-id}.example/v1", expected a URL starting with https:// or http://, with {VARIABLE} placeholders only',
+      "expected a URL starting with https:// or http://, with {VARIABLE} placeholders only; the value is hidden because it may contain a key",
     ],
     [
       { routes: [{ model: "claude *", chain: [] }] },
@@ -108,7 +108,7 @@ describe("validateSections", () => {
     [
       { providers: [{ id: "groq", baseUrl: "api.groq.com" }] },
       "providers[0].baseUrl",
-      'found "api.groq.com", expected a URL starting with https:// or http://, with {VARIABLE} placeholders only',
+      "expected a URL starting with https:// or http://, with {VARIABLE} placeholders only; the value is hidden because it may contain a key",
     ],
     [
       { providers: [{ id: "groq", tier: "freemium" }] },
@@ -135,6 +135,17 @@ describe("validateSections", () => {
 
     expect(actual?.key).toBe(expectedKey);
     expect(actual?.reason).toBe(expectedReason);
+  });
+
+  it("rejects a URL with a query key without echoing the secret", () => {
+    const secret = "private-token-12345678";
+    const actual = errorOf({
+      providers: [{ id: "groq", baseUrl: `https://api.example/v1?key=${secret}` }],
+    });
+    const actualMessage = JSON.stringify(actual);
+
+    expect(actual?.key).toBe("providers[0].baseUrl");
+    expect(actualMessage).not.toContain(secret);
   });
 
   it("rejects a top-level section it does not know, so a typo is not ignored", () => {

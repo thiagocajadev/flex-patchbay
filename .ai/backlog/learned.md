@@ -23,7 +23,12 @@
 - **Biome stays off Markdown** (2026-11-21, Epic 1, tool): Biome 2.6 formats `.md` files, and `biome check --write .` rewrote the spec-driven-guide managed `AGENTS.md`. `biome.json` excludes `**/*.md`, and excludes `scripts/bump.mjs` so it stays byte-identical to the kit copy.
 - **Fresh-context review on the loader** (2026-11-21, Epic 1, tool): a reviewer given only the SPEC and the files found an unclosed `.env` quote that hid later keys, a UTF-8 BOM that broke the first key, and JSON errors with no line, all past a green suite of 21 tests.
 
+- **Fresh-context review across protocols** (2026-11-21, Epic 4, tool): with 215 green tests, the reviewer still found defects that show only when one protocol meets another: Anthropic block indexes that skipped 0 behind a dropped OpenAI reasoning part, thinking signatures lost between Codex or Hermes and Anthropic, and parallel Codex calls split into separate messages. Each adapter test covered one protocol alone.
+- **Advance the fallback iterator only after the yield** (2026-11-21, Epic 4, model): `renderInboundStream` calls `iterator.next()` after the chunk reaches the sink. Fetching the next engine event first would let the engine read `isCommitted()` before `markResponseSent` runs, and retry after bytes already left.
+
 ## Research Findings
+
+- **Codex namespaced calls** (2026-11-21, Epic 4, tool): the Responses API reference gives `function_call` an optional `namespace` field next to a bare `name`, so a namespace tool is never composed as `ns.name`. The `codex-rs` serializer was not read (its path returned 404).
 
 - **Epic 3 wire contracts** (2026-11-21, Epic 3, tool): `docs/wire-contracts.md` records the official harness and provider request shapes, stream events, error envelopes and model-list behavior that the integration adapters implement. Mistral's official Studio Agents quickstart uses `mistral-large-4`, confirming the preset alias. Groq ended free and developer access to two Llama models on 2026-08-16; the default preset now keeps only its documented GPT-OSS replacements (developer decision during TEST).
 - **Anthropic redacted thinking** (2026-11-21, Epic 3, tool): a `redacted_thinking` block is opaque but must survive the canonical stream and be replayed intact on the next tool-use turn. Dropping it can make Anthropic reject the continuation. The fresh-context review caught this after the first green suite.

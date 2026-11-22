@@ -75,7 +75,7 @@ type ConversationResponse = {
 };
 
 type StreamEvent =
-  | { type: "message_start"; id: string; model: string; protocol: UpstreamProtocol }
+  | { type: "message_start"; id: string; model: string; protocol: UpstreamProtocol; usage?: Usage }
   | { type: "text_delta"; index: number; text: string }
   | { type: "reasoning_delta"; index: number; text: string; signature?: string }
   | { type: "redacted_reasoning"; index: number; data: string }

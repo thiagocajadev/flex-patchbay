@@ -33,7 +33,9 @@ function buildMessagesBody(request: ConversationRequest): MessagesBody {
     tool_choice: request.toolChoice === undefined ? undefined : mapToolChoice(request.toolChoice),
     stop_sequences: request.stopSequences,
     thinking:
-      request.reasoning === undefined ? undefined : { type: "adaptive", display: "summarized" },
+      request.reasoning === undefined || !canReplayThinking(request.messages)
+        ? undefined
+        : { type: "adaptive", display: "summarized" },
     output_config:
       request.reasoning?.effort === undefined ? undefined : { effort: request.reasoning.effort },
     stream: true,
@@ -116,6 +118,23 @@ function mapMediaPart(part: TextPart | ImagePart): MessagesBlock[] {
   const image: MessagesBlock[] = [{ type: "image", source }];
 
   return image;
+}
+
+// why: with thinking on, the API refuses a tool turn whose signed thinking was lost on another protocol
+function canReplayThinking(messages: Message[]): boolean {
+  const lastAssistant = messages.findLast((message) => message.role === "assistant");
+  const hasToolCall = lastAssistant?.content.some((part) => part.type === "tool_call") ?? false;
+  const hasSignedThinking =
+    lastAssistant?.content.some((part) => mapAssistantPart(part).some(isThinkingBlock)) ?? false;
+  const isReplayable = !hasToolCall || hasSignedThinking;
+
+  return isReplayable;
+}
+
+function isThinkingBlock(block: MessagesBlock): boolean {
+  const isThinking = block.type === "thinking" || block.type === "redacted_thinking";
+
+  return isThinking;
 }
 
 // why: a thinking block goes back only unmodified and signed by Anthropic, so others are dropped

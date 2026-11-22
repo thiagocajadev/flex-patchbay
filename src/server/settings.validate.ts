@@ -36,10 +36,28 @@ const ROUTE_MODEL = /^[^*\s]+\*?$|^\*$/;
 const isText = (value: unknown): value is string =>
   typeof value === "string" && value.trim() !== "";
 
-const isBaseUrl = (value: unknown): boolean =>
-  typeof value === "string" &&
-  HTTP_URL.test(value) &&
-  !BRACE.test(value.replace(BASE_URL_VARIABLE, ""));
+const isBaseUrl = (value: unknown): boolean => {
+  if (
+    typeof value !== "string" ||
+    !HTTP_URL.test(value) ||
+    BRACE.test(value.replace(BASE_URL_VARIABLE, ""))
+  ) {
+    return false;
+  }
+
+  try {
+    const parsed = new URL(value.replace(BASE_URL_VARIABLE, "variable"));
+    const isClean =
+      parsed.username === "" &&
+      parsed.password === "" &&
+      parsed.search === "" &&
+      parsed.hash === "";
+
+    return isClean;
+  } catch {
+    return false;
+  }
+};
 
 const PROVIDER_RULES: Readonly<Record<keyof Provider, FieldRule>> = {
   id: {
@@ -153,11 +171,38 @@ function checkProviderFields(
 
   const presentFields = PROVIDER_FIELDS.filter((field) => provider[field] !== undefined);
   const fieldErrors = presentFields.map((field) =>
-    checkField(located, { field, value: provider[field], rule: PROVIDER_RULES[field] }),
+    checkProviderField(located, field, provider[field]),
   );
   const firstError = fieldErrors.find((error) => error !== undefined);
 
   return firstError;
+}
+
+function checkProviderField(
+  located: Located,
+  field: keyof Provider,
+  value: unknown,
+): SettingsError | undefined {
+  const rule = PROVIDER_RULES[field];
+
+  if (field !== "baseUrl" && field !== "keyVariable") {
+    const checked = checkField(located, { field, value, rule });
+
+    return checked;
+  }
+
+  if (rule.isValid(value)) {
+    return undefined;
+  }
+
+  const invalid: SettingsError = {
+    file: located.file,
+    key: `${located.keyPath}.${field}`,
+    reason: `expected ${rule.expectation}; the value is hidden because it may contain a key`,
+    fix: `set it to ${rule.expectation}`,
+  };
+
+  return invalid;
 }
 
 function buildRegistry(

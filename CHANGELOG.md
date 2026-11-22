@@ -8,6 +8,16 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Fixed
 
+## [0.4.0] - 2026-11-21
+
+### Added
+
+- A fallback engine that tries each entry of a route in order under the fallback policy. Before every attempt it checks the provider's cooldown again, so a rejected key stops the rest of that provider's entries in the same chain. Retries stop once the first content byte reaches the harness. Until then the opening `message_start` is held, so an upstream error right after it still moves to the next entry. The proxy sends its own `ping` events while it waits, and they do not count as content.
+- Inbound Anthropic Messages for Claude Code: requests, streamed and complete responses, and token counting translate to and from the canonical model. A route to Anthropic counts tokens natively. Any other route, or a failed native count, gets a deterministic estimate documented in `docs/wire-contracts.md`. The `thinking` field is honored. Anthropic server tools return a clear unsupported-feature error.
+- Inbound OpenAI Chat Completions for Hermes and compatible harnesses. Every stream ends with a usage chunk and `[DONE]`, and reasoning comes back as `reasoning_content`. The parser accepts the shapes these harnesses send: text-part arrays for system and tool content, empty tool arguments, and images as `data:` URLs.
+- Inbound OpenAI Responses for Codex. Each tool call arrives complete in `response.output_item.done`, and every stream ends with `response.completed`. Namespace tools map both ways through the `namespace` field. Parallel tool calls reach the upstream as one assistant message. Hosted tools such as `web_search` return a clear unsupported-feature error. A signed Anthropic thinking block travels through `encrypted_content` and is replayed intact on the next turn.
+- A settings service that the settings page and the CLI will both use. It reads providers and routes, and writes them with validation and an atomic file swap. The view reports whether each key variable is set, never its value. Keys go through one key store with `get`, `set` and `remove`, so the backend can be swapped later. The first backend is `.env`: it keeps unrelated lines and each rewritten key on its own line, and a value set in the process environment wins over the file.
+
 ## [0.3.0] - 2026-11-21
 
 ### Added
