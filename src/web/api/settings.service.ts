@@ -1,5 +1,6 @@
 import { type ApiClient, createApiClient } from "./api.client.ts";
 import type {
+  AccessSession,
   ApiResult,
   HarnessFile,
   HarnessView,
@@ -30,6 +31,7 @@ type SettingsApi = {
   ) => Promise<ApiResult<HarnessFile[]>>;
   connectHarness: (harnessId: string, model: string | undefined) => Promise<ApiResult<HarnessView>>;
   disconnectHarness: (harnessId: string) => Promise<ApiResult<HarnessView>>;
+  fetchSession: () => Promise<ApiResult<AccessSession>>;
 };
 
 // why: names and ids go in the path encoded; key values travel only in a body (context.md, Decisions)
@@ -51,6 +53,7 @@ function createSettingsApi(client: ApiClient = createApiClient()): SettingsApi {
       client("POST", `/api/harnesses/${encodeURIComponent(harnessId)}/connect`, { model }),
     disconnectHarness: (harnessId) =>
       client("POST", `/api/harnesses/${encodeURIComponent(harnessId)}/disconnect`),
+    fetchSession: () => client("GET", "/api/session"),
   };
 
   return api;

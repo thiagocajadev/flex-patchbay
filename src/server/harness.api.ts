@@ -1,4 +1,5 @@
 import { type Context, Hono } from "hono";
+import type { TokenReader } from "./access.token.ts";
 import {
   type ApiProblem,
   composeFailure,
@@ -7,11 +8,23 @@ import {
 } from "./api.envelope.ts";
 import { createClaudeCodeConnector } from "./harness.claude-code.ts";
 import { createCodexConnector } from "./harness.codex.ts";
-import type { HarnessConnector, HarnessPlace } from "./harness.contract.ts";
+import type {
+  HarnessConnector,
+  HarnessPlace,
+  HarnessRequest,
+  HarnessTarget,
+} from "./harness.contract.ts";
 import { createHermesConnector } from "./harness.hermes.ts";
 import { isRecord } from "./inbound.contract.ts";
+import { maskSecret } from "./secret.redact.ts";
 
-type HarnessApiDependencies = { connectors: readonly HarnessConnector[]; address: string };
+type HarnessApiDependencies = {
+  connectors: readonly HarnessConnector[];
+  address: string;
+  readToken: TokenReader;
+};
+
+type TargetResult = { isOk: true; value: HarnessTarget } | { isOk: false; response: Response };
 
 type ModelResult = { isOk: true; value: string | undefined } | { isOk: false; problem: ApiProblem };
 
@@ -22,6 +35,7 @@ const MAX_MODEL_LENGTH = 200;
 const FIRST_PRINTABLE = 0x20;
 const DELETE_CHARACTER = 0x7f;
 const STATUS_CONFLICT = 409;
+const STATUS_UNAVAILABLE = 503;
 
 function createHarnessConnectors(place: HarnessPlace): HarnessConnector[] {
   const connectors = [
@@ -36,46 +50,39 @@ function createHarnessConnectors(place: HarnessPlace): HarnessConnector[] {
 function createHarnessApi(dependencies: HarnessApiDependencies): Hono {
   const api = new Hono();
 
-  api.get("/api/harnesses", async () => {
-    const views = await Promise.all(
-      dependencies.connectors.map((connector) => connector.inspect(dependencies.address)),
-    );
-    const listed = composeSuccess("harnesses.read", views);
-
-    return listed;
-  });
+  api.get("/api/harnesses", (context) => listHarnesses(context, dependencies));
   api.post("/api/harnesses/:id/preview", (context) =>
-    withConnector(context, dependencies, "harnesses.preview", async (connector, model) =>
+    withConnector(context, dependencies, "harnesses.preview", async (connector, request) =>
       composeSuccess(
         "harnesses.preview",
-        connector.preview({ address: dependencies.address, model }),
+        connector.preview({ ...request, token: maskSecret(request.token) }),
       ),
     ),
   );
   api.post("/api/harnesses/:id/connect", (context) =>
-    withConnector(context, dependencies, "harnesses.connect", async (connector, model) => {
-      const connected = await connector.connect({ address: dependencies.address, model });
-      const response = await answerWithView(
+    withConnector(context, dependencies, "harnesses.connect", async (connector, request) => {
+      const connected = await connector.connect(request);
+      const response = await answerWithView({
         context,
-        dependencies,
         connector,
-        "harnesses.connect",
-        connected,
-      );
+        action: "harnesses.connect",
+        changed: connected,
+        target: request,
+      });
 
       return response;
     }),
   );
   api.post("/api/harnesses/:id/disconnect", (context) =>
-    withConnector(context, dependencies, "harnesses.disconnect", async (connector) => {
-      const disconnected = await connector.disconnect(dependencies.address);
-      const response = await answerWithView(
+    withConnector(context, dependencies, "harnesses.disconnect", async (connector, request) => {
+      const disconnected = await connector.disconnect(request.address);
+      const response = await answerWithView({
         context,
-        dependencies,
         connector,
-        "harnesses.disconnect",
-        disconnected,
-      );
+        action: "harnesses.disconnect",
+        changed: disconnected,
+        target: request,
+      });
 
       return response;
     }),
@@ -84,11 +91,58 @@ function createHarnessApi(dependencies: HarnessApiDependencies): Hono {
   return api;
 }
 
+async function listHarnesses(
+  context: Context,
+  dependencies: HarnessApiDependencies,
+): Promise<Response> {
+  const action = "harnesses.read";
+  const target = await readTarget(context, dependencies, action);
+
+  if (!target.isOk) {
+    return target.response;
+  }
+
+  const views = await Promise.all(
+    dependencies.connectors.map((connector) => connector.inspect(target.value)),
+  );
+  const listed = composeSuccess(action, views);
+
+  return listed;
+}
+
+// why: Connect writes the access token into each harness, and inspect compares it to tell an outdated file
+async function readTarget(
+  context: Context,
+  dependencies: HarnessApiDependencies,
+  action: string,
+): Promise<TargetResult> {
+  const token = await dependencies.readToken();
+
+  if (!token.isOk) {
+    const unavailable: TargetResult = {
+      isOk: false,
+      response: composeFailure(action, context.req.path, {
+        ...describeSettingsIssue(token.error, STATUS_UNAVAILABLE, "UNAVAILABLE"),
+        title: "The access token cannot be read",
+      }),
+    };
+
+    return unavailable;
+  }
+
+  const target: TargetResult = {
+    isOk: true,
+    value: { address: dependencies.address, token: token.value },
+  };
+
+  return target;
+}
+
 async function withConnector(
   context: Context,
   dependencies: HarnessApiDependencies,
   action: string,
-  answer: (connector: HarnessConnector, model: string | undefined) => Promise<Response>,
+  answer: (connector: HarnessConnector, request: HarnessRequest) => Promise<Response>,
 ): Promise<Response> {
   const connector = dependencies.connectors.find(
     (candidate) => candidate.id === context.req.param("id"),
@@ -113,7 +167,13 @@ async function withConnector(
     return invalid;
   }
 
-  const response = await answer(connector, model.value);
+  const target = await readTarget(context, dependencies, action);
+
+  if (!target.isOk) {
+    return target.response;
+  }
+
+  const response = await answer(connector, { ...target.value, model: model.value });
 
   return response;
 }
@@ -166,13 +226,15 @@ function hasControlCharacter(text: string): boolean {
   return hasControl;
 }
 
-async function answerWithView(
-  context: Context,
-  dependencies: HarnessApiDependencies,
-  connector: HarnessConnector,
-  action: string,
-  changed: Awaited<ReturnType<HarnessConnector["connect"]>>,
-): Promise<Response> {
+async function answerWithView(answer: {
+  context: Context;
+  connector: HarnessConnector;
+  action: string;
+  changed: Awaited<ReturnType<HarnessConnector["connect"]>>;
+  target: HarnessTarget;
+}): Promise<Response> {
+  const { context, connector, action, changed, target } = answer;
+
   if (!changed.isOk) {
     const failed = composeFailure(action, context.req.path, {
       ...describeSettingsIssue(changed.error, STATUS_CONFLICT, "CONFLICT"),
@@ -182,7 +244,7 @@ async function answerWithView(
     return failed;
   }
 
-  const view = await connector.inspect(dependencies.address);
+  const view = await connector.inspect(target);
   const answered = composeSuccess(action, view);
 
   return answered;

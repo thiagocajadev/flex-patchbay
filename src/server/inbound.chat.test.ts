@@ -64,6 +64,27 @@ describe("Chat Completions adapter", () => {
     expect(actual).toContain("data: [DONE]");
   });
 
+  it("ends a stream that fails after content with the error, a usage chunk and DONE", () => {
+    const stream = createChatStream("chat-model");
+    stream.push({
+      type: "message_start",
+      id: "response-1",
+      model: "upstream",
+      protocol: "openai-chat",
+    });
+    stream.push({ type: "text_delta", index: 0, text: "Hello" });
+
+    const actual = stream.fail("Groq: the connection dropped");
+    const actualOrder = ["upstream_error", '"usage":', "data: [DONE]"].map((marker) =>
+      actual.indexOf(marker),
+    );
+
+    expect(actualOrder.every((position) => position >= 0)).toBe(true);
+    expect(actualOrder).toEqual([...actualOrder].sort((left, right) => left - right));
+    expect(actual).toContain('"id":"response-1"');
+    expect(actual.endsWith("data: [DONE]\n\n")).toBe(true);
+  });
+
   it("numbers tool calls from zero even after a text part", () => {
     const stream = createChatStream("chat-model");
     stream.push({

@@ -11,7 +11,8 @@
 - `Node.js@26 LTS`: runtime of the proxy and the settings server. 26.x is the newest LTS line (v26.13.1). The dev machine runs v26.13.1, upgraded globally through winget during Epic 1. The published package declares `engines.node >=24.12`, and `@types/node` follows that floor. Type stripping, which runs `.ts` files directly, is stable since v24.12.0, but Node refuses it inside `node_modules`, so the package ships compiled JavaScript.
 - `TypeScript@7.0`: typed superset for the server and the settings page. 7.0 is the current release on `typescriptlang.org/docs/`, and 7.1 is in beta.
 - `Hono@4.13`: HTTP routes for the proxy endpoints and the settings API. `@hono/node-server@2.1` runs it on Node.
-- `yaml@2.9`: edits the Hermes `config.yaml` in place, keeping comments and key order (Epic 5). The only runtime dependency besides Hono.
+- `yaml@2.9`: edits the Hermes `config.yaml` in place, keeping comments and key order (Epic 5).
+- `@napi-rs/keyring@2.1`: keeps the vault's master key in the system keychain (Windows Credential Manager, macOS Keychain, Linux Secret Service) (Epic 6). A native module with prebuilt binaries per platform; 2.1.2 was the latest release on npm on 2026-11-21. The runtime dependencies are now Hono, `@hono/node-server`, `yaml` and this one.
 
 ### Frontend
 

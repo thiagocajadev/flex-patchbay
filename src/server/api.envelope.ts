@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { formatSettingsError, type SettingsError } from "./settings.contract.ts";
 
-type ApiErrorCode = "INVALID_INPUT" | "NOT_FOUND" | "CONFLICT" | "INTERNAL";
+type ApiErrorCode =
+  | "INVALID_INPUT"
+  | "UNAUTHORIZED"
+  | "FORBIDDEN"
+  | "NOT_FOUND"
+  | "CONFLICT"
+  | "UNAVAILABLE"
+  | "INTERNAL";
 
 type ApiIssue = { field: string | undefined; line?: number; reason: string; fix: string };
 

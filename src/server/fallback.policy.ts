@@ -81,7 +81,9 @@ function decideNextStep(failed: FailedAttempt): FallbackStep {
     return stop;
   }
 
-  const isTransient = failureClass === "server" || failureClass === "network";
+  // why: a timeout already waited the full 120 s, so it moves on instead of waiting that long again (Epic 6 review)
+  const isTransient =
+    (failureClass === "server" || failureClass === "network") && failed.failure.kind !== "timeout";
 
   if (isTransient && failed.attempt < MAX_ATTEMPTS_PER_ENTRY) {
     const retry: FallbackStep = { action: "retry_same", delayMs: RETRY_DELAY_MS };

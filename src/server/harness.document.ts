@@ -3,6 +3,7 @@ import type {
   HarnessFile,
   HarnessId,
   HarnessRequest,
+  HarnessTarget,
   HarnessView,
 } from "./harness.contract.ts";
 import {
@@ -21,6 +22,7 @@ import {
   type ValueDocument,
   writeHarnessFile,
 } from "./harness.files.ts";
+import type { SecretVault } from "./secret.vault.ts";
 import type { SettingsResult } from "./settings.contract.ts";
 
 type ParsedDocument = { values: ValueDocument; serialize: () => string; isBlank: () => boolean };
@@ -35,11 +37,13 @@ type DocumentHarness = {
   needsModel: boolean;
   file: string;
   settingsDirectory: string;
+  vault: SecretVault;
   parse: (text: string | undefined) => ParseResult;
   writesFor: (request: HarnessRequest) => ReadonlyArray<readonly [readonly string[], unknown]>;
   previewText: (request: HarnessRequest) => string;
   addressPath: readonly string[];
   modelPath: readonly string[];
+  tokenPath: readonly string[];
   addressFor: (address: string) => string;
 };
 
@@ -50,7 +54,7 @@ function createDocumentConnector(spec: DocumentHarness): HarnessConnector {
     id: spec.id,
     name: spec.name,
     needsModel: spec.needsModel,
-    inspect: (address) => inspectDocument(spec, address),
+    inspect: (target) => inspectDocument(spec, target),
     preview: (request) => previewDocument(spec, request),
     connect: (request) => connectDocument(spec, request),
     disconnect: (address) => disconnectDocument(spec, address),
@@ -59,7 +63,7 @@ function createDocumentConnector(spec: DocumentHarness): HarnessConnector {
   return connector;
 }
 
-async function inspectDocument(spec: DocumentHarness, address: string): Promise<HarnessView> {
+async function inspectDocument(spec: DocumentHarness, target: HarnessTarget): Promise<HarnessView> {
   const base: HarnessView = {
     id: spec.id,
     name: spec.name,
@@ -78,19 +82,38 @@ async function inspectDocument(spec: DocumentHarness, address: string): Promise<
     return unreadable;
   }
 
-  const memory = await readMemory(spec.settingsDirectory);
+  const memory = await readMemory(spec.settingsDirectory, spec.vault);
   const hasRecord = memory.isOk && memory.value[spec.id] !== undefined;
   const values = loaded.value.document.values;
   const current = values.read(spec.addressPath);
   const model = values.read(spec.modelPath);
-  const isConnected = current.isSet && current.value === spec.addressFor(address);
+  const token = values.read(spec.tokenPath);
+  const isConnected = current.isSet && current.value === spec.addressFor(target.address);
+  const hasToken = token.isSet && token.value === target.token;
   const view: HarnessView = {
     ...base,
-    state: isConnected ? "connected" : hasRecord ? "other-address" : "not-connected",
+    state: describeDocumentState(isConnected, hasToken, hasRecord),
     model: isConnected && model.isSet && typeof model.value === "string" ? model.value : undefined,
   };
 
   return view;
+}
+
+// why: a file Connect wrote before Epic 6 points here with the old placeholder, which the access guard now refuses
+function describeDocumentState(
+  isConnected: boolean,
+  hasToken: boolean,
+  hasRecord: boolean,
+): HarnessView["state"] {
+  const state: HarnessView["state"] = isConnected
+    ? hasToken
+      ? "connected"
+      : "outdated-token"
+    : hasRecord
+      ? "other-address"
+      : "not-connected";
+
+  return state;
 }
 
 function previewDocument(spec: DocumentHarness, request: HarnessRequest): HarnessFile[] {
@@ -135,7 +158,7 @@ async function connectDocument(
     return written;
   }
 
-  const saved = await saveMemory(spec.settingsDirectory, { ...memory, [spec.id]: remembered });
+  const saved = await saveMemory(spec, spec.id, remembered);
 
   return saved;
 }
@@ -182,8 +205,7 @@ async function disconnectDocument(
     return changed;
   }
 
-  const { [spec.id]: _removed, ...rest } = memory;
-  const saved = await saveMemory(spec.settingsDirectory, rest);
+  const saved = await saveMemory(spec, spec.id, undefined);
 
   return saved;
 }
@@ -191,7 +213,7 @@ async function disconnectDocument(
 async function loadWithMemory(
   spec: DocumentHarness,
 ): Promise<SettingsResult<{ loaded: LoadedDocument; memory: HarnessMemory }>> {
-  const memory = await readMemory(spec.settingsDirectory);
+  const memory = await readMemory(spec.settingsDirectory, spec.vault);
 
   if (!memory.isOk) {
     return memory;

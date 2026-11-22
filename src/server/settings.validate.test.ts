@@ -162,6 +162,27 @@ describe("validateSections", () => {
     expect(actual).toEqual(expected);
   });
 
+  it.each([
+    ["allowPaid", "yes"],
+    ["dailyRequestCap", 0],
+    ["dailyRequestCap", 1.5],
+    ["dailyRequestCap", "2"],
+  ])("rejects %s set to %j", (field, value) => {
+    const actual = validateSections(FILE, { providers: [{ id: "anthropic", [field]: value }] });
+
+    const expectedKey = `providers[0].${field}`;
+
+    expect(actual).toMatchObject({ isOk: false, error: { key: expectedKey } });
+  });
+
+  it("accepts a paid opt-in with a daily cap", () => {
+    const actual = validateSections(FILE, {
+      providers: [{ id: "anthropic", allowPaid: true, dailyRequestCap: 50 }],
+    });
+
+    expect(actual.isOk).toBe(true);
+  });
+
   it("rejects a field it does not know, so a typo is not ignored", () => {
     const parsed = { providers: [{ id: "groq", baseURL: "https://api.groq.com/openai/v1" }] };
 
@@ -169,7 +190,7 @@ describe("validateSections", () => {
       file: FILE,
       key: "providers[0].baseURL",
       reason: '"baseURL" is not a known field',
-      fix: "remove it, or use one of: id, label, protocol, baseUrl, keyVariable, models, tier",
+      fix: "remove it, or use one of: id, label, protocol, baseUrl, keyVariable, models, tier, allowPaid, dailyRequestCap",
     };
     const actual = errorOf(parsed);
 

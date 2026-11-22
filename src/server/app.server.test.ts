@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp, type Listening, listenApp } from "./app.server.ts";
+import { createMemoryKeychain } from "./secret.fixtures.ts";
 
 const ANY_FREE_PORT = 0;
 
@@ -37,26 +38,45 @@ afterEach(async () => {
   await fileSystem.rm(target, { recursive: true, force: true });
 });
 
-function createTestApp(root = webRoot) {
+const ADDRESS = "http://127.0.0.1:4180";
+
+function createTestApp(root = webRoot, keychain = createMemoryKeychain()) {
   const app = createApp({
     settingsDirectory: directory,
     version: "0.4.0",
-    address: "http://127.0.0.1:4180",
+    address: ADDRESS,
     webRoot: root,
     environment: {},
+    homeDirectory: path.join(directory, "home"),
+    keychain,
   });
 
   return app;
 }
 
+function local(route: string, init?: RequestInit): Request {
+  const request = new Request(`${ADDRESS}${route}`, init);
+
+  return request;
+}
+
+async function readSessionToken(app: ReturnType<typeof createApp>): Promise<string> {
+  const response = await app.request(local("/api/session"));
+  const body = (await response.json()) as { data: { token: string } };
+  const { token } = body.data;
+
+  return token;
+}
+
 describe("listenApp", () => {
-  it("listens on 127.0.0.1 and answers the proxy and the settings API", async () => {
+  it("listens on 127.0.0.1 and answers the proxy and the settings API with the token", async () => {
     const listening = await listenApp({
       settingsDirectory: directory,
       version: "0.4.0",
       port: ANY_FREE_PORT,
       webRoot,
       environment: {},
+      keychain: createMemoryKeychain(),
     });
     openServers.push(listening);
 
@@ -64,10 +84,18 @@ describe("listenApp", () => {
       throw new Error(listening.reason);
     }
 
-    const models = await fetch(`${listening.address}/v1/models`);
-    const server = (await (await fetch(`${listening.address}/api/server`)).json()) as {
-      data: { version: string; address: string };
+    const session = (await (await fetch(`${listening.address}/api/session`)).json()) as {
+      data: { token: string };
     };
+    const { token } = session.data;
+    const models = await fetch(`${listening.address}/v1/models`, {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    const server = (await (
+      await fetch(`${listening.address}/api/server`, {
+        headers: { "x-flex-patchbay-token": token },
+      })
+    ).json()) as { data: { version: string; address: string } };
 
     const expectedAddress = /^http:\/\/127\.0\.0\.1:\d+$/;
     const expectedStatus = 200;
@@ -85,6 +113,7 @@ describe("listenApp", () => {
       version: "0.4.0",
       port: ANY_FREE_PORT,
       environment: {},
+      keychain: createMemoryKeychain(),
     });
     openServers.push(first);
 
@@ -98,6 +127,7 @@ describe("listenApp", () => {
       version: "0.4.0",
       port,
       environment: {},
+      keychain: createMemoryKeychain(),
     });
     openServers.push(second);
 
@@ -112,20 +142,21 @@ describe("listenApp", () => {
 });
 
 describe("createApp page", () => {
-  it("serves a built file with its content type", async () => {
+  it("serves a built file with its content type and refuses to be framed", async () => {
     const app = createTestApp();
 
-    const response = await app.request("/assets/app.js");
+    const response = await app.request(local("/assets/app.js"));
 
     const expectedType = "text/javascript; charset=utf-8";
 
     expect(response.headers.get("content-type")).toBe(expectedType);
+    expect(response.headers.get("x-frame-options")).toBe("DENY");
   });
 
   it("serves index.html for a page path, so hash navigation can start anywhere", async () => {
     const app = createTestApp();
 
-    const response = await app.request("/providers");
+    const response = await app.request(local("/providers"));
     const actualBody = await response.text();
 
     expect(actualBody).toContain("<title>page</title>");
@@ -134,7 +165,7 @@ describe("createApp page", () => {
   it("never serves a file outside the page folder", async () => {
     const app = createTestApp();
 
-    const response = await app.request("/..%2Fsecret.txt");
+    const response = await app.request(local("/..%2Fsecret.txt"));
     const actualBody = await response.text();
 
     expect(actualBody).not.toContain("do not serve");
@@ -143,7 +174,7 @@ describe("createApp page", () => {
   it("answers 503 with the build command when the page is not built", async () => {
     const app = createTestApp(path.join(directory, "missing"));
 
-    const response = await app.request("/");
+    const response = await app.request(local("/"));
     const actualBody = await response.text();
 
     const expectedStatus = 503;
@@ -152,20 +183,14 @@ describe("createApp page", () => {
     expect(actualBody).toContain("npm run build");
   });
 
-  it("answers an unknown API path with 404 instead of the page", async () => {
-    const app = createTestApp();
-
-    const response = await app.request("/api/nothing");
-
-    const expectedStatus = 404;
-
-    expect(response.status).toBe(expectedStatus);
-  });
   it("answers a missing asset of a built page with 404, and an unknown API path in the envelope", async () => {
     const app = createTestApp();
+    const token = await readSessionToken(app);
 
-    const asset = await app.request("/assets/gone.js");
-    const api = await app.request("/api/nothing");
+    const asset = await app.request(local("/assets/gone.js"));
+    const api = await app.request(
+      local("/api/nothing", { headers: { "x-flex-patchbay-token": token } }),
+    );
     const actualApi = (await api.json()) as {
       ok: boolean;
       error: { code: string; detail: string };
@@ -174,7 +199,227 @@ describe("createApp page", () => {
     const expectedStatus = 404;
 
     expect(asset.status).toBe(expectedStatus);
+    expect(api.status).toBe(expectedStatus);
     expect(actualApi).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
     expect(actualApi.error.detail).toContain("/api/nothing");
+  });
+});
+
+describe("access guard", () => {
+  it("refuses a text/plain POST from another page and writes no harness file", async () => {
+    const app = createTestApp();
+    const settingsFile = path.join(directory, "home", ".claude", "settings.json");
+
+    const fromPage = await app.request(
+      local("/api/harnesses/claude-code/connect", {
+        method: "POST",
+        headers: { "content-type": "text/plain", origin: "https://evil.example" },
+        body: "{}",
+      }),
+    );
+    const withoutToken = await app.request(
+      local("/api/harnesses/claude-code/connect", {
+        method: "POST",
+        headers: { "content-type": "text/plain" },
+        body: "{}",
+      }),
+    );
+    const hasFile = await fileSystem.stat(settingsFile).then(
+      () => true,
+      () => false,
+    );
+
+    const expectedForeign = 403;
+    const expectedMissing = 401;
+
+    expect(fromPage.status).toBe(expectedForeign);
+    expect(withoutToken.status).toBe(expectedMissing);
+    expect(hasFile).toBe(false);
+  });
+
+  it("refuses a Host that is not this loopback address, which is DNS rebinding", async () => {
+    const app = createTestApp();
+
+    const response = await app.request(new Request("http://evil.example:4180/api/session"));
+
+    const expectedStatus = 403;
+
+    expect(response.status).toBe(expectedStatus);
+  });
+
+  it("refuses a request the browser marks as coming from another site", async () => {
+    const app = createTestApp();
+
+    const response = await app.request(
+      local("/api/session", { headers: { "sec-fetch-site": "same-site" } }),
+    );
+
+    const expectedStatus = 403;
+
+    expect(response.status).toBe(expectedStatus);
+  });
+
+  it("answers a proxy call without the token in the protocol of its caller", async () => {
+    const app = createTestApp();
+
+    const anthropic = await app.request(
+      local("/v1/messages", { method: "POST", headers: { "x-api-key": "flex-patchbay" } }),
+    );
+    const openai = await app.request(local("/v1/models"));
+    const actualAnthropic = (await anthropic.json()) as { type: string; error: { type: string } };
+    const actualOpenAi = (await openai.json()) as { error: { code: string } };
+
+    const expectedStatus = 401;
+
+    expect(anthropic.status).toBe(expectedStatus);
+    expect(actualAnthropic).toMatchObject({
+      type: "error",
+      error: { type: "authentication_error" },
+    });
+    expect(openai.status).toBe(expectedStatus);
+    expect(actualOpenAi.error.code).toBe("unauthorized");
+  });
+
+  it("accepts the token as a bearer or as x-api-key", async () => {
+    const app = createTestApp();
+    const token = await readSessionToken(app);
+
+    const bearer = await app.request(
+      local("/v1/models", { headers: { authorization: `Bearer ${token}` } }),
+    );
+    const apiKey = await app.request(local("/v1/models", { headers: { "x-api-key": token } }));
+
+    const expectedStatus = 200;
+
+    expect(bearer.status).toBe(expectedStatus);
+    expect(apiKey.status).toBe(expectedStatus);
+  });
+
+  it("keeps the same token across restarts", async () => {
+    const keychain = createMemoryKeychain();
+
+    const first = await readSessionToken(createTestApp(webRoot, keychain));
+    const second = await readSessionToken(createTestApp(webRoot, keychain));
+
+    const expectedMinimumLength = 40;
+
+    expect(first.length).toBeGreaterThanOrEqual(expectedMinimumLength);
+    expect(second).toBe(first);
+  });
+});
+
+describe("cancellation", () => {
+  it.each([
+    ["/v1/chat/completions", true],
+    ["/v1/chat/completions", false],
+    ["/v1/messages", true],
+  ])(
+    "aborts the upstream request when the harness disconnects (%s, stream %s)",
+    async (endpoint, isStream) => {
+      await fileSystem.writeFile(
+        path.join(directory, "settings.json"),
+        JSON.stringify({
+          version: 1,
+          providers: [],
+          routes: [{ model: "fast", chain: [{ provider: "groq", model: "llama" }] }],
+        }),
+      );
+      let markStarted: () => void = () => undefined;
+      const started = new Promise<void>((resolve) => {
+        markStarted = resolve;
+      });
+      const upstreamAborted = new Promise<boolean>((resolve) => {
+        const transport = {
+          fetch: (async (_url: string | URL | Request, init?: RequestInit) => {
+            markStarted();
+            init?.signal?.addEventListener("abort", () => resolve(true));
+
+            return new Promise<Response>(() => undefined);
+          }) as typeof fetch,
+        };
+
+        void listenApp({
+          settingsDirectory: directory,
+          version: "0.4.0",
+          port: ANY_FREE_PORT,
+          environment: { GROQ_API_KEY: "test-groq-key" },
+          keychain: createMemoryKeychain(),
+          transport,
+        }).then(async (listening) => {
+          openServers.push(listening);
+
+          if (!listening.isOk) {
+            throw new Error(listening.reason);
+          }
+
+          const session = (await (await fetch(`${listening.address}/api/session`)).json()) as {
+            data: { token: string };
+          };
+          const harness = new AbortController();
+
+          void fetch(`${listening.address}${endpoint}`, {
+            method: "POST",
+            signal: harness.signal,
+            headers: {
+              authorization: `Bearer ${session.data.token}`,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({
+              model: "fast",
+              stream: isStream,
+              max_tokens: 64,
+              messages: [{ role: "user", content: "Hello" }],
+            }),
+          }).catch(() => undefined);
+          await started;
+          harness.abort();
+        });
+      });
+
+      const actual = await upstreamAborted;
+
+      expect(actual).toBe(true);
+    },
+  );
+});
+
+describe("access guard, review follow-ups", () => {
+  it("refuses Origin null and never sends a CORS header", async () => {
+    const app = createTestApp();
+
+    const response = await app.request(local("/api/session", { headers: { origin: "null" } }));
+    const allowed = await app.request(local("/api/session"));
+
+    expect(response.status).toBe(403);
+    expect(allowed.headers.get("access-control-allow-origin")).toBeNull();
+  });
+
+  it("reads x-api-key when the bearer is empty", async () => {
+    const app = createTestApp();
+    const token = await readSessionToken(app);
+
+    const response = await app.request(
+      local("/v1/models", { headers: { authorization: "Bearer ", "x-api-key": token } }),
+    );
+
+    expect(response.status).toBe(200);
+  });
+
+  it("shows only a masked token in the harness preview", async () => {
+    const app = createTestApp();
+    const token = await readSessionToken(app);
+
+    const response = await app.request(
+      local("/api/harnesses/codex/preview", {
+        method: "POST",
+        headers: { "x-flex-patchbay-token": token, "content-type": "application/json" },
+        body: JSON.stringify({ model: "fast" }),
+      }),
+    );
+    const actualText = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(actualText).not.toContain(token);
+    expect(actualText).toContain(`••••${token.slice(-4)}`);
   });
 });

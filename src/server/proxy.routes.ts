@@ -1,6 +1,7 @@
 import { type Context, Hono } from "hono";
 import type { InboundProtocol } from "./conversation.contract.ts";
 import { startFallback } from "./fallback.engine.ts";
+import type { AttemptTimeouts } from "./fallback.guard.ts";
 import type { CooldownTracker } from "./fallback.policy.ts";
 import { parseAnthropicMessages } from "./inbound.anthropic.ts";
 import { parseChatCompletion } from "./inbound.chat.ts";
@@ -17,10 +18,16 @@ import {
   type ProxyProblem,
 } from "./proxy.errors.ts";
 import { buildModelList } from "./proxy.models.ts";
-import { type ResolvedEntry, resolveRoute } from "./route.resolve.ts";
+import {
+  listSkippedEntries,
+  type ResolvedEntry,
+  resolveRoute,
+  type SkippedEntry,
+} from "./route.resolve.ts";
 import type { LoadedSettings, SettingsResult } from "./settings.contract.ts";
 import type { StatusRecorder } from "./status.recorder.ts";
 import type { UpstreamTransport } from "./upstream.contract.ts";
+import type { UsageCounter } from "./usage.counter.ts";
 
 type ProxyDependencies = {
   loadSettings: () => Promise<SettingsResult<LoadedSettings>>;
@@ -30,6 +37,8 @@ type ProxyDependencies = {
   clock?: () => number;
   heartbeatMs?: number;
   statusHoldMs?: number;
+  usage?: UsageCounter;
+  timeouts?: AttemptTimeouts;
 };
 
 type Prepared =
@@ -39,6 +48,7 @@ type Prepared =
       parsedResponses?: ParsedResponses;
       settings: LoadedSettings;
       entries: ResolvedEntry[];
+      skipped: SkippedEntry[];
     }
   | {
       isOk: false;
@@ -102,6 +112,9 @@ async function relayConversation(
     signal: AbortSignal.any([context.req.raw.signal, cancellation.signal]),
     clock: dependencies.clock,
     onAttempt: trace.recordAttempt,
+    usage: dependencies.usage,
+    skipped: prepared.skipped,
+    timeouts: dependencies.timeouts,
   });
   const response = await answerConversation({
     protocol,
@@ -162,13 +175,14 @@ async function prepareConversation(
     return reject(protocol, describeSettingsProblem(loaded.error), parsed.value);
   }
 
-  const route = resolveRoute({
+  const routeRequest = {
     requestedModel: parsed.value.request.model,
     routes: loaded.value.settings.routes,
     registry: buildRegistry(loaded.value),
     keys: loaded.value.keys,
     cooldowns: dependencies.cooldowns,
-  });
+  };
+  const route = resolveRoute(routeRequest);
 
   if (!route.isOk) {
     const now = (dependencies.clock ?? Date.now)();
@@ -183,6 +197,7 @@ async function prepareConversation(
       protocol === "openai-responses" ? (parsed.value as ParsedResponses) : undefined,
     settings: loaded.value,
     entries: route.value,
+    skipped: listSkippedEntries(routeRequest, route.value),
   };
 
   return prepared;

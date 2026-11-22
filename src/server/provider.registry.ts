@@ -10,6 +10,8 @@ type Provider = {
   keyVariable: string;
   models: string[];
   tier: ProviderTier;
+  allowPaid?: boolean;
+  dailyRequestCap?: number;
 };
 
 type ProviderSetting = Partial<Omit<Provider, "id">> & { id: string };
@@ -37,6 +39,8 @@ const PROVIDER_FIELDS: readonly (keyof Provider)[] = [
   "models",
   "tier",
 ];
+// why: a paid provider answers only after the settings opt in, optionally under a daily request cap (Epic 6 SPEC)
+const PAID_GUARD_FIELDS: readonly (keyof Provider)[] = ["allowPaid", "dailyRequestCap"];
 const BASE_URL_VARIABLE = /\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
 
 // why: a base URL follows its protocol's SDK, so Anthropic's has no "/v1" (sources: learned.md)
@@ -201,6 +205,7 @@ export type {
 export {
   BASE_URL_VARIABLE,
   buildProviderRegistry,
+  PAID_GUARD_FIELDS,
   PROVIDER_FIELDS,
   PROVIDER_PRESETS,
   resolveConnection,

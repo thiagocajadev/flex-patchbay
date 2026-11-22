@@ -4,6 +4,7 @@ import {
   type HarnessFile,
   type HarnessPlace,
   type HarnessRequest,
+  type HarnessTarget,
   type HarnessView,
   PROVIDER_ID,
 } from "./harness.contract.ts";
@@ -51,7 +52,7 @@ function createCodexConnector(place: HarnessPlace): HarnessConnector {
     id: "codex",
     name: "Codex CLI",
     needsModel: true,
-    inspect: (address) => inspectCodex(files, address),
+    inspect: (target) => inspectCodex(files, target),
     preview: (request) => previewCodex(files, request),
     connect: (request) => connectCodex(files, request),
     disconnect: () => disconnectCodex(files),
@@ -60,7 +61,7 @@ function createCodexConnector(place: HarnessPlace): HarnessConnector {
   return connector;
 }
 
-async function inspectCodex(files: CodexFiles, address: string): Promise<HarnessView> {
+async function inspectCodex(files: CodexFiles, target: HarnessTarget): Promise<HarnessView> {
   const base: HarnessView = {
     id: "codex",
     name: "Codex CLI",
@@ -82,10 +83,17 @@ async function inspectCodex(files: CodexFiles, address: string): Promise<Harness
   const block = splitBlock(texts.value.config?.text ?? "").block;
   const profileText = texts.value.profile?.text ?? "";
   const blockUrl = block === undefined ? undefined : BLOCK_BASE_URL.exec(block)?.[1];
-  const isConnected = blockUrl === `${address}/v1` && profileText.startsWith(PROFILE_HEADER);
+  const isConnected = blockUrl === `${target.address}/v1` && profileText.startsWith(PROFILE_HEADER);
+  const hasToken = block?.includes(composeHeaders(target.token)) ?? false;
   const view: HarnessView = {
     ...base,
-    state: isConnected ? "connected" : block === undefined ? "not-connected" : "other-address",
+    state: isConnected
+      ? hasToken
+        ? "connected"
+        : "outdated-token"
+      : block === undefined
+        ? "not-connected"
+        : "other-address",
     model: isConnected ? readTomlString(PROFILE_MODEL.exec(profileText)?.[1]) : undefined,
   };
 
@@ -94,7 +102,7 @@ async function inspectCodex(files: CodexFiles, address: string): Promise<Harness
 
 function previewCodex(files: CodexFiles, request: HarnessRequest): HarnessFile[] {
   const previews: HarnessFile[] = [
-    { file: files.config, text: composeBlock(request.address) },
+    { file: files.config, text: composeBlock(request) },
     { file: files.profile, text: composeProfile(request.model ?? "") },
   ];
 
@@ -149,7 +157,7 @@ async function connectCodex(
   }
 
   const shape = config?.shape ?? { hasByteOrderMark: false, isCrlf: false };
-  const configText = applyShape(insertBlock(split, composeBlock(request.address)), shape);
+  const configText = applyShape(insertBlock(split, composeBlock(request)), shape);
   const configWritten = await writeHarnessFile(files.config, configText, split.block === undefined);
 
   if (!configWritten.isOk) {
@@ -283,17 +291,25 @@ function removeBlock(split: BlockSplit): string {
 }
 
 // why: JSON string escapes are valid TOML basic-string escapes, and the API refuses control characters and lone surrogates before they get here
-function composeBlock(address: string): string {
+function composeBlock(target: HarnessTarget): string {
   const block = [
     BLOCK_START,
     `[model_providers.${PROVIDER_ID}]`,
     `name = "${PROVIDER_ID}"`,
-    `base_url = ${JSON.stringify(`${address}/v1`)}`,
+    `base_url = ${JSON.stringify(`${target.address}/v1`)}`,
     'wire_api = "responses"',
+    composeHeaders(target.token),
     BLOCK_END,
   ].join("\n");
 
   return block;
+}
+
+// why: http_headers is a fixed map that needs no environment variable, and without env_key Codex sends no Authorization of its own (codex-rs model-provider-info and model-provider/src/auth.rs)
+function composeHeaders(token: string): string {
+  const headers = `http_headers = { Authorization = ${JSON.stringify(`Bearer ${token}`)} }`;
+
+  return headers;
 }
 
 function composeProfile(model: string): string {

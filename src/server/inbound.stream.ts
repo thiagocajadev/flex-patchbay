@@ -1,9 +1,10 @@
 import type { InboundProtocol, StreamEvent } from "./conversation.contract.ts";
-import type { FallbackRun } from "./fallback.engine.ts";
+import type { FallbackFailure, FallbackRun } from "./fallback.engine.ts";
 import { createAnthropicStream } from "./inbound.anthropic.ts";
 import { createChatStream } from "./inbound.chat.ts";
 import type { ParsedResponses } from "./inbound.responses.ts";
 import { createResponsesStream } from "./inbound.responses.ts";
+import { describeFallbackProblem } from "./proxy.errors.ts";
 
 type WireChunk = { bytes: string; commitsResponse: boolean };
 type WireSink = (bytes: string) => Promise<void>;
@@ -103,12 +104,9 @@ function selectEncoder(context: StreamContext): WireEncoder {
   return encoder;
 }
 
-function failureDetail(failure: {
-  kind: string;
-  detail?: string;
-  error?: { detail: string };
-}): string {
-  const detail = failure.error?.detail ?? failure.detail ?? "the route failed";
+// why: past the status hold the error travels inside the stream, so it names every chain entry like the HTTP error does (Epic 6 review)
+function failureDetail(failure: FallbackFailure): string {
+  const detail = describeFallbackProblem(failure).message;
 
   return detail;
 }

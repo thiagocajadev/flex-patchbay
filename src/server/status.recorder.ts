@@ -36,6 +36,7 @@ type StatusRecorder = {
 };
 
 const DEFAULT_CAPACITY = 100;
+const MAX_RECORDED_DETAIL = 2000;
 
 // why: records hold only routing facts; prompt content never enters them (Epic 5 SPEC)
 function createStatusRecorder(
@@ -74,7 +75,7 @@ function createStatusRecorder(
       },
       finish: (ending) => {
         record.status = ending.status;
-        record.detail = ending.detail;
+        record.detail = capDetail(ending.detail);
         record.durationMs = clock() - startedAt;
       },
     };
@@ -109,10 +110,20 @@ function describeAttempt(outcome: AttemptOutcome): AttemptRecord {
     model: outcome.model,
     isAnswered: false,
     reason: classifyFailure(outcome.failure),
-    detail: outcome.detail,
+    detail: capDetail(outcome.detail),
   };
 
   return failed;
+}
+
+// why: a chain failure names every provider, so its text is bounded before it is kept in memory and served
+function capDetail(detail: string | undefined): string | undefined {
+  const capped =
+    detail === undefined || detail.length <= MAX_RECORDED_DETAIL
+      ? detail
+      : `${detail.slice(0, MAX_RECORDED_DETAIL)}…`;
+
+  return capped;
 }
 
 export type { AttemptRecord, RequestRecord, RequestStart, RequestTrace, StatusRecorder };

@@ -6,6 +6,7 @@ const WILDCARD_SUFFIX = "*";
 
 const STATE_LABELS: Readonly<Record<HarnessState, TextKey>> = {
   connected: "harnesses.connected",
+  "outdated-token": "harnesses.outdatedToken",
   "not-connected": "harnesses.notConnected",
   "other-address": "harnesses.otherAddress",
   unreadable: "harnesses.unreadable",
@@ -13,6 +14,7 @@ const STATE_LABELS: Readonly<Record<HarnessState, TextKey>> = {
 
 const STATE_TONES: Readonly<Record<HarnessState, NonNullable<BadgeProps["tone"]>>> = {
   connected: "success",
+  "outdated-token": "warning",
   "not-connected": "neutral",
   "other-address": "warning",
   unreadable: "destructive",
@@ -34,4 +36,13 @@ function chooseInitialModel(view: HarnessView, choices: readonly string[]): stri
   return initial;
 }
 
-export { chooseInitialModel, listModelChoices, STATE_LABELS, STATE_TONES };
+const VISIBLE_TOKEN_TAIL = 4;
+
+// why: the page shows the token's tail only; Copy puts the whole value on the clipboard without painting it
+function maskToken(token: string): string {
+  const masked = `••••${token.slice(-VISIBLE_TOKEN_TAIL)}`;
+
+  return masked;
+}
+
+export { chooseInitialModel, listModelChoices, maskToken, STATE_LABELS, STATE_TONES };

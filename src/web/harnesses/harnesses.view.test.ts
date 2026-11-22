@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HarnessView } from "@/api/api.contract.ts";
-import { chooseInitialModel, listModelChoices } from "./harnesses.view.ts";
+import { chooseInitialModel, listModelChoices, maskToken } from "./harnesses.view.ts";
 
 const VIEW: HarnessView = {
   id: "codex",
@@ -38,5 +38,13 @@ describe("harness model choices", () => {
     expect(actualConnected).toBe(expectedConnected);
     expect(actualRequired).toBe(expectedRequired);
     expect(actualOptional).toBe(expectedOptional);
+  });
+});
+
+describe("maskToken", () => {
+  it("keeps only the last four characters", () => {
+    const actual = maskToken("abcdefghijklmnop");
+
+    expect(actual).toBe("••••mnop");
   });
 });

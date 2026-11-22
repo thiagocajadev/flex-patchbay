@@ -3,16 +3,21 @@ import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { createAdaptorServer, type ServerType } from "@hono/node-server";
 import { Hono } from "hono";
+import { createAccessGuard } from "./access.guard.ts";
+import { createTokenReader } from "./access.token.ts";
 import { composeFailure } from "./api.envelope.ts";
 import { readPageFile } from "./app.static.ts";
 import { createCooldownTracker } from "./fallback.policy.ts";
 import { createHarnessApi, createHarnessConnectors } from "./harness.api.ts";
 import { composeProblemResponse } from "./proxy.errors.ts";
 import { createProxyRoutes } from "./proxy.routes.ts";
+import { createSystemKeychain, type Keychain } from "./secret.keychain.ts";
+import { createSecretVault } from "./secret.vault.ts";
 import { createSettingsApi } from "./settings.api.ts";
 import { createSettingsService } from "./settings.service.ts";
 import { createStatusRecorder } from "./status.recorder.ts";
 import type { UpstreamTransport } from "./upstream.contract.ts";
+import { createUsageCounter } from "./usage.counter.ts";
 
 type AppOptions = {
   settingsDirectory: string;
@@ -22,6 +27,7 @@ type AppOptions = {
   transport?: UpstreamTransport;
   environment?: Readonly<Record<string, string | undefined>>;
   homeDirectory?: string;
+  keychain?: Keychain;
 };
 
 type ListenOptions = Omit<AppOptions, "address"> & { port: number };
@@ -39,20 +45,33 @@ const PAGE_NOT_BUILT =
   'The settings page is not built. Run "npm run build", or "npm run dev:web" while developing.';
 
 function createApp(options: AppOptions): Hono {
-  const settings = createSettingsService(options.settingsDirectory, options.environment);
+  const vault = createSecretVault({
+    directory: options.settingsDirectory,
+    keychain: options.keychain ?? createSystemKeychain(),
+  });
+  const readToken = createTokenReader(vault);
+  const settings = createSettingsService(options.settingsDirectory, options.environment, vault);
   const cooldowns = createCooldownTracker();
   const recorder = createStatusRecorder();
   const transport = options.transport ?? { fetch };
   const app = new Hono();
 
+  app.use("*", createAccessGuard({ address: options.address, readToken }));
   app.route(
     "/",
-    createProxyRoutes({ loadSettings: settings.load, cooldowns, recorder, transport }),
+    createProxyRoutes({
+      loadSettings: settings.load,
+      cooldowns,
+      recorder,
+      transport,
+      usage: createUsageCounter(options.settingsDirectory),
+    }),
   );
   app.route(
     "/",
     createSettingsApi({
       settings,
+      readToken,
       recorder,
       cooldowns,
       transport,
@@ -67,9 +86,11 @@ function createApp(options: AppOptions): Hono {
     "/",
     createHarnessApi({
       address: options.address,
+      readToken,
       connectors: createHarnessConnectors({
         homeDirectory: options.homeDirectory ?? os.homedir(),
         settingsDirectory: options.settingsDirectory,
+        vault,
         platform: process.platform,
         environment: options.environment ?? process.env,
       }),

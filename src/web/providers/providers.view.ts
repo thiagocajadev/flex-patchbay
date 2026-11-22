@@ -1,10 +1,12 @@
 import type {
+  KeySource,
   KeyStatus,
   ModelStatus,
   Provider,
   ProviderSetting,
   SettingsPage,
   UpstreamProtocol,
+  VariableStatus,
 } from "@/api/api.contract.ts";
 import type { TextKey } from "@/i18n/text.en.ts";
 
@@ -14,9 +16,19 @@ type ProviderRowView = {
   tierLabel: TextKey;
   protocolLabel: TextKey;
   modelCount: number;
-  variables: { name: string; isSet: boolean }[];
+  variables: KeyFieldView[];
   isReady: boolean;
   isCustom: boolean;
+  isPaid: boolean;
+  allowPaid: boolean;
+  dailyRequestCap: number | undefined;
+};
+
+type KeyFieldView = {
+  name: string;
+  isSet: boolean;
+  hint: string | undefined;
+  sourceLabel: TextKey | undefined;
 };
 
 type CustomProviderForm = {
@@ -28,6 +40,10 @@ type CustomProviderForm = {
   models: string;
   tier: "free" | "paid";
 };
+
+type PaidGuardForm = { allowPaid: boolean; dailyCap: string };
+
+type PaidSettingResult = { isOk: true; value: ProviderSetting[] } | { isOk: false };
 
 type CustomProviderResult =
   | { isOk: true; value: ProviderSetting }
@@ -53,6 +69,11 @@ const CHECK_TITLES: Readonly<Record<KeyStatus, TextKey>> = {
   unreachable: "providers.checkUnreachable",
   missing: "providers.checkMissing",
 };
+const SOURCE_LABELS: Readonly<Record<KeySource, TextKey>> = {
+  vault: "providers.sourceVault",
+  "env-file": "providers.sourceEnvFile",
+  environment: "providers.sourceEnvironment",
+};
 const MODEL_LABELS: Readonly<Record<ModelStatus, TextKey>> = {
   listed: "providers.modelListed",
   absent: "providers.modelAbsent",
@@ -60,29 +81,59 @@ const MODEL_LABELS: Readonly<Record<ModelStatus, TextKey>> = {
 };
 
 function buildProviderRows(page: SettingsPage): ProviderRowView[] {
-  const setNames = new Set(
-    page.variables.filter((entry) => entry.isSet).map((entry) => entry.name),
-  );
+  const statuses = new Map(page.variables.map((entry) => [entry.name, entry]));
   const rows = page.providers.map((provider) => {
-    const variables = listProviderVariables(provider).map((name) => ({
-      name,
-      isSet: setNames.has(name),
-    }));
+    const variables = listProviderVariables(provider).map((name) =>
+      describeKeyField(name, statuses.get(name), page.storage),
+    );
     const row: ProviderRowView = {
       id: provider.id,
       label: provider.label,
-      tierLabel: provider.tier === "free" ? "providers.tierFree" : "providers.tierPaid",
+      tierLabel: describeTier(provider),
       protocolLabel: PROTOCOL_LABELS[provider.protocol],
       modelCount: provider.models.length,
       variables,
       isReady: variables.every((variable) => variable.isSet),
       isCustom: !page.presetIds.includes(provider.id),
+      isPaid: provider.tier === "paid",
+      allowPaid: provider.allowPaid === true,
+      dailyRequestCap: provider.dailyRequestCap,
     };
 
     return row;
   });
 
   return rows;
+}
+
+// why: without a keychain a key saved again stays in .env, so its label must not promise encryption
+function describeKeyField(
+  name: string,
+  status: VariableStatus | undefined,
+  storage: SettingsPage["storage"],
+): KeyFieldView {
+  const isSet = status?.isSet ?? false;
+  const source = isSet ? status?.source : undefined;
+  const sourceLabel =
+    source === undefined
+      ? undefined
+      : source === "env-file" && storage === "file"
+        ? "providers.sourceEnvFilePlain"
+        : SOURCE_LABELS[source];
+  const field: KeyFieldView = { name, isSet, hint: isSet ? status?.hint : undefined, sourceLabel };
+
+  return field;
+}
+
+function describeTier(provider: Provider): TextKey {
+  const tierLabel: TextKey =
+    provider.tier === "free"
+      ? "providers.tierFree"
+      : provider.allowPaid === true
+        ? "providers.tierPaidAllowed"
+        : "providers.tierPaid";
+
+  return tierLabel;
 }
 
 // why: a base URL may carry {VARIABLE} parts, such as Cloudflare's account id, that live in .env next to the key
@@ -151,6 +202,34 @@ function addProviderSetting(
   return next;
 }
 
+const WHOLE_NUMBER = /^\d+$/;
+const INVALID_CAP: PaidSettingResult = { isOk: false };
+
+// why: the opt-in lives in the provider's override, next to any field the user already changed, and an empty cap means no cap
+function buildPaidSetting(
+  overrides: readonly ProviderSetting[],
+  providerId: string,
+  form: PaidGuardForm,
+): PaidSettingResult {
+  const capText = form.dailyCap.trim();
+  const cap = capText === "" ? undefined : Number(capText);
+
+  if (cap !== undefined && (!WHOLE_NUMBER.test(capText) || cap < 1)) {
+    return INVALID_CAP;
+  }
+
+  const current = overrides.find((entry) => entry.id === providerId) ?? { id: providerId };
+  const { dailyRequestCap: _previousCap, ...rest } = current;
+  const setting: ProviderSetting = {
+    ...rest,
+    allowPaid: form.allowPaid,
+    ...(cap === undefined ? {} : { dailyRequestCap: cap }),
+  };
+  const built: PaidSettingResult = { isOk: true, value: addProviderSetting(overrides, setting) };
+
+  return built;
+}
+
 function removeProviderSetting(
   overrides: readonly ProviderSetting[],
   providerId: string,
@@ -160,10 +239,17 @@ function removeProviderSetting(
   return next;
 }
 
-export type { CustomProviderForm, CustomProviderResult, ProviderRowView };
+export type {
+  CustomProviderForm,
+  CustomProviderResult,
+  KeyFieldView,
+  PaidGuardForm,
+  ProviderRowView,
+};
 export {
   addProviderSetting,
   buildCustomProvider,
+  buildPaidSetting,
   buildProviderRows,
   CHECK_TITLES,
   CHECK_TONES,

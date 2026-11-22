@@ -4,17 +4,22 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createHarnessApi, createHarnessConnectors } from "./harness.api.ts";
 import type { HarnessConnector, HarnessId } from "./harness.contract.ts";
+import { createMemoryKeychain } from "./secret.fixtures.ts";
+import { createSecretVault, type SecretVault } from "./secret.vault.ts";
 
 const ADDRESS = "http://127.0.0.1:4180";
+const TOKEN = "test-access-token";
 
 let root: string;
 let home: string;
 let settingsDirectory: string;
+let vault: SecretVault;
 
 beforeEach(async () => {
   root = await fileSystem.mkdtemp(path.join(os.tmpdir(), "flex-patchbay-harness-"));
   home = path.join(root, "home");
   settingsDirectory = path.join(root, "settings");
+  vault = createSecretVault({ directory: settingsDirectory, keychain: createMemoryKeychain() });
   await fileSystem.mkdir(home, { recursive: true });
 });
 
@@ -33,6 +38,7 @@ function connectorFor(id: HarnessId, environment: Record<string, string> = {}): 
   const connector = createHarnessConnectors({
     homeDirectory: home,
     settingsDirectory,
+    vault,
     platform: "linux",
     environment,
   }).find((candidate) => candidate.id === id);
@@ -67,14 +73,14 @@ describe("Claude Code connector", () => {
     );
     const connector = connectorFor("claude-code");
 
-    const connected = await connector.connect({ address: ADDRESS, model: undefined });
+    const connected = await connector.connect({ address: ADDRESS, token: TOKEN, model: undefined });
     const actualSettings = await readJson(file);
     const actualBackup = await readJson(`${file}.flex-patchbay.bak`);
-    const actualView = await connector.inspect(ADDRESS);
+    const actualView = await connector.inspect({ address: ADDRESS, token: TOKEN });
 
     const expectedSettings = {
       theme: "dark",
-      env: { ANTHROPIC_BASE_URL: ADDRESS, ANTHROPIC_AUTH_TOKEN: "flex-patchbay" },
+      env: { ANTHROPIC_BASE_URL: ADDRESS, ANTHROPIC_AUTH_TOKEN: TOKEN },
     };
     const expectedBackup = {
       theme: "dark",
@@ -94,11 +100,11 @@ describe("Claude Code connector", () => {
     );
     const connector = connectorFor("claude-code");
 
-    await connector.connect({ address: ADDRESS, model: "fast" });
-    await connector.connect({ address: ADDRESS, model: undefined });
+    await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
+    await connector.connect({ address: ADDRESS, token: TOKEN, model: undefined });
     await connector.disconnect(ADDRESS);
     const actualSettings = await readJson(file);
-    const actualView = await connector.inspect(ADDRESS);
+    const actualView = await connector.inspect({ address: ADDRESS, token: TOKEN });
 
     const expectedSettings = { env: { ANTHROPIC_BASE_URL: "https://gateway.example", OTHER: "1" } };
 
@@ -110,7 +116,7 @@ describe("Claude Code connector", () => {
     const connector = connectorFor("claude-code", { CLAUDE_CONFIG_DIR: path.join(home, "custom") });
     const file = path.join(home, "custom", "settings.json");
 
-    await connector.connect({ address: ADDRESS, model: undefined });
+    await connector.connect({ address: ADDRESS, token: TOKEN, model: undefined });
     await connector.disconnect(ADDRESS);
     const actualExists = await fileSystem.access(file).then(
       () => true,
@@ -124,11 +130,11 @@ describe("Claude Code connector", () => {
     const created = await writeHomeFile(".claude/settings.json", '{\n  "theme": "dark"\n}\n');
     const connector = connectorFor("claude-code");
 
-    await connector.connect({ address: ADDRESS, model: undefined });
+    await connector.connect({ address: ADDRESS, token: TOKEN, model: undefined });
     await connector.disconnect(ADDRESS);
     const actualCreated = await readJson(created);
     await fileSystem.writeFile(created, '{\n  "env": {}\n}\n');
-    await connector.connect({ address: ADDRESS, model: undefined });
+    await connector.connect({ address: ADDRESS, token: TOKEN, model: undefined });
     await connector.disconnect(ADDRESS);
     const actualKept = await readJson(created);
 
@@ -145,8 +151,8 @@ describe("Claude Code connector", () => {
     const file = await writeHomeFile(".claude/settings.json", original);
     const connector = connectorFor("claude-code");
 
-    await connector.connect({ address: ADDRESS, model: undefined });
-    await connector.connect({ address: ADDRESS, model: "fast" });
+    await connector.connect({ address: ADDRESS, token: TOKEN, model: undefined });
+    await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
     await connector.disconnect(ADDRESS);
     const actualBackup = await fileSystem.readFile(`${file}.flex-patchbay.bak`, "utf8");
     const actualRestored = await fileSystem.readFile(file, "utf8");
@@ -160,7 +166,7 @@ describe("Claude Code connector", () => {
     const file = await writeHomeFile(".claude/settings.json", original);
     const connector = connectorFor("claude-code");
 
-    await connector.connect({ address: ADDRESS, model: undefined });
+    await connector.connect({ address: ADDRESS, token: TOKEN, model: undefined });
     const actualConnected = await fileSystem.readFile(file, "utf8");
     await connector.disconnect(ADDRESS);
     const actualRestored = await fileSystem.readFile(file, "utf8");
@@ -176,7 +182,7 @@ describe("Claude Code connector", () => {
     );
     const connector = connectorFor("claude-code");
 
-    await connector.connect({ address: ADDRESS, model: undefined });
+    await connector.connect({ address: ADDRESS, token: TOKEN, model: undefined });
     const connected = (await readJson(file)) as { env: Record<string, string> };
     connected.env.ANTHROPIC_BASE_URL = "https://new.example";
     await fileSystem.writeFile(file, JSON.stringify(connected));
@@ -195,15 +201,65 @@ describe("Claude Code connector", () => {
     );
     const connector = connectorFor("claude-code");
 
-    await connector.connect({ address: ADDRESS, model: undefined });
-    await fileSystem.writeFile(path.join(settingsDirectory, "harnesses.json"), "{ trunc");
-    const actualConnect = await connector.connect({ address: ADDRESS, model: "fast" });
+    await connector.connect({ address: ADDRESS, token: TOKEN, model: undefined });
+    await fileSystem.writeFile(path.join(settingsDirectory, "secrets.enc"), "{ trunc");
+    const actualConnect = await connector.connect({
+      address: ADDRESS,
+      token: TOKEN,
+      model: "fast",
+    });
     const actualDisconnect = await connector.disconnect(ADDRESS);
     const actualSettings = (await readJson(file)) as { env: Record<string, string> };
 
     expect(actualConnect.isOk).toBe(false);
     expect(actualDisconnect.isOk).toBe(false);
     expect(actualSettings.env.ANTHROPIC_BASE_URL).toBe(ADDRESS);
+  });
+
+  it("refuses to act while a harnesses.json from before the vault is damaged", async () => {
+    await writeHomeFile(".claude/settings.json", JSON.stringify({ env: {} }));
+    await fileSystem.mkdir(settingsDirectory, { recursive: true });
+    await fileSystem.writeFile(path.join(settingsDirectory, "harnesses.json"), "{ trunc");
+    const connector = connectorFor("claude-code");
+
+    const actual = await connector.connect({ address: ADDRESS, token: TOKEN, model: undefined });
+
+    expect(actual.isOk).toBe(false);
+  });
+
+  it("moves a harnesses.json from before the vault into the vault on the next save", async () => {
+    const file = await writeHomeFile(
+      ".claude/settings.json",
+      JSON.stringify({ env: { ANTHROPIC_BASE_URL: ADDRESS, ANTHROPIC_AUTH_TOKEN: "x" } }),
+    );
+    const legacy = path.join(settingsDirectory, "harnesses.json");
+    const record = {
+      "claude-code": {
+        fileExisted: true,
+        createdContainers: [],
+        values: {
+          "env/ANTHROPIC_BASE_URL": {
+            previous: { isSet: true, value: "https://corp.example" },
+            written: ADDRESS,
+          },
+        },
+      },
+    };
+    await fileSystem.mkdir(settingsDirectory, { recursive: true });
+    await fileSystem.writeFile(legacy, JSON.stringify(record));
+    const connector = connectorFor("claude-code");
+
+    await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
+    const hasLegacy = await fileSystem.stat(legacy).then(
+      () => true,
+      () => false,
+    );
+    const disconnected = await connector.disconnect(ADDRESS);
+    const actualSettings = (await readJson(file)) as { env: Record<string, string> };
+
+    expect(hasLegacy).toBe(false);
+    expect(disconnected.isOk).toBe(true);
+    expect(actualSettings.env.ANTHROPIC_BASE_URL).toBe("https://corp.example");
   });
 
   it("refuses to disconnect without a record when the file points to this proxy", async () => {
@@ -222,8 +278,8 @@ describe("Claude Code connector", () => {
     await writeHomeFile(".claude/settings.json", "{}");
     const connector = connectorFor("claude-code");
 
-    await connector.connect({ address: "http://127.0.0.1:4300", model: undefined });
-    const actual = await connector.inspect(ADDRESS);
+    await connector.connect({ address: "http://127.0.0.1:4300", token: TOKEN, model: undefined });
+    const actual = await connector.inspect({ address: ADDRESS, token: TOKEN });
 
     expect(actual.state).toBe("other-address");
   });
@@ -232,9 +288,9 @@ describe("Claude Code connector", () => {
     const file = await writeHomeFile(".claude/settings.json", "{ broken");
     const connector = connectorFor("claude-code");
 
-    const connected = await connector.connect({ address: ADDRESS, model: undefined });
+    const connected = await connector.connect({ address: ADDRESS, token: TOKEN, model: undefined });
     const actualText = await fileSystem.readFile(file, "utf8");
-    const actualView = await connector.inspect(ADDRESS);
+    const actualView = await connector.inspect({ address: ADDRESS, token: TOKEN });
 
     const expectedText = "{ broken";
 
@@ -252,9 +308,9 @@ describe("Hermes connector", () => {
     );
     const connector = connectorFor("hermes");
 
-    await connector.connect({ address: ADDRESS, model: "fast" });
+    await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
     const actualText = await fileSystem.readFile(file, "utf8");
-    const actualView = await connector.inspect(ADDRESS);
+    const actualView = await connector.inspect({ address: ADDRESS, token: TOKEN });
 
     expect(actualText).toContain("# my settings");
     expect(actualText).toContain("provider: custom");
@@ -271,7 +327,7 @@ describe("Hermes connector", () => {
     );
     const connector = connectorFor("hermes");
 
-    await connector.connect({ address: ADDRESS, model: "fast" });
+    await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
     await connector.disconnect(ADDRESS);
     const actualText = await fileSystem.readFile(file, "utf8");
 
@@ -285,7 +341,7 @@ describe("Hermes connector", () => {
     const file = await writeHomeFile(".hermes/config.yaml", original);
     const connector = connectorFor("hermes");
 
-    await connector.connect({ address: ADDRESS, model: "fast" });
+    await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
     const actualConnected = await fileSystem.readFile(file, "utf8");
     await connector.disconnect(ADDRESS);
     const actualRestored = await fileSystem.readFile(file, "utf8");
@@ -297,7 +353,7 @@ describe("Hermes connector", () => {
   it("requires a model", async () => {
     const connector = connectorFor("hermes");
 
-    const actual = await connector.connect({ address: ADDRESS, model: " " });
+    const actual = await connector.connect({ address: ADDRESS, token: TOKEN, model: " " });
 
     expect(actual.isOk).toBe(false);
   });
@@ -311,13 +367,13 @@ describe("Codex connector", () => {
     );
     const connector = connectorFor("codex");
 
-    await connector.connect({ address: ADDRESS, model: "fast" });
+    await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
     const actualConfig = await fileSystem.readFile(config, "utf8");
     const actualProfile = await fileSystem.readFile(
       path.join(home, ".codex", "flex-patchbay.config.toml"),
       "utf8",
     );
-    const actualView = await connector.inspect(ADDRESS);
+    const actualView = await connector.inspect({ address: ADDRESS, token: TOKEN });
 
     expect(
       actualConfig.startsWith('model = "gpt-5.5"\n\n[tui]\ntheme = "dark"\n\n# >>> flex-patchbay'),
@@ -337,8 +393,8 @@ describe("Codex connector", () => {
     const config = await writeHomeFile(".codex/config.toml", original);
     const connector = connectorFor("codex");
 
-    await connector.connect({ address: ADDRESS, model: "fast" });
-    await connector.connect({ address: "http://127.0.0.1:4300", model: "fast" });
+    await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
+    await connector.connect({ address: "http://127.0.0.1:4300", token: TOKEN, model: "fast" });
     await connector.disconnect(ADDRESS);
     const actualConfig = await fileSystem.readFile(config, "utf8");
     const actualProfileExists = await fileSystem
@@ -362,7 +418,7 @@ describe("Codex connector", () => {
       const config = await writeHomeFile(".codex/config.toml", text);
       const connector = connectorFor("codex");
 
-      const actual = await connector.connect({ address: ADDRESS, model: "fast" });
+      const actual = await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
       const actualText = await fileSystem.readFile(config, "utf8");
 
       expect(actual.isOk).toBe(false);
@@ -374,7 +430,7 @@ describe("Codex connector", () => {
     await writeHomeFile(".codex/config.toml", '[model_providers.ollama]\nbase_url = "x"\n');
     const connector = connectorFor("codex");
 
-    const actual = await connector.connect({ address: ADDRESS, model: "fast" });
+    const actual = await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
 
     expect(actual.isOk).toBe(true);
   });
@@ -388,8 +444,8 @@ describe("Codex connector", () => {
 
     for (const original of [withoutNewline, windows]) {
       await writeHomeFile(".codex/config.toml", original);
-      await connector.connect({ address: ADDRESS, model: "fast" });
-      results.push((await connector.inspect(ADDRESS)).state);
+      await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
+      results.push((await connector.inspect({ address: ADDRESS, token: TOKEN })).state);
       await connector.disconnect(ADDRESS);
       results.push(await fileSystem.readFile(config, "utf8"));
     }
@@ -403,14 +459,18 @@ describe("Codex connector", () => {
     const connector = connectorFor("codex");
     const config = path.join(home, ".codex", "config.toml");
 
-    await connector.connect({ address: ADDRESS, model: "fast" });
+    await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
     await connector.disconnect(ADDRESS);
     const actualConfigExists = await fileSystem.access(config).then(
       () => true,
       () => false,
     );
     await writeHomeFile(".codex/flex-patchbay.config.toml", 'model = "mine"\n');
-    const actualForeign = await connector.connect({ address: ADDRESS, model: "fast" });
+    const actualForeign = await connector.connect({
+      address: ADDRESS,
+      token: TOKEN,
+      model: "fast",
+    });
 
     expect(actualConfigExists).toBe(false);
     expect(actualForeign.isOk).toBe(false);
@@ -420,8 +480,8 @@ describe("Codex connector", () => {
     const codexHome = path.join(root, "codex-home");
     const connector = connectorFor("codex", { CODEX_HOME: codexHome });
 
-    await connector.connect({ address: ADDRESS, model: "fast" });
-    const actualView = await connector.inspect(ADDRESS);
+    await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
+    const actualView = await connector.inspect({ address: ADDRESS, token: TOKEN });
 
     expect(actualView.files[0]).toBe(path.join(codexHome, "config.toml"));
     expect(actualView.state).toBe("connected");
@@ -432,9 +492,11 @@ describe("harness API", () => {
   it("lists the three harnesses and connects one by id", async () => {
     const api = createHarnessApi({
       address: ADDRESS,
+      readToken: async () => ({ isOk: true as const, value: TOKEN }),
       connectors: createHarnessConnectors({
         homeDirectory: home,
         settingsDirectory,
+        vault,
         platform: "linux",
         environment: {},
       }),
@@ -466,9 +528,11 @@ describe("harness API", () => {
   it("previews and disconnects through the API, and refuses control characters in a model", async () => {
     const api = createHarnessApi({
       address: ADDRESS,
+      readToken: async () => ({ isOk: true as const, value: TOKEN }),
       connectors: createHarnessConnectors({
         homeDirectory: home,
         settingsDirectory,
+        vault,
         platform: "linux",
         environment: {},
       }),
@@ -497,5 +561,60 @@ describe("harness API", () => {
     expect(preview.data[1]?.text).toContain('model = "fast"');
     expect(disconnected.data.state).toBe("not-connected");
     expect(control.status).toBe(expectedControlStatus);
+  });
+});
+
+describe("access token in harness files", () => {
+  it.each(["claude-code", "codex", "hermes"] as const)(
+    "reports %s as outdated when its file carries another token",
+    async (id) => {
+      const connector = connectorFor(id);
+
+      await connector.connect({ address: ADDRESS, token: "old-token", model: "fast" });
+      const actualOld = await connector.inspect({ address: ADDRESS, token: TOKEN });
+      await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
+      const actualNew = await connector.inspect({ address: ADDRESS, token: TOKEN });
+
+      expect(actualOld.state).toBe("outdated-token");
+      expect(actualNew.state).toBe("connected");
+    },
+  );
+
+  it("writes the token as a bearer header in the Codex provider block", async () => {
+    const connector = connectorFor("codex");
+
+    await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
+    const actualConfig = await fileSystem.readFile(
+      path.join(home, ".codex", "config.toml"),
+      "utf8",
+    );
+
+    expect(actualConfig).toContain(`http_headers = { Authorization = "Bearer ${TOKEN}" }`);
+  });
+});
+
+describe("harness record in the vault", () => {
+  it("keeps both originals when two harnesses connect at the same time", async () => {
+    const hermesFile = await writeHomeFile(
+      ".hermes/config.yaml",
+      "model:\n  provider: custom\n  api_key: orig-hermes-key\n",
+    );
+    await writeHomeFile(
+      ".claude/settings.json",
+      JSON.stringify({ env: { ANTHROPIC_BASE_URL: "https://corp.example" } }),
+    );
+    const claude = connectorFor("claude-code");
+    const hermes = connectorFor("hermes");
+
+    await Promise.all([
+      claude.connect({ address: ADDRESS, token: TOKEN, model: undefined }),
+      hermes.connect({ address: ADDRESS, token: TOKEN, model: "fast" }),
+    ]);
+    const disconnected = await hermes.disconnect(ADDRESS);
+    const actualHermes = await fileSystem.readFile(hermesFile, "utf8");
+
+    expect(disconnected.isOk).toBe(true);
+    expect(actualHermes).toContain("api_key: orig-hermes-key");
+    expect(actualHermes).not.toContain(TOKEN);
   });
 });

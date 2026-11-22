@@ -5,8 +5,10 @@ import { settingsApi } from "@/api/settings.service.ts";
 import {
   addProviderSetting,
   buildCustomProvider,
+  buildPaidSetting,
   buildProviderRows,
   type CustomProviderForm,
+  type PaidGuardForm,
   type ProviderRowView,
   removeProviderSetting,
 } from "./providers.view.ts";
@@ -20,6 +22,11 @@ type KeyFeedback =
 
 type CustomFeedback =
   | { kind: "invalid"; field: keyof CustomProviderForm; isTaken: boolean }
+  | { kind: "problem"; problem: ApiProblem };
+
+type PaidFeedback =
+  | { kind: "saved" }
+  | { kind: "invalid-cap" }
   | { kind: "problem"; problem: ApiProblem };
 
 const EMPTY_FORM: CustomProviderForm = {
@@ -47,6 +54,7 @@ function useProvidersVM() {
     rows,
     customRows,
     overrides: settings.data?.overrides ?? [],
+    isKeychainMissing: settings.data?.storage === "file",
     isLoading: settings.isLoading && settings.data === undefined,
     error: settings.data === undefined ? settings.error : undefined,
     reload: settings.reload,
@@ -165,6 +173,51 @@ async function saveVariables(typed: Readonly<Record<string, string>>) {
   return last;
 }
 
+function usePaidGuardVM(
+  row: ProviderRowView,
+  overrides: SettingsPage["overrides"],
+  applyPage: (page: SettingsPage) => void,
+) {
+  const [form, setForm] = useState<PaidGuardForm>(() => ({
+    allowPaid: row.allowPaid,
+    dailyCap: row.dailyRequestCap === undefined ? "" : String(row.dailyRequestCap),
+  }));
+  const [feedback, setFeedback] = useState<PaidFeedback | undefined>(undefined);
+  const saving = useAction(settingsApi.saveProviders);
+
+  const save = async () => {
+    const built = buildPaidSetting(overrides, row.id, form);
+
+    if (!built.isOk) {
+      setFeedback({ kind: "invalid-cap" });
+      return;
+    }
+
+    const result = await saving.start(built.value);
+
+    if (!result.isOk) {
+      setFeedback({ kind: "problem", problem: result.problem });
+      return;
+    }
+
+    applyPage(result.value);
+    setFeedback({ kind: "saved" });
+  };
+
+  const viewModel = {
+    form,
+    feedback,
+    isSaving: saving.isRunning,
+    change: (next: Partial<PaidGuardForm>) => {
+      setForm((current) => ({ ...current, ...next }));
+      setFeedback(undefined);
+    },
+    save,
+  };
+
+  return viewModel;
+}
+
 function useCustomProviderVM(
   overrides: SettingsPage["overrides"],
   takenIds: readonly string[],
@@ -241,5 +294,5 @@ function useCustomProviderVM(
   return viewModel;
 }
 
-export type { CustomFeedback, KeyFeedback };
-export { useCustomProviderVM, useKeyFormVM, useProvidersVM };
+export type { CustomFeedback, KeyFeedback, PaidFeedback };
+export { useCustomProviderVM, useKeyFormVM, usePaidGuardVM, useProvidersVM };

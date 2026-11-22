@@ -60,10 +60,10 @@ describe("loadSettings", () => {
 
     const store = createKeyStore(settingsDirectory, {});
 
-    const expectedCert = { isOk: true, value: "line one\nline two" };
-    const expectedNext = { isOk: true, value: "next" };
-    const actualCert = await store.get("CERT");
-    const actualNext = await store.get("NEXT_KEY");
+    const expectedCert = { isOk: true, value: { value: "line one\nline two", source: "env-file" } };
+    const expectedNext = { isOk: true, value: { value: "next", source: "env-file" } };
+    const actualCert = await store.find("CERT");
+    const actualNext = await store.find("NEXT_KEY");
 
     expect(actualCert).toEqual(expectedCert);
     expect(actualNext).toEqual(expectedNext);

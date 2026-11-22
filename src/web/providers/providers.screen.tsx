@@ -1,3 +1,4 @@
+import { Alert } from "@/components/ui/alert.tsx";
 import { Card } from "@/components/ui/card.tsx";
 import { useText } from "@/i18n/language.context.tsx";
 import { LoadError, LoadingRows, ScreenFrame } from "@/shell/screen.frame.tsx";
@@ -11,7 +12,10 @@ function ProvidersScreen({ settingsDirectory }: { settingsDirectory: string | un
   const folder = (
     <code className="font-mono text-xs text-foreground">{settingsDirectory ?? "…"}</code>
   );
-  const [before, after] = text("providers.description", { folder: "\u0000" }).split("\u0000");
+  const descriptionKey = viewModel.isKeychainMissing
+    ? "providers.descriptionFile"
+    : "providers.description";
+  const [before, after] = text(descriptionKey, { folder: "\u0000" }).split("\u0000");
   const description = (
     <>
       {before}
@@ -25,6 +29,11 @@ function ProvidersScreen({ settingsDirectory }: { settingsDirectory: string | un
     <LoadError problem={viewModel.error} onRetry={viewModel.reload} />
   ) : (
     <>
+      {viewModel.isKeychainMissing ? (
+        <Alert tone="warning" title={text("providers.storageFileTitle")}>
+          {text("providers.storageFileBody")}
+        </Alert>
+      ) : null}
       <Card>
         <ul className="flex flex-col divide-y divide-border">
           {viewModel.rows.map((row) => (
@@ -34,6 +43,7 @@ function ProvidersScreen({ settingsDirectory }: { settingsDirectory: string | un
               isOpen={viewModel.openId === row.id}
               onToggle={viewModel.toggle}
               applyPage={viewModel.applyPage}
+              overrides={viewModel.overrides}
             />
           ))}
         </ul>

@@ -10,6 +10,8 @@ type Provider = {
   keyVariable: string;
   models: string[];
   tier: ProviderTier;
+  allowPaid?: boolean;
+  dailyRequestCap?: number;
 };
 
 type ProviderSetting = Partial<Omit<Provider, "id">> & { id: string };
@@ -18,13 +20,18 @@ type ChainEntry = { provider: string; model: string };
 
 type RouteSetting = { model: string; chain: ChainEntry[] };
 
-type VariableStatus = { name: string; isSet: boolean };
+type KeySource = "environment" | "vault" | "env-file";
+
+type VariableStatus = { name: string; isSet: boolean; hint?: string; source?: KeySource };
+
+type KeyStorage = "keychain" | "file";
 
 type SettingsPage = {
   providers: Provider[];
   overrides: ProviderSetting[];
   routes: RouteSetting[];
   variables: VariableStatus[];
+  storage: KeyStorage;
   presetIds: string[];
 };
 
@@ -79,7 +86,14 @@ type StatusPage = { requests: RequestRecord[]; cooldowns: ActiveCooldown[] };
 
 type HarnessId = "claude-code" | "codex" | "hermes";
 
-type HarnessState = "connected" | "not-connected" | "other-address" | "unreadable";
+type HarnessState =
+  | "connected"
+  | "outdated-token"
+  | "not-connected"
+  | "other-address"
+  | "unreadable";
+
+type AccessSession = { token: string };
 
 type HarnessView = {
   id: HarnessId;
@@ -106,6 +120,7 @@ type ApiProblem = {
 type ApiResult<Value> = { isOk: true; value: Value } | { isOk: false; problem: ApiProblem };
 
 export type {
+  AccessSession,
   ActiveCooldown,
   ApiIssue,
   ApiProblem,
@@ -117,7 +132,9 @@ export type {
   HarnessId,
   HarnessState,
   HarnessView,
+  KeySource,
   KeyStatus,
+  KeyStorage,
   ModelStatus,
   Provider,
   ProviderCheck,

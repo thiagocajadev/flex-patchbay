@@ -6,20 +6,25 @@ import { Button } from "@/components/ui/button.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { Label } from "@/components/ui/label.tsx";
 import { useText } from "@/i18n/language.context.tsx";
+import type { TextKey } from "@/i18n/text.en.ts";
+import type { TextParams } from "@/i18n/text.format.ts";
 import { cn } from "@/lib/ui.classes.ts";
 import { ProblemAlert } from "@/shell/screen.frame.tsx";
-import type { ProviderRowView } from "./providers.view.ts";
+import type { KeyFieldView, ProviderRowView } from "./providers.view.ts";
 import { CHECK_TITLES, CHECK_TONES, MODEL_LABELS } from "./providers.view.ts";
-import { type KeyFeedback, useKeyFormVM } from "./providers.vm.ts";
+import { type KeyFeedback, useKeyFormVM, usePaidGuardVM } from "./providers.vm.ts";
+
+type TextLookup = (key: TextKey, params?: TextParams) => string;
 
 type ProviderRowProps = {
   row: ProviderRowView;
   isOpen: boolean;
   onToggle: (providerId: string) => void;
   applyPage: (page: SettingsPage) => void;
+  overrides: SettingsPage["overrides"];
 };
 
-function ProviderRow({ row, isOpen, onToggle, applyPage }: ProviderRowProps) {
+function ProviderRow({ row, isOpen, onToggle, applyPage, overrides }: ProviderRowProps) {
   const { text } = useText();
   const panelId = `provider-${row.id}`;
   const view = (
@@ -64,6 +69,9 @@ function ProviderRow({ row, isOpen, onToggle, applyPage }: ProviderRowProps) {
       {isOpen ? (
         <div id={panelId} className="border-t border-border bg-muted/50 px-4 py-4">
           <KeyForm row={row} applyPage={applyPage} />
+          {row.isPaid ? (
+            <PaidGuardForm row={row} overrides={overrides} applyPage={applyPage} />
+          ) : null}
         </div>
       ) : null}
     </li>
@@ -101,7 +109,7 @@ function KeyForm({
           className="max-w-md font-mono"
         />
         <p id={helpId} className="text-xs text-muted-foreground">
-          {text("providers.keyHelp")}
+          {describeStoredKey(variable, text)}
         </p>
       </div>
     );
@@ -144,6 +152,105 @@ function KeyForm({
   );
 
   return view;
+}
+
+// why: a paid provider answers only after this opt-in, so a free-tier chain never spends money by surprise (Epic 6 SPEC)
+function PaidGuardForm({
+  row,
+  overrides,
+  applyPage,
+}: {
+  row: ProviderRowView;
+  overrides: SettingsPage["overrides"];
+  applyPage: (page: SettingsPage) => void;
+}) {
+  const { text } = useText();
+  const viewModel = usePaidGuardVM(row, overrides, applyPage);
+  const allowId = `${row.id}-allow-paid`;
+  const capId = `${row.id}-daily-cap`;
+  const capHelpId = `${capId}-help`;
+  const capErrorId = `${capId}-error`;
+  const helpId = `${row.id}-paid-help`;
+  const feedback = viewModel.feedback;
+  const isCapInvalid = feedback?.kind === "invalid-cap";
+  const notice =
+    feedback === undefined ? null : feedback.kind === "problem" ? (
+      <ProblemAlert problem={feedback.problem} title={text("state.saveFailed")} />
+    ) : feedback.kind === "invalid-cap" ? (
+      <div id={capErrorId}>
+        <Alert tone="warning" title={text("providers.paidCapInvalid")} />
+      </div>
+    ) : (
+      <Alert tone="success" title={text("providers.paidSaved")} />
+    );
+  const view = (
+    <form
+      className="mt-4 flex flex-col gap-4 border-t border-border pt-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void viewModel.save();
+      }}
+    >
+      <fieldset className="flex flex-col gap-1">
+        <legend className="text-sm font-medium">{text("providers.paidTitle")}</legend>
+        <p id={helpId} className="text-xs text-muted-foreground">
+          {text("providers.paidHelp")}
+        </p>
+      </fieldset>
+      <div className="flex items-center gap-2">
+        <input
+          id={allowId}
+          type="checkbox"
+          aria-describedby={helpId}
+          className="size-4 accent-primary"
+          checked={viewModel.form.allowPaid}
+          onChange={(event) => viewModel.change({ allowPaid: event.target.checked })}
+        />
+        <Label htmlFor={allowId}>{text("providers.paidAllow")}</Label>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={capId}>{text("providers.paidCap")}</Label>
+        <Input
+          id={capId}
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder={text("providers.paidCapPlaceholder")}
+          value={viewModel.form.dailyCap}
+          onChange={(event) => viewModel.change({ dailyCap: event.target.value })}
+          aria-describedby={isCapInvalid ? `${capHelpId} ${capErrorId}` : capHelpId}
+          aria-invalid={isCapInvalid}
+          className="max-w-40 font-mono"
+        />
+        <p id={capHelpId} className="text-xs text-muted-foreground">
+          {text("providers.paidCapHelp")}
+        </p>
+      </div>
+      <div>
+        <Button type="submit" disabled={viewModel.isSaving}>
+          {text(viewModel.isSaving ? "providers.saving" : "providers.paidSave")}
+        </Button>
+      </div>
+      {notice}
+    </form>
+  );
+
+  return view;
+}
+
+// why: a saved key shows its masked tail and where it lives, never its value (Epic 6 SPEC)
+function describeStoredKey(field: KeyFieldView, text: TextLookup): string {
+  if (!field.isSet) {
+    return text("providers.keyHelp");
+  }
+
+  const saved =
+    field.hint === undefined
+      ? text("providers.keyStoredShort")
+      : text("providers.keyStored", { hint: field.hint });
+  const described =
+    field.sourceLabel === undefined ? saved : `${saved} · ${text(field.sourceLabel)}`;
+
+  return described;
 }
 
 function KeyFeedbackView({ feedback }: { feedback: KeyFeedback | undefined }) {

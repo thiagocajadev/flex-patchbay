@@ -49,9 +49,21 @@ function createChatStream(displayModel: string): ChatStream {
   const toolIndexes = new Map<number, number>();
   const stream: ChatStream = {
     push: (event) => encodeEvent(event),
-    fail: (detail) =>
-      `data: ${JSON.stringify({ error: { message: detail, type: "upstream_error" } })}\n\n`,
+    fail: (detail) => encodeFailure(detail),
   };
+
+  // why: Hermes takes the final usage chunk and [DONE] as proof the stream ended; without them a cut answer looks like a dropped connection (Epic 5 review)
+  function encodeFailure(detail: string): string {
+    const error = `data: ${JSON.stringify({ error: { message: detail, type: "upstream_error" } })}\n\n`;
+    const usage = chatChunk(id, displayModel, [], {
+      prompt_tokens: 0,
+      completion_tokens: 0,
+      total_tokens: 0,
+    });
+    const ended = `${error}${usage}data: [DONE]\n\n`;
+
+    return ended;
+  }
 
   function encodeEvent(event: StreamEvent): string {
     if (event.type === "message_start") {

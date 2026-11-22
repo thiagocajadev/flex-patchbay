@@ -227,6 +227,7 @@ function createResponsesStream(parsed: ParsedResponses): ResponsesStream {
           total_tokens: event.usage.inputTokens + event.usage.outputTokens,
         },
       };
+      // why: codex-rs ends the turn with a ResponseIncomplete error on response.incomplete unless its reason is "interrupted", so an answer cut by max_tokens stays completed (codex-api/src/sse/responses.rs, Epic 6)
       const encoded = sse("response.completed", { type: "response.completed", response });
 
       return encoded;

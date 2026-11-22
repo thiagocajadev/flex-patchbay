@@ -1,6 +1,9 @@
 import path from "node:path";
+import { writeAtomic } from "./file.write.ts";
 import { buildProviderRegistry, type Provider, type ProviderSetting } from "./provider.registry.ts";
 import type { RouteSetting } from "./route.resolve.ts";
+import { maskSecret } from "./secret.redact.ts";
+import type { SecretVault, VaultStorage } from "./secret.vault.ts";
 import {
   type LoadedSettings,
   SETTINGS_FILE_NAME,
@@ -8,17 +11,30 @@ import {
   type SettingsFile,
   type SettingsResult,
 } from "./settings.contract.ts";
-import { createKeyStore, type KeyStore, writeAtomic } from "./settings.key-store.ts";
+import {
+  createKeyStore,
+  type FoundKey,
+  type KeySource,
+  type KeyStore,
+} from "./settings.key-store.ts";
 import { loadSettingsFile } from "./settings.load.ts";
 import { validateSections } from "./settings.validate.ts";
 
-type VariableStatus = { name: string; isSet: boolean };
+type VariableStatus = {
+  name: string;
+  isSet: boolean;
+  hint: string | undefined;
+  source: KeySource | undefined;
+};
 type SettingsView = {
   providers: Provider[];
   overrides: ProviderSetting[];
   routes: RouteSetting[];
   variables: VariableStatus[];
+  storage: VaultStorage;
 };
+
+type KeyedSettings = { loaded: LoadedSettings; found: Readonly<Record<string, FoundKey>> };
 
 type SettingsService = {
   load: () => Promise<SettingsResult<LoadedSettings>>;
@@ -30,20 +46,29 @@ type SettingsService = {
 };
 
 const BASE_URL_VARIABLE = /\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
+// why: a short value is mostly its last four characters, so it shows only as set (Epic 6 SPEC)
+const MIN_HINTED_LENGTH = 12;
+
+type SettingsPlace = { directory: string; keyStore: KeyStore; storage: VaultStorage };
 
 function createSettingsService(
   directory: string,
   environment: Readonly<Record<string, string | undefined>> = process.env,
+  vault?: SecretVault,
 ): SettingsService {
-  const keyStore = createKeyStore(directory, environment);
+  const place: SettingsPlace = {
+    directory,
+    keyStore: createKeyStore(directory, environment, vault),
+    storage: vault?.storage ?? "file",
+  };
   let pending: Promise<unknown> = Promise.resolve();
   const service: SettingsService = {
-    load: () => loadConfiguredSettings(directory, keyStore),
-    read: () => readSettings(directory, keyStore),
-    setKey: keyStore.set,
-    removeKey: keyStore.remove,
-    saveProviders: (providers) => schedule(() => saveSettings(directory, keyStore, { providers })),
-    saveRoutes: (routes) => schedule(() => saveSettings(directory, keyStore, { routes })),
+    load: () => loadConfiguredSettings(place),
+    read: () => readSettings(place),
+    setKey: place.keyStore.set,
+    removeKey: place.keyStore.remove,
+    saveProviders: (providers) => schedule(() => saveSettings(place, { providers })),
+    saveRoutes: (routes) => schedule(() => saveSettings(place, { routes })),
   };
 
   function schedule(
@@ -60,9 +85,18 @@ function createSettingsService(
 }
 
 async function loadConfiguredSettings(
-  directory: string,
-  keyStore: KeyStore,
+  place: SettingsPlace,
 ): Promise<SettingsResult<LoadedSettings>> {
+  const keyed = await loadKeyedSettings(place);
+  const loaded: SettingsResult<LoadedSettings> = keyed.isOk
+    ? { isOk: true, value: keyed.value.loaded }
+    : keyed;
+
+  return loaded;
+}
+
+async function loadKeyedSettings(place: SettingsPlace): Promise<SettingsResult<KeyedSettings>> {
+  const { directory, keyStore } = place;
   const loaded = await loadSettingsFile(path.join(directory, SETTINGS_FILE_NAME));
 
   if (!loaded.isOk) {
@@ -79,69 +113,78 @@ async function loadConfiguredSettings(
 
   const variableNames = listVariables([...registry.value.values()]);
   const keyResults = await Promise.all(
-    variableNames.map(async (name) => ({ name, result: await keyStore.get(name) })),
+    variableNames.map(async (name) => ({ name, result: await keyStore.find(name) })),
   );
   const failedKey = keyResults.find((entry) => !entry.result.isOk);
 
   if (failedKey !== undefined && !failedKey.result.isOk) {
-    const failed: SettingsResult<LoadedSettings> = failedKey.result;
+    const failed: SettingsResult<KeyedSettings> = failedKey.result;
 
     return failed;
   }
 
-  const keys = Object.fromEntries(
-    keyResults.flatMap(({ name, result }) =>
-      result.isOk && result.value !== undefined ? [[name, result.value]] : [],
-    ),
+  const found = Object.fromEntries(
+    keyResults.map(({ name, result }) => [name, result.isOk ? result.value : undefined]),
   );
-  const combined: SettingsResult<LoadedSettings> = {
+  const keys = Object.fromEntries(
+    Object.entries(found).flatMap(([name, key]) => (key === undefined ? [] : [[name, key.value]])),
+  );
+  const combined: SettingsResult<KeyedSettings> = {
     isOk: true,
-    value: { directory, settings: loaded.value, keys },
+    value: { loaded: { directory, settings: loaded.value, keys }, found },
   };
 
   return combined;
 }
 
-async function readSettings(
-  directory: string,
-  keyStore: KeyStore,
-): Promise<SettingsResult<SettingsView>> {
-  const loaded = await loadConfiguredSettings(directory, keyStore);
+async function readSettings(place: SettingsPlace): Promise<SettingsResult<SettingsView>> {
+  const keyed = await loadKeyedSettings(place);
 
-  if (!loaded.isOk) {
-    return loaded;
+  if (!keyed.isOk) {
+    return keyed;
   }
 
-  const registry = buildProviderRegistry(loaded.value.settings.providers);
+  const { loaded, found } = keyed.value;
+  const registry = buildProviderRegistry(loaded.settings.providers);
 
   if (!registry.isOk) {
-    const failed = describeIncomplete(directory, registry.error);
+    const failed = describeIncomplete(place.directory, registry.error);
 
     return failed;
   }
 
   const providers = [...registry.value.values()];
-  const variables = listVariables(providers).map((name) => ({
-    name,
-    isSet: Boolean(loaded.value.keys[name]),
-  }));
+  const variables = listVariables(providers).map((name) => describeVariable(name, found[name]));
   const view: SettingsView = {
     providers,
-    overrides: loaded.value.settings.providers,
-    routes: loaded.value.settings.routes,
+    overrides: loaded.settings.providers,
+    routes: loaded.settings.routes,
     variables,
+    storage: place.storage,
   };
   const shown: SettingsResult<SettingsView> = { isOk: true, value: view };
 
   return shown;
 }
 
+// why: the page shows a masked tail and where the key lives; the full value never leaves the server (Epic 6 SPEC)
+function describeVariable(name: string, key: FoundKey): VariableStatus {
+  const value = key?.value ?? "";
+  const status: VariableStatus = {
+    name,
+    isSet: value !== "",
+    hint: value.length >= MIN_HINTED_LENGTH ? maskSecret(value) : undefined,
+    source: key?.source,
+  };
+
+  return status;
+}
+
 async function saveSettings(
-  directory: string,
-  keyStore: KeyStore,
+  place: SettingsPlace,
   change: { providers?: ProviderSetting[]; routes?: RouteSetting[] },
 ): Promise<SettingsResult<SettingsView>> {
-  const file = path.join(directory, SETTINGS_FILE_NAME);
+  const file = path.join(place.directory, SETTINGS_FILE_NAME);
   const loaded = await loadSettingsFile(file);
 
   if (!loaded.isOk) {
@@ -165,7 +208,7 @@ async function saveSettings(
     return saved;
   }
 
-  const read = await readSettings(directory, keyStore);
+  const read = await readSettings(place);
 
   return read;
 }

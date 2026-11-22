@@ -8,6 +8,21 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Fixed
 
+## [0.6.0] - 2026-11-22
+
+### Added
+
+- The proxy refuses requests that do not come from this machine's harnesses or from its own settings page. A `Host` other than the loopback address, an `Origin` or `Sec-Fetch-Site` from another site, or a missing access token gets 401 or 403 in the caller's own envelope, and no response carries a CORS header. The token is 32 random bytes created on the first start. Harnesses send it as `Authorization: Bearer` or `x-api-key`, and the page sends it as `x-flex-patchbay-token` after reading it from `GET /api/session`. Connect writes it into Claude Code, Codex (as `http_headers` in the provider block) and Hermes. The Harnesses screen marks a file written with the old placeholder as "Old access token" and copies the token for any other harness. `npm run dev:web` forwards its own page's Origin and nothing else.
+- Keys are never shown whole. The settings API returns `••••` plus the last four characters for a key of 12 or more characters, and only "set" for a shorter one. It also says where each key lives: the process environment, the encrypted vault or `.env`. Harness previews mask the token the same way. `/api/status` redacts every known key from its details and caps each detail at 2,000 characters.
+- Keys the page saves are encrypted at rest. A 32-byte key in the system keychain (Windows Credential Manager, macOS Keychain or Linux Secret Service, through `@napi-rs/keyring`) opens `secrets.enc`, an AES-256-GCM file in the settings folder that also holds the access token and the record of harness values from before Connect. Saving a key moves it out of `.env`, and a variable set in the process environment still wins. Without a keychain, keys stay in `.env` and the rest goes to `secrets.json`, both written readable only by the user (mode 0600, or an `icacls` grant to the user's SID on Windows), and the Providers screen says so.
+- Paid providers answer only after their settings set `allowPaid`, and `dailyRequestCap` limits the requests any provider receives per local day. The count lives in `usage.json`, so it survives a restart, and a request whose count cannot be saved skips the provider instead of passing the cap. The Providers screen sets both for each paid provider and labels an allowed one "Paid, allowed".
+- When every provider of a route fails, the error names each entry with its reason, including the entries skipped for a missing key, a cooldown, a paid opt-in or a daily cap. The same text reaches a stream that already started. The answer is 429 only when every provider tried was rate limited, 503 when no entry could be tried, and 502 otherwise.
+- An upstream request ends after 120 seconds without response headers, or 120 seconds without a chunk, and the route moves to its next entry without retrying the same one. A harness that disconnects cancels the upstream request, including while the proxy holds the HTTP status before the first content.
+
+### Fixed
+
+- A Chat Completions stream that fails after content now ends with the error chunk, a usage chunk and `[DONE]`, so Hermes sees the stream finish.
+
 ## [0.5.0] - 2026-11-22
 
 ### Added

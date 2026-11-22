@@ -1,0 +1,187 @@
+import type { MiddlewareHandler } from "hono";
+import { matchesToken, type TokenReader } from "./access.token.ts";
+import { type ApiProblem, composeFailure } from "./api.envelope.ts";
+import { composeProblemResponse, type ProxyProblem } from "./proxy.errors.ts";
+
+type AccessPlace = { address: string; readToken: TokenReader };
+
+type AccessDecision =
+  | { isAllowed: true }
+  | { isAllowed: false; status: number; reason: string; isTokenProblem: boolean };
+
+const PAGE_TOKEN_HEADER = "x-flex-patchbay-token";
+const ALLOWED: AccessDecision = { isAllowed: true };
+const SESSION_PATH = "/api/session";
+const STATUS_UNAUTHORIZED = 401;
+const STATUS_FORBIDDEN = 403;
+const STATUS_UNAVAILABLE = 503;
+const BEARER_PREFIX = /^Bearer\s+/i;
+// why: a browser marks requests from another site; harness CLIs send no Sec-Fetch-Site at all
+const ALLOWED_FETCH_SITES = new Set(["same-origin", "none"]);
+const PROXY_CODES: ReadonlyMap<number, ProxyProblem["code"]> = new Map([
+  [STATUS_UNAUTHORIZED, "UNAUTHORIZED"],
+  [STATUS_FORBIDDEN, "FORBIDDEN"],
+]);
+const SECURITY_HEADERS: Readonly<Record<string, string>> = {
+  "x-frame-options": "DENY",
+  "content-security-policy": "frame-ancestors 'none'",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+};
+
+// why: any web page can send a simple POST to 127.0.0.1, so every request proves it comes from this machine's harnesses or this page (Epic 6 SPEC)
+function createAccessGuard(place: AccessPlace): MiddlewareHandler {
+  const port = new URL(place.address).port;
+  const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
+  const allowedOrigins = new Set([...allowedHosts].map((host) => `http://${host}`));
+
+  const guard: MiddlewareHandler = async (context, next) => {
+    const request = context.req.raw;
+    const path = context.req.path;
+    const placement = checkPlacement(request, allowedHosts, allowedOrigins);
+    const decision = placement.isAllowed ? await checkToken(request, path, place) : placement;
+
+    if (!decision.isAllowed) {
+      const refused = refuseRequest(path, decision);
+
+      applySecurityHeaders(refused.headers);
+
+      return refused;
+    }
+
+    await next();
+    applySecurityHeaders(context.res.headers);
+  };
+
+  return guard;
+}
+
+// why: a Host other than loopback is DNS rebinding, and a foreign Origin or Sec-Fetch-Site is another page
+function checkPlacement(
+  request: Request,
+  allowedHosts: ReadonlySet<string>,
+  allowedOrigins: ReadonlySet<string>,
+): AccessDecision {
+  const host = new URL(request.url).host;
+  const origin = request.headers.get("origin");
+  const fetchSite = request.headers.get("sec-fetch-site");
+  const refusal = !allowedHosts.has(host)
+    ? `the Host "${host}" is not this proxy's loopback address`
+    : origin !== null && !allowedOrigins.has(origin)
+      ? `requests from the page "${origin}" are refused`
+      : fetchSite !== null && !ALLOWED_FETCH_SITES.has(fetchSite)
+        ? "requests from another site are refused"
+        : undefined;
+  const decision: AccessDecision =
+    refusal === undefined
+      ? ALLOWED
+      : { isAllowed: false, status: STATUS_FORBIDDEN, reason: refusal, isTokenProblem: false };
+
+  return decision;
+}
+
+async function checkToken(
+  request: Request,
+  path: string,
+  place: AccessPlace,
+): Promise<AccessDecision> {
+  const needsToken = path.startsWith("/v1/") || (path.startsWith("/api/") && path !== SESSION_PATH);
+
+  if (!needsToken) {
+    return ALLOWED;
+  }
+
+  const token = await place.readToken();
+
+  if (!token.isOk) {
+    const unavailable: AccessDecision = {
+      isAllowed: false,
+      status: STATUS_UNAVAILABLE,
+      reason: `the access token cannot be read: ${token.error.reason}. Fix: ${token.error.fix}`,
+      isTokenProblem: false,
+    };
+
+    return unavailable;
+  }
+
+  const offered = path.startsWith("/api/")
+    ? (request.headers.get(PAGE_TOKEN_HEADER) ?? undefined)
+    : readHarnessToken(request.headers);
+  const decision: AccessDecision = matchesToken(offered, token.value)
+    ? ALLOWED
+    : {
+        isAllowed: false,
+        status: STATUS_UNAUTHORIZED,
+        reason: "the access token is missing or wrong",
+        isTokenProblem: true,
+      };
+
+  return decision;
+}
+
+// why: Claude Code, Codex and Hermes send the token as a bearer; Anthropic SDK clients may send x-api-key
+function readHarnessToken(headers: Headers): string | undefined {
+  const authorization = headers.get("authorization");
+  const bearer =
+    authorization !== null && BEARER_PREFIX.test(authorization)
+      ? authorization.replace(BEARER_PREFIX, "").trim()
+      : "";
+  const offered = bearer !== "" ? bearer : (headers.get("x-api-key") ?? undefined);
+
+  return offered;
+}
+
+function refuseRequest(
+  path: string,
+  decision: Extract<AccessDecision, { isAllowed: false }>,
+): Response {
+  const fix = decision.isTokenProblem
+    ? "connect the harness again from the settings page, or copy the token from its Harnesses screen"
+    : "open the settings page at the address flex-patchbay printed";
+  const message = `${decision.reason}. Fix: ${fix}`;
+
+  if (path.startsWith("/v1/")) {
+    const protocol = path.startsWith("/v1/messages") ? "anthropic-messages" : "openai-chat";
+    const problem: ProxyProblem = {
+      status: decision.status,
+      code: PROXY_CODES.get(decision.status) ?? "UNAVAILABLE",
+      message,
+      isFixedBySettings: decision.status === STATUS_UNAVAILABLE,
+    };
+    const proxyRefusal = composeProblemResponse(protocol, problem);
+
+    return proxyRefusal;
+  }
+
+  if (path.startsWith("/api/")) {
+    const problem: ApiProblem = {
+      status: decision.status,
+      code:
+        decision.status === STATUS_FORBIDDEN
+          ? "FORBIDDEN"
+          : decision.status === STATUS_UNAUTHORIZED
+            ? "UNAUTHORIZED"
+            : "UNAVAILABLE",
+      title: "The request was refused",
+      detail: message,
+    };
+    const apiRefusal = composeFailure("access.check", path, problem);
+
+    return apiRefusal;
+  }
+
+  const pageRefusal = new Response(message, {
+    status: decision.status,
+    headers: { "content-type": "text/plain; charset=utf-8" },
+  });
+
+  return pageRefusal;
+}
+
+function applySecurityHeaders(headers: Headers): void {
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    headers.set(name, value);
+  }
+}
+
+export { createAccessGuard, PAGE_TOKEN_HEADER };

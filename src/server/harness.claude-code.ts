@@ -1,10 +1,5 @@
 import path from "node:path";
-import {
-  type HarnessConnector,
-  type HarnessPlace,
-  type HarnessRequest,
-  PLACEHOLDER_TOKEN,
-} from "./harness.contract.ts";
+import type { HarnessConnector, HarnessPlace, HarnessRequest } from "./harness.contract.ts";
 import { createDocumentConnector, type ParseResult } from "./harness.document.ts";
 import type { PreviousValue, ValueDocument } from "./harness.files.ts";
 import { isRecord } from "./inbound.contract.ts";
@@ -26,6 +21,7 @@ function createClaudeCodeConnector(place: HarnessPlace): HarnessConnector {
     needsModel: false,
     file: path.join(folder, "settings.json"),
     settingsDirectory: place.settingsDirectory,
+    vault: place.vault,
     parse: parseJsonSettings,
     writesFor: listClaudeWrites,
     previewText: (request) => {
@@ -38,6 +34,7 @@ function createClaudeCodeConnector(place: HarnessPlace): HarnessConnector {
     },
     addressPath: BASE_URL_PATH,
     modelPath: MODEL_PATH,
+    tokenPath: TOKEN_PATH,
     addressFor: (address) => address,
   });
 
@@ -48,7 +45,7 @@ function createClaudeCodeConnector(place: HarnessPlace): HarnessConnector {
 function listClaudeWrites(request: HarnessRequest): Array<readonly [readonly string[], unknown]> {
   const writes: Array<readonly [readonly string[], unknown]> = [
     [BASE_URL_PATH, request.address],
-    [TOKEN_PATH, PLACEHOLDER_TOKEN],
+    [TOKEN_PATH, request.token],
   ];
 
   if (request.model !== undefined && request.model.trim() !== "") {

@@ -1,6 +1,7 @@
 import {
   BASE_URL_VARIABLE,
   buildProviderRegistry,
+  PAID_GUARD_FIELDS,
   PROVIDER_FIELDS,
   PROVIDER_PRESETS,
   type Provider,
@@ -85,6 +86,11 @@ const PROVIDER_RULES: Readonly<Record<keyof Provider, FieldRule>> = {
     expectation: '"free" or "paid"',
     isValid: (value) => value === "free" || value === "paid",
   },
+  allowPaid: { expectation: "true or false", isValid: (value) => typeof value === "boolean" },
+  dailyRequestCap: {
+    expectation: "a whole number of requests per day, 1 or more",
+    isValid: (value) => Number.isInteger(value) && (value as number) >= 1,
+  },
 };
 
 const ROUTE_MODEL_RULE: FieldRule = {
@@ -143,7 +149,7 @@ function validateProviders(file: string, value: unknown): SettingsResult<Provide
     const located = { file, keyPath: `providers[${index}]` };
     const id = (provider as ProviderSetting).id;
     const error =
-      checkObject(located, provider, PROVIDER_FIELDS) ??
+      checkObject(located, provider, [...PROVIDER_FIELDS, ...PAID_GUARD_FIELDS]) ??
       checkProviderFields(located, provider as Record<string, unknown>) ??
       checkUnique(located, { field: "id", value: id, seenValues: seenIds });
 
@@ -169,7 +175,9 @@ function checkProviderFields(
     return idError;
   }
 
-  const presentFields = PROVIDER_FIELDS.filter((field) => provider[field] !== undefined);
+  const presentFields = [...PROVIDER_FIELDS, ...PAID_GUARD_FIELDS].filter(
+    (field) => provider[field] !== undefined,
+  );
   const fieldErrors = presentFields.map((field) =>
     checkProviderField(located, field, provider[field]),
   );

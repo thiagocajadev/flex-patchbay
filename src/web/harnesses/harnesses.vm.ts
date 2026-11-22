@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import type { ApiProblem, HarnessView } from "@/api/api.contract.ts";
 import { useAction, useApi } from "@/api/api.hooks.ts";
 import { settingsApi } from "@/api/settings.service.ts";
-import { chooseInitialModel, listModelChoices } from "./harnesses.view.ts";
+import { chooseInitialModel, listModelChoices, maskToken } from "./harnesses.view.ts";
 
 type HarnessFeedback =
   | { kind: "connected" }
@@ -41,6 +41,39 @@ function useHarnessesVM() {
   return viewModel;
 }
 
+type CopyState = "idle" | "copied" | "failed";
+
+const COPY_RESET_MS = 2000;
+
+// why: the clipboard can be missing or refused (an insecure origin, a document without focus), so a failure is shown instead of thrown
+function useAccessTokenVM() {
+  const session = useApi(settingsApi.fetchSession);
+  const [copyState, setCopyState] = useState<CopyState>("idle");
+  const token = session.data?.token;
+  const copy = async () => {
+    if (token === undefined) {
+      return;
+    }
+
+    const isCopied = await navigator.clipboard
+      ?.writeText(token)
+      .then(() => true)
+      .catch(() => false);
+
+    setCopyState(isCopied === true ? "copied" : "failed");
+    setTimeout(() => setCopyState("idle"), COPY_RESET_MS);
+  };
+  const viewModel = {
+    hint: token === undefined ? undefined : maskToken(token),
+    copyState,
+    error: session.data === undefined ? session.error : undefined,
+    reload: session.reload,
+    copy,
+  };
+
+  return viewModel;
+}
+
 function useHarnessCardVM(
   view: HarnessView,
   choices: readonly string[],
@@ -53,7 +86,7 @@ function useHarnessCardVM(
   const disconnecting = useAction(settingsApi.disconnectHarness);
   const modelForRequest = model === "" ? undefined : model;
   const canConnect = !view.needsModel || choices.length > 0;
-  const isLinked = view.state === "connected" || view.state === "other-address";
+  const isLinked = view.state !== "not-connected" && view.state !== "unreadable";
 
   const connect = async () => {
     const result = await connecting.start(view.id, modelForRequest);
@@ -110,4 +143,4 @@ function useHarnessCardVM(
 }
 
 export type { HarnessFeedback };
-export { useHarnessCardVM, useHarnessesVM };
+export { useAccessTokenVM, useHarnessCardVM, useHarnessesVM };

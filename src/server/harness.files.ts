@@ -1,9 +1,10 @@
 import fileSystem from "node:fs/promises";
 import path from "node:path";
+import { writeAtomic } from "./file.write.ts";
 import type { HarnessId } from "./harness.contract.ts";
 import { isRecord } from "./inbound.contract.ts";
+import type { SecretVault } from "./secret.vault.ts";
 import type { SettingsResult } from "./settings.contract.ts";
-import { writeAtomic } from "./settings.key-store.ts";
 
 type FileText = { isMissing: true } | { isMissing: false; text: string };
 
@@ -32,7 +33,7 @@ type ValueDocument = {
 
 const BACKUP_SUFFIX = ".flex-patchbay.bak";
 const MEMORY_FILE = "harnesses.json";
-// why: the memory file may be read by a person, and harness keys are plain names that never contain "/"
+// why: harness keys are plain names that never contain "/", so a joined path splits back the same way
 const PATH_SEPARATOR = "/";
 const BYTE_ORDER_MARK = String.fromCodePoint(0xfeff);
 const CRLF = "\r\n";
@@ -141,8 +142,32 @@ async function removeHarnessFile(file: string): Promise<SettingsResult<undefined
 }
 
 // why: an unreadable memory must stop Connect and Disconnect; treating it as empty would record the proxy's own values as the user's originals
-async function readMemory(settingsDirectory: string): Promise<SettingsResult<HarnessMemory>> {
-  const file = path.join(settingsDirectory, MEMORY_FILE);
+// why: the record can hold another gateway's token, so it lives in the vault; a harnesses.json from before Epic 6 is read until the next save moves it
+async function readMemory(
+  settingsDirectory: string,
+  vault: SecretVault,
+): Promise<SettingsResult<HarnessMemory>> {
+  const sealed = await vault.read();
+
+  if (!sealed.isOk) {
+    return sealed;
+  }
+
+  if (sealed.value.harnesses !== undefined) {
+    const remembered: SettingsResult<HarnessMemory> = {
+      isOk: true,
+      value: sealed.value.harnesses as HarnessMemory,
+    };
+
+    return remembered;
+  }
+
+  const legacy = await readLegacyMemory(path.join(settingsDirectory, MEMORY_FILE));
+
+  return legacy;
+}
+
+async function readLegacyMemory(file: string): Promise<SettingsResult<HarnessMemory>> {
   const read = await readFileText(file);
 
   if (!read.isOk) {
@@ -173,14 +198,32 @@ async function readMemory(settingsDirectory: string): Promise<SettingsResult<Har
   }
 }
 
+// why: two harnesses connected at once each change only their own record inside the vault's serialized change, so neither erases the other's originals
 async function saveMemory(
-  settingsDirectory: string,
-  memory: HarnessMemory,
+  place: { settingsDirectory: string; vault: SecretVault },
+  id: HarnessId,
+  record: HarnessRecord | undefined,
 ): Promise<SettingsResult<undefined>> {
-  const saved = await writeAtomic(
-    path.join(settingsDirectory, MEMORY_FILE),
-    `${JSON.stringify(memory, null, 2)}\n`,
-  );
+  const legacy = await readMemory(place.settingsDirectory, place.vault);
+
+  if (!legacy.isOk) {
+    return legacy;
+  }
+
+  const saved = await place.vault.change((contents) => {
+    const current = (contents.harnesses as HarnessMemory | undefined) ?? legacy.value;
+    const { [id]: _replaced, ...others } = current;
+    const harnesses: HarnessMemory = record === undefined ? others : { ...others, [id]: record };
+    const changed = { ...contents, harnesses };
+
+    return changed;
+  });
+
+  if (saved.isOk) {
+    await fileSystem
+      .rm(path.join(place.settingsDirectory, MEMORY_FILE), { force: true })
+      .catch(() => undefined);
+  }
 
   return saved;
 }

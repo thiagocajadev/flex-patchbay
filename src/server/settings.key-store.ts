@@ -1,11 +1,16 @@
-import { randomUUID } from "node:crypto";
 import fileSystem from "node:fs/promises";
 import path from "node:path";
+import { writeAtomic } from "./file.write.ts";
+import type { SecretVault } from "./secret.vault.ts";
 import { ENV_FILE_NAME, type SettingsResult } from "./settings.contract.ts";
 import { closesQuote, readEnvKeys } from "./settings.env.ts";
 
+type KeySource = "environment" | "vault" | "env-file";
+
+type FoundKey = { value: string; source: KeySource } | undefined;
+
 type KeyStore = {
-  get: (name: string) => Promise<SettingsResult<string | undefined>>;
+  find: (name: string) => Promise<SettingsResult<FoundKey>>;
   set: (name: string, value: string) => Promise<SettingsResult<undefined>>;
   remove: (name: string) => Promise<SettingsResult<undefined>>;
 };
@@ -18,21 +23,29 @@ const QUOTES = ["'", "`", '"'] as const;
 // why: Windows Notepad saves .env with a byte order mark, which would hide the first key
 const BYTE_ORDER_MARK = String.fromCodePoint(0xfeff);
 
+// why: a variable set in the process wins for CI and headless use, then the encrypted vault, then the hand-edited .env
 function createKeyStore(
   directory: string,
   environment: Readonly<Record<string, string | undefined>> = process.env,
+  vault?: SecretVault,
 ): KeyStore {
   const file = path.join(directory, ENV_FILE_NAME);
+  const sealedVault = vault?.storage === "keychain" ? vault : undefined;
   let pending: Promise<unknown> = Promise.resolve();
   const store: KeyStore = {
-    get: async (name) => {
-      await pending;
-      const found = await readKey(file, name, environment);
+    find: async (name) => {
+      await pending.catch(() => undefined);
+      const found = await findKey({ file, name, environment, vault: sealedVault });
 
       return found;
     },
-    set: (name, value) => schedule(() => changeKey(file, name, value)),
-    remove: (name) => schedule(() => changeKey(file, name, undefined)),
+    set: (name, value) =>
+      schedule(() =>
+        sealedVault === undefined
+          ? changeKey(file, name, value)
+          : moveKeyIntoVault({ file, name, value, vault: sealedVault }),
+      ),
+    remove: (name) => schedule(() => removeKeyEverywhere(file, name, sealedVault)),
   };
 
   function schedule(
@@ -48,11 +61,13 @@ function createKeyStore(
   return store;
 }
 
-async function readKey(
-  file: string,
-  name: string,
-  environment: Readonly<Record<string, string | undefined>>,
-): Promise<SettingsResult<string | undefined>> {
+async function findKey(lookup: {
+  file: string;
+  name: string;
+  environment: Readonly<Record<string, string | undefined>>;
+  vault: SecretVault | undefined;
+}): Promise<SettingsResult<FoundKey>> {
+  const { file, name, environment, vault } = lookup;
   const invalid = validateName(file, name);
 
   if (invalid !== undefined) {
@@ -62,11 +77,37 @@ async function readKey(
   const fromEnvironment = environment[name];
 
   if (fromEnvironment !== undefined && fromEnvironment !== "") {
-    const found: SettingsResult<string> = { isOk: true, value: fromEnvironment };
+    const found: SettingsResult<FoundKey> = {
+      isOk: true,
+      value: { value: fromEnvironment, source: "environment" },
+    };
 
     return found;
   }
 
+  const sealed = vault === undefined ? undefined : await vault.read();
+
+  if (sealed !== undefined && !sealed.isOk) {
+    return sealed;
+  }
+
+  const fromVault = sealed?.value.keys[name];
+
+  if (fromVault !== undefined) {
+    const found: SettingsResult<FoundKey> = {
+      isOk: true,
+      value: { value: fromVault, source: "vault" },
+    };
+
+    return found;
+  }
+
+  const fromFile = await readEnvKey(file, name);
+
+  return fromFile;
+}
+
+async function readEnvKey(file: string, name: string): Promise<SettingsResult<FoundKey>> {
   const contents = await readEnvFile(file);
 
   if (!contents.isOk) {
@@ -74,11 +115,88 @@ async function readKey(
   }
 
   const parsed = readEnvKeys(file, contents.value);
-  const answer: SettingsResult<string | undefined> = parsed.isOk
-    ? { isOk: true, value: parsed.value[name] }
-    : parsed;
+
+  if (!parsed.isOk) {
+    return parsed;
+  }
+
+  const value = parsed.value[name];
+  const found: FoundKey = value === undefined ? undefined : { value, source: "env-file" };
+  const answer: SettingsResult<FoundKey> = { isOk: true, value: found };
 
   return answer;
+}
+
+// why: a key the page saves leaves .env in the same step, so its plaintext copy does not outlive the encrypted one
+async function moveKeyIntoVault(move: {
+  file: string;
+  name: string;
+  value: string;
+  vault: SecretVault;
+}): Promise<SettingsResult<undefined>> {
+  const { file, name, value, vault } = move;
+  const invalid = validateName(file, name) ?? validateValue(file, name, value);
+
+  if (invalid !== undefined) {
+    return invalid;
+  }
+
+  const sealed = await vault.change((contents) => ({
+    ...contents,
+    keys: { ...contents.keys, [name]: value },
+  }));
+
+  if (!sealed.isOk) {
+    return sealed;
+  }
+
+  const removed = await removeFromEnvFile(file, name);
+
+  return removed;
+}
+
+async function removeKeyEverywhere(
+  file: string,
+  name: string,
+  vault: SecretVault | undefined,
+): Promise<SettingsResult<undefined>> {
+  const invalid = validateName(file, name);
+
+  if (invalid !== undefined) {
+    return invalid;
+  }
+
+  const sealed =
+    vault === undefined
+      ? undefined
+      : await vault.change((contents) => ({
+          ...contents,
+          keys: Object.fromEntries(
+            Object.entries(contents.keys).filter(([keyName]) => keyName !== name),
+          ),
+        }));
+
+  if (sealed !== undefined && !sealed.isOk) {
+    return sealed;
+  }
+
+  const removed = await removeFromEnvFile(file, name);
+
+  return removed;
+}
+
+async function removeFromEnvFile(file: string, name: string): Promise<SettingsResult<undefined>> {
+  const found = await readEnvKey(file, name);
+
+  if (found.isOk && found.value === undefined) {
+    const untouched: SettingsResult<undefined> = { isOk: true, value: undefined };
+
+    return untouched;
+  }
+
+  const removed = await changeKey(file, name, undefined);
+
+  return removed;
 }
 
 async function changeKey(
@@ -92,18 +210,10 @@ async function changeKey(
     return invalid;
   }
 
-  if (value !== undefined && value === "") {
-    const rejected: SettingsResult<undefined> = {
-      isOk: false,
-      error: {
-        file,
-        key: name,
-        reason: "a key cannot be empty",
-        fix: "enter a non-empty key or remove it",
-      },
-    };
+  const empty = value === undefined ? undefined : validateValue(file, name, value);
 
-    return rejected;
+  if (empty !== undefined) {
+    return empty;
   }
 
   const serialized = value === undefined ? undefined : serializeKey(file, name, value);
@@ -129,7 +239,7 @@ async function changeKey(
     name,
     serialized?.isOk ? serialized.value : undefined,
   );
-  const saved = await writeAtomic(file, changed);
+  const saved = await writeAtomic(file, changed, "private");
 
   return saved;
 }
@@ -146,6 +256,28 @@ function validateName(file: string, name: string): SettingsResult<never> | undef
       key: name,
       reason: "the variable name is invalid",
       fix: "use letters, digits and _, starting with a letter or _",
+    },
+  };
+
+  return rejected;
+}
+
+function validateValue(
+  file: string,
+  name: string,
+  value: string,
+): SettingsResult<never> | undefined {
+  if (value !== "") {
+    return undefined;
+  }
+
+  const rejected: SettingsResult<never> = {
+    isOk: false,
+    error: {
+      file,
+      key: name,
+      reason: "a key cannot be empty",
+      fix: "enter a non-empty key or remove it",
     },
   };
 
@@ -249,31 +381,5 @@ async function readEnvFile(file: string): Promise<SettingsResult<string>> {
   }
 }
 
-async function writeAtomic(file: string, contents: string): Promise<SettingsResult<undefined>> {
-  const temporary = `${file}.${randomUUID()}.tmp`;
-
-  try {
-    await fileSystem.mkdir(path.dirname(file), { recursive: true });
-    await fileSystem.writeFile(temporary, contents, { encoding: "utf8", mode: 0o600 });
-    await fileSystem.rename(temporary, file);
-    const saved: SettingsResult<undefined> = { isOk: true, value: undefined };
-
-    return saved;
-  } catch (error) {
-    await fileSystem.rm(temporary, { force: true }).catch(() => undefined);
-    const code = (error as NodeJS.ErrnoException).code;
-    const failed: SettingsResult<undefined> = {
-      isOk: false,
-      error: {
-        file,
-        reason: `the file cannot be written (${code ?? "unknown error"})`,
-        fix: "check the directory and its permissions",
-      },
-    };
-
-    return failed;
-  }
-}
-
-export type { KeyStore };
-export { createKeyStore, writeAtomic };
+export type { FoundKey, KeySource, KeyStore };
+export { createKeyStore };

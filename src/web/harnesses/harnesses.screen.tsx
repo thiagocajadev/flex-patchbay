@@ -12,7 +12,12 @@ import { Skeleton } from "@/components/ui/skeleton.tsx";
 import { useText } from "@/i18n/language.context.tsx";
 import { LoadError, LoadingRows, ProblemAlert, ScreenFrame } from "@/shell/screen.frame.tsx";
 import { STATE_LABELS, STATE_TONES } from "./harnesses.view.ts";
-import { type HarnessFeedback, useHarnessCardVM, useHarnessesVM } from "./harnesses.vm.ts";
+import {
+  type HarnessFeedback,
+  useAccessTokenVM,
+  useHarnessCardVM,
+  useHarnessesVM,
+} from "./harnesses.vm.ts";
 
 function HarnessesScreen() {
   const { text } = useText();
@@ -23,6 +28,7 @@ function HarnessesScreen() {
     <LoadError problem={viewModel.error} onRetry={viewModel.reload} />
   ) : (
     <div className="flex flex-col gap-6">
+      <AccessTokenCard />
       {viewModel.views.map((view) => (
         <HarnessCard
           key={view.id}
@@ -40,6 +46,44 @@ function HarnessesScreen() {
   );
 
   return view;
+}
+
+function AccessTokenCard() {
+  const { text } = useText();
+  const token = useAccessTokenVM();
+
+  if (token.error !== undefined) {
+    const failed = (
+      <div className="flex flex-col items-start gap-3">
+        <ProblemAlert problem={token.error} title={text("harnesses.tokenLoadFailed")} />
+        <Button onClick={token.reload}>{text("state.retry")}</Button>
+      </div>
+    );
+
+    return failed;
+  }
+
+  const card = (
+    <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
+      <div className="flex min-w-0 flex-col gap-1">
+        <h2 className="text-base font-semibold">{text("harnesses.tokenTitle")}</h2>
+        <p className="text-sm text-muted-foreground">{text("harnesses.tokenHelp")}</p>
+      </div>
+      <div className="flex items-center gap-2">
+        <code className="rounded-md bg-muted px-2.5 py-1.5 font-mono text-xs">
+          {token.hint ?? "…"}
+        </code>
+        <Button disabled={token.hint === undefined} onClick={() => void token.copy()}>
+          {text(token.copyState === "copied" ? "harnesses.tokenCopied" : "harnesses.tokenCopy")}
+        </Button>
+      </div>
+      <p aria-live="polite" className="basis-full text-xs text-muted-foreground empty:hidden">
+        {token.copyState === "failed" ? text("harnesses.tokenCopyFailed") : ""}
+      </p>
+    </Card>
+  );
+
+  return card;
 }
 
 type HarnessCardProps = {
@@ -128,7 +172,7 @@ function HarnessCard({ view, choices, replaceView }: HarnessCardProps) {
             {text(
               card.isConnecting
                 ? "harnesses.connecting"
-                : view.state === "connected"
+                : view.state === "connected" || view.state === "outdated-token"
                   ? "harnesses.reconnect"
                   : "harnesses.connect",
             )}

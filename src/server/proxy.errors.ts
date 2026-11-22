@@ -1,5 +1,5 @@
 import type { InboundProtocol } from "./conversation.contract.ts";
-import type { FallbackFailure } from "./fallback.engine.ts";
+import type { ChainOutcome, FallbackFailure } from "./fallback.engine.ts";
 import { classifyFailure } from "./fallback.policy.ts";
 import type { InboundError } from "./inbound.contract.ts";
 import type { RouteFailure } from "./route.resolve.ts";
@@ -7,6 +7,8 @@ import { formatSettingsError, type SettingsError } from "./settings.contract.ts"
 
 type ProxyProblemCode =
   | "INVALID_INPUT"
+  | "UNAUTHORIZED"
+  | "FORBIDDEN"
   | "UNSUPPORTED_FEATURE"
   | "MODEL_NOT_ROUTED"
   | "PROVIDER_NOT_SET_UP"
@@ -26,6 +28,8 @@ type ProxyProblem = {
 };
 
 const STATUS_BAD_REQUEST = 400;
+const STATUS_UNAUTHORIZED = 401;
+const STATUS_FORBIDDEN = 403;
 const STATUS_NOT_FOUND = 404;
 const STATUS_TOO_MANY_REQUESTS = 429;
 const STATUS_CLIENT_CLOSED = 499;
@@ -35,12 +39,16 @@ const MILLISECONDS_PER_SECOND = 1000;
 
 const ANTHROPIC_ERROR_TYPES: ReadonlyMap<number, string> = new Map([
   [STATUS_BAD_REQUEST, "invalid_request_error"],
+  [STATUS_UNAUTHORIZED, "authentication_error"],
+  [STATUS_FORBIDDEN, "permission_error"],
   [STATUS_NOT_FOUND, "not_found_error"],
   [STATUS_TOO_MANY_REQUESTS, "rate_limit_error"],
   [STATUS_UNAVAILABLE, "overloaded_error"],
 ]);
 const OPENAI_ERROR_TYPES: ReadonlyMap<number, string> = new Map([
   [STATUS_BAD_REQUEST, "invalid_request_error"],
+  [STATUS_UNAUTHORIZED, "invalid_request_error"],
+  [STATUS_FORBIDDEN, "invalid_request_error"],
   [STATUS_NOT_FOUND, "invalid_request_error"],
   [STATUS_TOO_MANY_REQUESTS, "rate_limit_error"],
 ]);
@@ -98,18 +106,21 @@ function describeSettingsProblem(error: SettingsError): ProxyProblem {
 }
 
 function describeFallbackProblem(failure: FallbackFailure): ProxyProblem {
+  const outcomes = failure.outcomes ?? [];
+  const report = outcomes.map(formatOutcome).join("; ");
+
   if (failure.kind === "unavailable") {
     const unavailable: ProxyProblem = {
       status: STATUS_UNAVAILABLE,
       code: "UNAVAILABLE",
-      message: failure.detail,
+      isFixedBySettings: outcomes.length > 0,
+      message: report === "" ? failure.detail : `${failure.detail}: ${report}`,
     };
 
     return unavailable;
   }
 
   const failureClass = classifyFailure(failure.error.failure);
-  const message = `every provider of the route failed; the last one said: ${failure.error.detail}`;
 
   if (failureClass === "cancelled") {
     const cancelled: ProxyProblem = {
@@ -121,19 +132,29 @@ function describeFallbackProblem(failure: FallbackFailure): ProxyProblem {
     return cancelled;
   }
 
-  if (failureClass === "rate_limited") {
-    const limited: ProxyProblem = {
-      status: STATUS_TOO_MANY_REQUESTS,
-      code: "UPSTREAM_RATE_LIMITED",
-      message,
-    };
+  const message =
+    report === ""
+      ? `every provider of the route failed; the last one said: ${failure.error.detail}`
+      : `every provider of the route failed: ${report}`;
+  const triedClasses = outcomes.flatMap((outcome) =>
+    outcome.failureClass === undefined ? [] : [outcome.failureClass],
+  );
+  const isAllRateLimited =
+    triedClasses.length === 0
+      ? failureClass === "rate_limited"
+      : triedClasses.every((triedClass) => triedClass === "rate_limited");
+  const problem: ProxyProblem = isAllRateLimited
+    ? { status: STATUS_TOO_MANY_REQUESTS, code: "UPSTREAM_RATE_LIMITED", message }
+    : { status: STATUS_BAD_GATEWAY, code: "UPSTREAM_FAILED", message };
 
-    return limited;
-  }
+  return problem;
+}
 
-  const failed: ProxyProblem = { status: STATUS_BAD_GATEWAY, code: "UPSTREAM_FAILED", message };
+// why: one line per chain entry tells the user which provider to fix, not only the one that failed last (Epic 6 SPEC)
+function formatOutcome(outcome: ChainOutcome): string {
+  const formatted = `${outcome.provider} (${outcome.model}): ${outcome.reason}`;
 
-  return failed;
+  return formatted;
 }
 
 // why: each harness parses errors in its own protocol's envelope (docs/wire-contracts.md)

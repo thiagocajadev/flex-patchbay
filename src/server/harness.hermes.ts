@@ -1,17 +1,13 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { type Document, isMap, parseDocument } from "yaml";
-import {
-  type HarnessConnector,
-  type HarnessPlace,
-  type HarnessRequest,
-  PLACEHOLDER_TOKEN,
-} from "./harness.contract.ts";
+import type { HarnessConnector, HarnessPlace, HarnessRequest } from "./harness.contract.ts";
 import { createDocumentConnector, type ParseResult } from "./harness.document.ts";
 import type { PreviousValue, ValueDocument } from "./harness.files.ts";
 
 const BASE_URL_PATH = ["model", "base_url"] as const;
 const MODEL_PATH = ["model", "default"] as const;
+const TOKEN_PATH = ["model", "api_key"] as const;
 
 // why: HERMES_HOME moves the folder; on Windows the docs name both %LOCALAPPDATA%\hermes and ~/.hermes, so an existing LOCALAPPDATA folder wins
 function createHermesConnector(place: HarnessPlace): HarnessConnector {
@@ -22,6 +18,7 @@ function createHermesConnector(place: HarnessPlace): HarnessConnector {
     needsModel: true,
     file: path.join(folder, "config.yaml"),
     settingsDirectory: place.settingsDirectory,
+    vault: place.vault,
     parse: parseYamlConfig,
     writesFor: listHermesWrites,
     previewText: (request) => {
@@ -34,6 +31,7 @@ function createHermesConnector(place: HarnessPlace): HarnessConnector {
     },
     addressPath: BASE_URL_PATH,
     modelPath: MODEL_PATH,
+    tokenPath: TOKEN_PATH,
     addressFor: (address) => `${address}/v1`,
   });
 
@@ -63,7 +61,7 @@ function listHermesWrites(request: HarnessRequest): Array<readonly [readonly str
     [["model", "provider"], "custom"],
     [BASE_URL_PATH, `${request.address}/v1`],
     [MODEL_PATH, request.model?.trim() ?? ""],
-    [["model", "api_key"], PLACEHOLDER_TOKEN],
+    [TOKEN_PATH, request.token],
   ];
 
   return writes;

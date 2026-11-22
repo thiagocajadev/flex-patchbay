@@ -21,6 +21,8 @@ type ResolvedEntry = {
 
 type CoolingEntry = ChainEntry & { endsAt: number };
 
+type SkippedEntry = { provider: string; model: string; reason: string };
+
 type RouteFailureKind = "no_route" | "not_set_up" | "cooling";
 
 type RouteFailure = {
@@ -176,6 +178,48 @@ function describeMissingSetup(route: RouteSetting, request: RouteRequest): strin
   return listed;
 }
 
+// why: a chain failure names every entry, so the entries left out before the engine starts carry their reason too (Epic 6 SPEC)
+function listSkippedEntries(
+  request: RouteRequest,
+  resolved: readonly ResolvedEntry[],
+): SkippedEntry[] {
+  const route = findRoute(request.routes, request.requestedModel);
+  const tried = new Set(resolved.map((entry) => `${entry.provider}/${entry.model}`));
+  const skipped = (route?.chain ?? [])
+    .filter((entry) => !tried.has(`${entry.provider}/${entry.model}`))
+    .map((entry) => ({
+      provider: entry.provider,
+      model: entry.model,
+      reason: describeSkip(entry, request),
+    }));
+
+  return skipped;
+}
+
+function describeSkip(entry: ChainEntry, request: RouteRequest): string {
+  const provider = request.registry.get(entry.provider);
+
+  if (provider === undefined) {
+    return `skipped: provider ${entry.provider} is not configured`;
+  }
+
+  const connection = resolveConnection(provider, request.keys);
+
+  if (!connection.isOk) {
+    const missing = `skipped: ${connection.missingVariables.join(" and ")} is not set`;
+
+    return missing;
+  }
+
+  const endsAt = request.cooldowns.cooldownEndsAt(entry);
+  const reason =
+    endsAt === undefined
+      ? "skipped"
+      : `skipped: cooling down until ${new Date(endsAt).toISOString()}`;
+
+  return reason;
+}
+
 function failRoute(error: RouteFailure): RouteResult {
   const failed: RouteResult = { isOk: false, error };
 
@@ -189,5 +233,6 @@ export type {
   RouteFailureKind,
   RouteResult,
   RouteSetting,
+  SkippedEntry,
 };
-export { resolveRoute };
+export { listSkippedEntries, resolveRoute };

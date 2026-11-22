@@ -44,6 +44,7 @@ function createApi(upstream: () => Response = () => jsonResponse(200, { data: []
   const recorder = createStatusRecorder(() => NOW);
   const api = createSettingsApi({
     settings: createSettingsService(directory, {}),
+    readToken: async () => ({ isOk: true as const, value: "test-access-token" }),
     recorder,
     cooldowns: createCooldownTracker(() => NOW),
     transport,
@@ -80,7 +81,7 @@ describe("settings API", () => {
     const actualBody = JSON.parse(actualText) as TestEnvelope;
 
     const expectedStatus = 200;
-    const expectedVariable = { name: "GROQ_API_KEY", isSet: true };
+    const expectedVariable = expect.objectContaining({ name: "GROQ_API_KEY", isSet: true });
 
     expect(response.status).toBe(expectedStatus);
     expect(actualEnv).toContain(TEST_KEY);
@@ -216,5 +217,32 @@ describe("settings API", () => {
 
     expect(actualBody.data.requests[0]?.requestedModel).toBe(expectedModel);
     expect(actualBody.data.cooldowns).toEqual([]);
+  });
+
+  it("serves status details with every known key redacted and long text capped", async () => {
+    const { api, recorder } = createApi();
+    await api.request(send("PUT", "/api/keys/GROQ_API_KEY", { value: TEST_KEY }));
+
+    const trace = recorder.begin({
+      protocol: "openai-chat",
+      requestedModel: "fast",
+      isStream: false,
+    });
+    trace.recordAttempt({
+      provider: "openrouter",
+      model: "free",
+      isAnswered: false,
+      failure: { kind: "http", status: 401 },
+      detail: `OpenRouter: wrong key ${TEST_KEY}`,
+    });
+    trace.finish({ status: 502, detail: "x".repeat(5000) });
+    const response = await api.request(send("GET", "/api/status"));
+    const actualText = await response.text();
+    const actualBody = JSON.parse(actualText) as { data: { requests: { detail: string }[] } };
+
+    const expectedMaximum = 2001;
+
+    expect(actualText).not.toContain(TEST_KEY);
+    expect(actualBody.data.requests[0]?.detail.length).toBe(expectedMaximum);
   });
 });

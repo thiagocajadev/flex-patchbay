@@ -7,20 +7,36 @@ import type {
 } from "./conversation.contract.ts";
 import { collectStream } from "./conversation.stream.ts";
 import {
+  type AttemptTimeouts,
+  checkPaidEntry,
+  DEFAULT_TIMEOUTS,
+  watchAttempt,
+} from "./fallback.guard.ts";
+import {
   type CooldownTracker,
+  classifyFailure,
   decideNextStep,
   type FailedAttempt,
+  type FailureClass,
   type UpstreamFailure,
 } from "./fallback.policy.ts";
-import type { ProviderRegistry } from "./provider.registry.ts";
+import type { Provider, ProviderRegistry } from "./provider.registry.ts";
 import type { ResolvedEntry } from "./route.resolve.ts";
 import { sendAnthropicMessages } from "./upstream.anthropic.ts";
 import type { UpstreamClient, UpstreamError, UpstreamTransport } from "./upstream.contract.ts";
 import { sendOpenAiChat } from "./upstream.openai.ts";
+import type { UsageCounter } from "./usage.counter.ts";
+
+type ChainOutcome = {
+  provider: string;
+  model: string;
+  reason: string;
+  failureClass?: FailureClass;
+};
 
 type FallbackFailure =
-  | { kind: "unavailable"; detail: string }
-  | { kind: "upstream"; error: UpstreamError };
+  | { kind: "unavailable"; detail: string; outcomes?: ChainOutcome[] }
+  | { kind: "upstream"; error: UpstreamError; outcomes?: ChainOutcome[] };
 
 type FallbackEvent = { isOk: true; event: StreamEvent } | { isOk: false; error: FallbackFailure };
 
@@ -47,6 +63,9 @@ type FallbackContext = {
   clock?: () => number;
   delay?: (milliseconds: number, signal: AbortSignal) => Promise<void>;
   onAttempt?: (outcome: AttemptOutcome) => void;
+  usage?: UsageCounter;
+  timeouts?: AttemptTimeouts;
+  skipped?: readonly ChainOutcome[];
 };
 
 type FallbackRun = { events: AsyncIterable<FallbackEvent>; markResponseSent: () => void };
@@ -110,64 +129,49 @@ async function* followChain(
   context: FallbackContext,
   isCommitted: () => boolean,
 ): AsyncGenerator<FallbackEvent> {
+  const outcomes: ChainOutcome[] = [...(context.skipped ?? [])];
   let lastError: UpstreamError | undefined;
-  let missingProvider: string | undefined;
 
   for (const entry of context.entries) {
+    const provider = context.registry.get(entry.provider);
+
+    if (provider === undefined) {
+      outcomes.push(skipEntry(entry, `skipped: provider ${entry.provider} is not configured`));
+      continue;
+    }
+
+    if (context.signal.aborted) {
+      break;
+    }
+
+    // why: one harness request spends one unit of a paid cap, whatever retries it takes (Epic 6 review)
+    const paid = await checkPaidEntry(provider, context.usage);
+
+    if (!paid.isAllowed) {
+      outcomes.push(skipEntry(entry, paid.reason));
+      continue;
+    }
+
     let attempt = 0;
+    let entryOutcome: ChainOutcome | undefined;
 
     while (!context.signal.aborted && context.cooldowns.cooldownEndsAt(entry) === undefined) {
       attempt += 1;
-      const provider = context.registry.get(entry.provider);
+      const attempted = yield* attemptEntry(context, entry, provider);
 
-      if (provider === undefined) {
-        missingProvider = entry.provider;
-        break;
+      if (attempted.isAnswered) {
+        return;
       }
 
-      const client = (context.clients ?? DEFAULT_CLIENTS)[entry.protocol];
-      const answer = await client(
-        {
-          provider,
-          connection: { baseUrl: entry.baseUrl, apiKey: entry.apiKey },
-          request: { ...context.request, model: entry.model },
-          signal: context.signal,
-        },
-        context.transport,
-      );
-
-      let failure: UpstreamError | undefined;
-
-      if (!answer.isOk) {
-        failure = answer;
-      } else {
-        for await (const received of answer.events) {
-          if (!received.isOk) {
-            failure = received;
-            break;
-          }
-
-          // why: a consumer such as collectFallback stops at message_end and never resumes the generator
-          if (received.event.type === "message_end") {
-            context.onAttempt?.({ provider: entry.provider, model: entry.model, isAnswered: true });
-          }
-
-          yield { isOk: true, event: received.event };
-
-          if (received.event.type === "message_end") {
-            return;
-          }
-        }
-      }
-
-      if (failure === undefined) {
-        failure = {
-          failure: { kind: "network", code: "STREAM_TRUNCATED" },
-          detail: `${provider.label}: the stream ended before message_end`,
-        };
-      }
+      const failure = attempted.failure;
 
       lastError = failure;
+      entryOutcome = {
+        provider: entry.provider,
+        model: entry.model,
+        reason: failure.detail,
+        failureClass: classifyFailure(failure.failure),
+      };
       context.onAttempt?.({
         provider: entry.provider,
         model: entry.model,
@@ -184,7 +188,8 @@ async function* followChain(
       const step = decideNextStep(failedAttempt);
 
       if (step.action === "stop") {
-        yield { isOk: false, error: { kind: "upstream", error: failure } };
+        outcomes.push(entryOutcome);
+        yield { isOk: false, error: { kind: "upstream", error: failure, outcomes } };
         return;
       }
 
@@ -204,25 +209,112 @@ async function* followChain(
           detail: "the request was cancelled",
         };
 
-        yield { isOk: false, error: { kind: "upstream", error: cancelled } };
+        yield { isOk: false, error: { kind: "upstream", error: cancelled, outcomes } };
         return;
       }
     }
+
+    outcomes.push(
+      entryOutcome ?? skipEntry(entry, "skipped: cooling down after an earlier failure"),
+    );
   }
 
-  const failure: FallbackFailure = context.signal.aborted
+  yield { isOk: false, error: describeChainEnd(context.signal, lastError, outcomes) };
+}
+
+type AttemptResult = { isAnswered: true } | { isAnswered: false; failure: UpstreamError };
+
+const ANSWERED: AttemptResult = { isAnswered: true };
+
+// why: the first-byte timer covers the wait for headers, and the idle timer is paused while a chunk is with the harness, so a slow reader never times out the provider
+async function* attemptEntry(
+  context: FallbackContext,
+  entry: ResolvedEntry,
+  provider: Provider,
+): AsyncGenerator<FallbackEvent, AttemptResult> {
+  const timeouts = context.timeouts ?? DEFAULT_TIMEOUTS;
+  const watch = watchAttempt(context.signal);
+
+  try {
+    watch.arm(timeouts.firstByteMs);
+    const client = (context.clients ?? DEFAULT_CLIENTS)[entry.protocol];
+    const answer = await client(
+      {
+        provider,
+        connection: { baseUrl: entry.baseUrl, apiKey: entry.apiKey },
+        request: { ...context.request, model: entry.model },
+        signal: watch.signal,
+      },
+      context.transport,
+    );
+
+    if (!answer.isOk) {
+      const refused: AttemptResult = { isAnswered: false, failure: answer };
+
+      return refused;
+    }
+
+    watch.arm(timeouts.idleMs);
+
+    for await (const received of answer.events) {
+      watch.pause();
+
+      if (!received.isOk) {
+        const broken: AttemptResult = { isAnswered: false, failure: received };
+
+        return broken;
+      }
+
+      // why: a consumer such as collectFallback stops at message_end and never resumes the generator
+      if (received.event.type === "message_end") {
+        context.onAttempt?.({ provider: entry.provider, model: entry.model, isAnswered: true });
+      }
+
+      yield { isOk: true, event: received.event };
+
+      if (received.event.type === "message_end") {
+        return ANSWERED;
+      }
+
+      watch.arm(timeouts.idleMs);
+    }
+
+    const truncated: AttemptResult = {
+      isAnswered: false,
+      failure: {
+        failure: { kind: "network", code: "STREAM_TRUNCATED" },
+        detail: `${provider.label}: the stream ended before message_end`,
+      },
+    };
+
+    return truncated;
+  } finally {
+    watch.pause();
+  }
+}
+
+function skipEntry(entry: ResolvedEntry, reason: string): ChainOutcome {
+  const skipped: ChainOutcome = { provider: entry.provider, model: entry.model, reason };
+
+  return skipped;
+}
+
+function describeChainEnd(
+  signal: AbortSignal,
+  lastError: UpstreamError | undefined,
+  outcomes: ChainOutcome[],
+): FallbackFailure {
+  const failure: FallbackFailure = signal.aborted
     ? {
         kind: "upstream",
         error: { failure: { kind: "cancelled" }, detail: "the request was cancelled" },
+        outcomes,
       }
     : lastError !== undefined
-      ? { kind: "upstream", error: lastError }
-      : missingProvider !== undefined
-        ? { kind: "unavailable", detail: `provider ${missingProvider} is not configured` }
-        : { kind: "unavailable", detail: "every route entry is cooling down" };
-  const ended: FallbackEvent = { isOk: false, error: failure };
+      ? { kind: "upstream", error: lastError, outcomes }
+      : { kind: "unavailable", detail: "no provider of the route could be tried", outcomes };
 
-  yield ended;
+  return failure;
 }
 
 function waitForRetry(milliseconds: number, signal: AbortSignal): Promise<void> {
@@ -233,6 +325,7 @@ function waitForRetry(milliseconds: number, signal: AbortSignal): Promise<void> 
 
 export type {
   AttemptOutcome,
+  ChainOutcome,
   CollectedFallback,
   FallbackContext,
   FallbackEvent,

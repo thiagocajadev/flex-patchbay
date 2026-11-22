@@ -1,4 +1,5 @@
 import { type Context, Hono } from "hono";
+import type { TokenReader } from "./access.token.ts";
 import {
   type ApiProblem,
   composeFailure,
@@ -16,6 +17,7 @@ import {
   type ProviderSetting,
 } from "./provider.registry.ts";
 import type { RouteSetting } from "./route.resolve.ts";
+import { redactSecrets } from "./secret.redact.ts";
 import type { SettingsResult } from "./settings.contract.ts";
 import type { SettingsService, SettingsView } from "./settings.service.ts";
 import type { StatusRecorder } from "./status.recorder.ts";
@@ -25,6 +27,7 @@ type ServerFacts = { version: string; address: string; settingsDirectory: string
 
 type SettingsApiDependencies = {
   settings: SettingsService;
+  readToken: TokenReader;
   recorder: StatusRecorder;
   cooldowns: CooldownTracker;
   transport: UpstreamTransport;
@@ -40,6 +43,7 @@ type BodyResult =
 const STATUS_BAD_REQUEST = 400;
 const STATUS_NOT_FOUND = 404;
 const STATUS_CONFLICT = 409;
+const STATUS_UNAVAILABLE = 503;
 const CHECK_TIMEOUT_MS = 20_000;
 const LINE_BREAK = /[\r\n]/;
 const PRESET_IDS = PROVIDER_PRESETS.map((preset) => preset.id);
@@ -48,20 +52,52 @@ function createSettingsApi(dependencies: SettingsApiDependencies): Hono {
   const api = new Hono();
 
   api.get("/api/server", () => composeSuccess("server.read", dependencies.server));
+  api.get("/api/session", (context) => readSession(context, dependencies));
   api.get("/api/settings", (context) => readSettingsPage(context, dependencies, "settings.read"));
   api.put("/api/keys/:name", (context) => saveKey(context, dependencies));
   api.delete("/api/keys/:name", (context) => deleteKey(context, dependencies));
   api.post("/api/providers/:id/check", (context) => checkOneProvider(context, dependencies));
   api.put("/api/providers", (context) => saveProviderList(context, dependencies));
   api.put("/api/routes", (context) => saveRouteList(context, dependencies));
-  api.get("/api/status", () =>
-    composeSuccess("status.read", {
-      requests: dependencies.recorder.list(),
-      cooldowns: dependencies.cooldowns.list(),
-    }),
-  );
+  api.get("/api/status", () => readStatus(dependencies));
 
   return api;
+}
+
+// why: the guard lets only this machine's same-origin page reach this route, and no CORS header lets another site read it
+async function readSession(
+  context: Context,
+  dependencies: SettingsApiDependencies,
+): Promise<Response> {
+  const action = "session.read";
+  const token = await dependencies.readToken();
+  const response = token.isOk
+    ? composeSuccess(action, { token: token.value })
+    : composeFailure(action, context.req.path, {
+        ...describeSettingsIssue(token.error, STATUS_UNAVAILABLE, "UNAVAILABLE"),
+        title: "The access token cannot be read",
+      });
+
+  return response;
+}
+
+// why: an upstream error is redacted against its own provider's key only, so the served copy is redacted against every known key
+async function readStatus(dependencies: SettingsApiDependencies): Promise<Response> {
+  const loaded = await dependencies.settings.load();
+  const secrets = loaded.isOk ? Object.values(loaded.value.keys) : [];
+  const hide = (text: string | undefined) =>
+    text === undefined ? undefined : redactSecrets(text, secrets);
+  const requests = dependencies.recorder.list().map((record) => ({
+    ...record,
+    detail: hide(record.detail),
+    attempts: record.attempts.map((attempt) => ({ ...attempt, detail: hide(attempt.detail) })),
+  }));
+  const status = composeSuccess("status.read", {
+    requests,
+    cooldowns: dependencies.cooldowns.list(),
+  });
+
+  return status;
 }
 
 async function readSettingsPage(

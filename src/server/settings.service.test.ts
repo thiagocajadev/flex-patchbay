@@ -30,11 +30,11 @@ describe("key store", () => {
 
     await store.set("GROQ_API_KEY", "back\\nslash");
     const actualText = await fileSystem.readFile(file, "utf8");
-    const actualKey = await store.get("GROQ_API_KEY");
+    const actualKey = await store.find("GROQ_API_KEY");
     const expectedText = "GROQ_API_KEY='back\\nslash'\nMISTRAL_API_KEY='keep'\n";
 
     expect(actualText).toBe(expectedText);
-    expect(actualKey).toEqual({ isOk: true, value: "back\\nslash" });
+    expect(actualKey).toEqual({ isOk: true, value: { value: "back\\nslash", source: "env-file" } });
   });
 
   it("ends a multiline value where the parser ends it, not at a quote inside it", async () => {
@@ -63,12 +63,12 @@ describe("key store", () => {
 
     const saved = await store.set("GROQ_API_KEY", 'new"key');
     const actualText = await fileSystem.readFile(file, "utf8");
-    const actualKey = await store.get("GROQ_API_KEY");
+    const actualKey = await store.find("GROQ_API_KEY");
 
     expect(saved.isOk).toBe(true);
     expect(actualText).toContain("# provider keys");
     expect(actualText).toContain("MISTRAL_API_KEY='keep'");
-    expect(actualKey).toEqual({ isOk: true, value: 'new"key' });
+    expect(actualKey).toEqual({ isOk: true, value: { value: 'new"key', source: "env-file" } });
   });
 
   it("removes a multiline key and retains later assignments", async () => {
@@ -89,11 +89,11 @@ describe("key store", () => {
     const secret = "first-line\nINJECTED_KEY=wrong\nlast-line";
 
     const saved = await store.set("GROQ_API_KEY", secret);
-    const actualKey = await store.get("GROQ_API_KEY");
-    const actualInjected = await store.get("INJECTED_KEY");
+    const actualKey = await store.find("GROQ_API_KEY");
+    const actualInjected = await store.find("INJECTED_KEY");
 
     expect(saved.isOk).toBe(true);
-    expect(actualKey).toEqual({ isOk: true, value: secret });
+    expect(actualKey).toEqual({ isOk: true, value: { value: secret, source: "env-file" } });
     expect(actualInjected).toEqual({ isOk: true, value: undefined });
   });
 
@@ -127,7 +127,11 @@ describe("settings service", () => {
     expect(actualView).not.toContain("process-key");
     expect(shown).toMatchObject({
       isOk: true,
-      value: { variables: expect.arrayContaining([{ name: "GROQ_API_KEY", isSet: true }]) },
+      value: {
+        variables: expect.arrayContaining([
+          expect.objectContaining({ name: "GROQ_API_KEY", isSet: true, source: "environment" }),
+        ]),
+      },
     });
   });
 

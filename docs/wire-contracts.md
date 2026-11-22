@@ -45,7 +45,7 @@ Sources: `learn.chatgpt.com/docs/config-file/config-reference` and `/config-adva
   - Reserved ids: `openai`, `ollama`, `lmstudio`, `amazon-bedrock`, `amazon-bedrock-runtime`, `gcp`.
   - `wire_api = "responses"` is the only value Codex accepts; `"chat"` is refused. So Codex needs `POST /v1/responses`.
   - `base_url` includes `/v1`, since Codex appends `/responses`.
-  - The value of `env_key` travels as `Authorization: Bearer`.
+  - The value of `env_key` travels as `Authorization: Bearer`. Without `env_key` or `experimental_bearer_token`, and with `requires_openai_auth` false, Codex sends no Authorization header; `http_headers` is a fixed map sent as is (`codex-rs/model-provider-info/src/lib.rs`, `codex-rs/model-provider/src/auth.rs`, read 2026-11-22). **Epic 6:** Connect writes the access token as `http_headers = { Authorization = "Bearer <token>" }`.
 - **Request.**
   - Codex sends `Accept: text/event-stream` plus the headers `session-id`, `thread-id` and `x-client-request-id`.
   - Body fields: `model`, `stream: true`, `input[]`, `tools`, `tool_choice: "auto"`, `parallel_tool_calls`, `reasoning {effort, summary}`, `store: false`, `include: ["reasoning.encrypted_content"]`, `prompt_cache_key`, `text`. It never sends `previous_response_id`.
@@ -57,6 +57,7 @@ Sources: `learn.chatgpt.com/docs/config-file/config-reference` and `/config-adva
   - Codex acts on `response.created` (it needs `response.id`), `response.output_item.added`, `response.output_item.done`, `response.output_text.delta`, `response.reasoning_summary_text.delta`, `response.reasoning_text.delta`, `response.completed`, `response.incomplete`, `response.failed` and `error`.
   - It ignores `response.function_call_arguments.delta`. **Epic 4:** each tool call must arrive complete in `response.output_item.done`.
   - The stream must end with `response.completed`, otherwise Codex fails with "stream closed before response.completed". `usage` is optional.
+  - `response.incomplete` ends the turn as completed only when `incomplete_details.reason` is `interrupted`; any other reason, `max_output_tokens` included, ends it with a `ResponseIncomplete` error (`codex-rs/codex-api/src/sse/responses.rs`, read 2026-11-22). **Epic 6:** an answer cut by `max_tokens` stays `response.completed`.
 - **Models.** `GET {base_url}/models` expects Codex's own catalog format, and a custom provider calls it only with `model_catalog_url` set (**unverified** at runtime).
 
 ### Hermes Agent
@@ -72,7 +73,7 @@ Sources: `hermes-agent.nousresearch.com/docs/integrations/providers` and `/docs/
   - It drops `stream_options` when it gets a 400 or 422, and switches the route to non-streaming when the answer is not a stream.
   - It sends `reasoning_effort` at the top level, `medium` by default on custom endpoints, and `max_tokens` or `max_completion_tokens` depending on the provider profile.
   - It reads reasoning from `delta.reasoning_content` or `delta.reasoning`, and sends it back as `reasoning_content`.
-- **Stream.** Hermes treats the final usage chunk as proof that the stream finished. **Epic 4:** the proxy always ends with a usage chunk.
+- **Stream.** Hermes treats the final usage chunk as proof that the stream finished. **Epic 4:** the proxy always ends with a usage chunk. **Epic 6:** a stream that fails after content ends with the error chunk, a usage chunk and `[DONE]`.
 - **Models.** Unless `context_length` is pinned, Hermes reads the context length from `GET /v1/models`, falling back to 128K. It needs at least 64K.
 
 ## Upstream: Anthropic Messages
