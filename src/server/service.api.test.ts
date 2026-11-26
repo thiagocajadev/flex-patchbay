@@ -1,0 +1,188 @@
+import { describe, expect, it } from "vitest";
+import type { Autostart, AutostartChange, AutostartState } from "./autostart.contract.ts";
+import { createServiceApi, type ServiceControl } from "./service.api.ts";
+
+const SERVER = {
+  version: "0.9.0",
+  address: "http://127.0.0.1:4180",
+  settingsDirectory: "C:\\Users\\dev\\AppData\\Roaming\\flex-patchbay",
+};
+const NOT_GLOBAL: AutostartState = {
+  state: "unavailable",
+  reason: "flex-patchbay is not installed globally",
+  installCommand: "npm i -g flex-patchbay",
+};
+
+type TestEnvelope = {
+  data: unknown;
+  error: { code: string; detail: string; errors: { fix: string }[] };
+};
+
+type FakeAutostart = Autostart & { changes: AutostartState[] };
+
+function createFakeAutostart(initial: AutostartState, failure?: AutostartChange): FakeAutostart {
+  let current = initial;
+  const changes: AutostartState[] = [];
+  const change = async (next: AutostartState): Promise<AutostartChange> => {
+    if (failure !== undefined) {
+      return failure;
+    }
+
+    current = next;
+    const changed: AutostartChange = { isOk: true, value: next };
+
+    return changed;
+  };
+  const fake: FakeAutostart = {
+    changes,
+    read: async () => current,
+    enable: () => change({ state: "on" }),
+    disable: () => change({ state: "off" }),
+  };
+
+  return fake;
+}
+
+function createService(autostart: Autostart, notified: AutostartState[] = []): ServiceControl {
+  const service: ServiceControl = {
+    pid: 4242,
+    mode: "service",
+    startedAt: "2026-11-26T10:00:00.000Z",
+    autostart,
+    onAutostartChange: (state) => notified.push(state),
+  };
+
+  return service;
+}
+
+async function readEnvelope(response: Response): Promise<TestEnvelope> {
+  const envelope = (await response.json()) as TestEnvelope;
+
+  return envelope;
+}
+
+function postAutostart(body: unknown): Request {
+  const request = new Request("http://127.0.0.1:4180/api/autostart", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+  return request;
+}
+
+describe("GET /api/server", () => {
+  it("adds the service facts and the autostart state", async () => {
+    const api = createServiceApi({
+      server: SERVER,
+      service: createService(createFakeAutostart({ state: "off" })),
+    });
+
+    const response = await api.request("/api/server");
+    const actual = (await readEnvelope(response)).data;
+
+    const expected = {
+      ...SERVER,
+      pid: 4242,
+      mode: "service",
+      startedAt: "2026-11-26T10:00:00.000Z",
+      autostart: { state: "off" },
+    };
+
+    expect(actual).toEqual(expected);
+  });
+
+  it("keeps the plain facts when no service is managed", async () => {
+    const api = createServiceApi({ server: SERVER });
+
+    const response = await api.request("/api/server");
+    const actual = (await readEnvelope(response)).data;
+
+    const expected = SERVER;
+
+    expect(actual).toEqual(expected);
+  });
+});
+
+describe("POST /api/autostart", () => {
+  it("turns autostart on and tells the service", async () => {
+    const notified: AutostartState[] = [];
+    const autostart = createFakeAutostart({ state: "off" });
+    const api = createServiceApi({ server: SERVER, service: createService(autostart, notified) });
+
+    const response = await api.request(postAutostart({ enabled: true }));
+    const actual = (await readEnvelope(response)).data;
+    const actualStored = await autostart.read();
+
+    const expected = { state: "on" };
+
+    expect(response.status).toBe(200);
+    expect(actual).toEqual(expected);
+    expect(actualStored).toEqual(expected);
+    expect(notified).toEqual([expected]);
+  });
+
+  it("refuses a body without a boolean", async () => {
+    const api = createServiceApi({
+      server: SERVER,
+      service: createService(createFakeAutostart({ state: "off" })),
+    });
+
+    const response = await api.request(postAutostart({ enabled: "yes" }));
+    const actualCode = (await readEnvelope(response)).error.code;
+
+    const expectedStatus = 400;
+    const expectedCode = "INVALID_INPUT";
+
+    expect(response.status).toBe(expectedStatus);
+    expect(actualCode).toBe(expectedCode);
+  });
+
+  it("answers 409 with the install command when not installed globally", async () => {
+    const notified: AutostartState[] = [];
+    const api = createServiceApi({
+      server: SERVER,
+      service: createService(createFakeAutostart(NOT_GLOBAL), notified),
+    });
+
+    const response = await api.request(postAutostart({ enabled: true }));
+    const actualFix = (await readEnvelope(response)).error.errors[0]?.fix;
+
+    const expectedStatus = 409;
+    const expectedFix = "npm i -g flex-patchbay";
+
+    expect(response.status).toBe(expectedStatus);
+    expect(actualFix).toContain(expectedFix);
+    expect(notified).toEqual([]);
+  });
+
+  it("answers 500 with the reason when the system entry cannot change", async () => {
+    const failure: AutostartChange = {
+      isOk: false,
+      reason: "the Windows Run entry could not be changed (ERROR: Access is denied.)",
+      fix: "check that reg.exe can write the Run key",
+    };
+    const api = createServiceApi({
+      server: SERVER,
+      service: createService(createFakeAutostart({ state: "off" }, failure)),
+    });
+
+    const response = await api.request(postAutostart({ enabled: true }));
+    const actualDetail = (await readEnvelope(response)).error.detail;
+
+    const expectedStatus = 500;
+
+    expect(response.status).toBe(expectedStatus);
+    expect(actualDetail).toBe(failure.reason);
+  });
+
+  it("answers 503 when no service is managed", async () => {
+    const api = createServiceApi({ server: SERVER });
+
+    const response = await api.request(postAutostart({ enabled: false }));
+
+    const expectedStatus = 503;
+
+    expect(response.status).toBe(expectedStatus);
+  });
+});

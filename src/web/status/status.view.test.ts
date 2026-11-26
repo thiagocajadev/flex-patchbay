@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { RequestRecord } from "@/api/api.contract.ts";
-import { buildCooldownRows, buildRequestRows, formatDuration } from "./status.view.ts";
+import {
+  buildCooldownRows,
+  buildRequestRows,
+  buildServiceView,
+  formatDuration,
+} from "./status.view.ts";
 
 const ANSWERED: RequestRecord = {
   id: 2,
@@ -118,6 +123,70 @@ describe("formatDuration", () => {
   it("uses milliseconds under a second and seconds above", () => {
     const expected = ["840 ms", "2.0 s"];
     const actual = [formatDuration(840), formatDuration(2000)];
+
+    expect(actual).toEqual(expected);
+  });
+});
+
+describe("buildServiceView", () => {
+  const facts = {
+    version: "0.9.0",
+    address: "http://127.0.0.1:4180",
+    settingsDirectory: "C:/Users/dev/AppData/Roaming/flex-patchbay",
+  };
+
+  it("shows a background service with its pid and an autostart switch", () => {
+    const actual = buildServiceView(
+      {
+        ...facts,
+        pid: 4242,
+        mode: "service",
+        startedAt: "2026-11-26T10:00:00.000Z",
+        autostart: { state: "on" },
+      },
+      "en",
+    );
+
+    const expected = expect.objectContaining({
+      mode: "status.serviceBackground",
+      version: "0.9.0",
+      pid: "4242",
+      since: expect.any(String),
+      autostart: { kind: "switch", isOn: true },
+    });
+
+    expect(actual).toEqual(expected);
+  });
+
+  it("shows the install command when autostart needs a global install", () => {
+    const actual = buildServiceView(
+      {
+        ...facts,
+        mode: "service",
+        autostart: {
+          state: "unavailable",
+          reason: "not installed globally",
+          installCommand: "npm i -g flex-patchbay",
+        },
+      },
+      "pt-BR",
+    );
+
+    const expectedAutostart = { kind: "unavailable", installCommand: "npm i -g flex-patchbay" };
+
+    expect(actual.autostart).toEqual(expectedAutostart);
+  });
+
+  it("reads a server before 0.9.0 as a terminal run with no switch", () => {
+    const actual = buildServiceView(facts, "en");
+
+    const expected = {
+      mode: "status.serviceForeground",
+      version: "0.9.0",
+      pid: undefined,
+      since: undefined,
+      autostart: { kind: "unknown" },
+    };
 
     expect(actual).toEqual(expected);
   });

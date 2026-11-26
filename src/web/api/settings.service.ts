@@ -2,6 +2,7 @@ import { type ApiClient, createApiClient } from "./api.client.ts";
 import type {
   AccessSession,
   ApiResult,
+  AutostartState,
   HarnessFile,
   HarnessView,
   ProviderCheck,
@@ -14,6 +15,7 @@ import type {
 
 type SettingsApi = {
   fetchServer: () => Promise<ApiResult<ServerFacts>>;
+  setAutostart: (enabled: boolean) => Promise<ApiResult<AutostartState>>;
   fetchSettings: () => Promise<ApiResult<SettingsPage>>;
   saveKey: (name: string, value: string) => Promise<ApiResult<SettingsPage>>;
   removeKey: (name: string) => Promise<ApiResult<SettingsPage>>;
@@ -38,6 +40,7 @@ type SettingsApi = {
 function createSettingsApi(client: ApiClient = createApiClient()): SettingsApi {
   const api: SettingsApi = {
     fetchServer: () => client("GET", "/api/server"),
+    setAutostart: (enabled) => client("POST", "/api/autostart", { enabled }),
     fetchSettings: () => client("GET", "/api/settings"),
     saveKey: (name, value) => client("PUT", `/api/keys/${encodeURIComponent(name)}`, { value }),
     removeKey: (name) => client("DELETE", `/api/keys/${encodeURIComponent(name)}`),

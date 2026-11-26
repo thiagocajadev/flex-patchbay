@@ -10,6 +10,8 @@
 
 - 2026-11-25 Hermes live check from the agent: `hermes chat -q ... --oneshot` run through the agent's Bash tool failed inside Hermes 0.23.3 with "Gateway inaccessible: windows_breakaway_unavailable (WinError 5: Acesso negado)" and sent nothing to the proxy. Hermes starts a gateway process that breaks away from its parent's Windows job object, which the agent's shell does not allow. The same command typed into a Terminal-panel tab reached the proxy. Gotcha: run Hermes live checks in a Terminal-panel tab, with `HERMES_HOME` set in that command. Pinned by: none (environment, not code).
 
+- 2026-11-26 Live check against the developer's settings folder: to check that a proxy with no pid is refused, the agent ran a 0.7.9 copy of the launcher with the default folder, expecting the developer's hand-started 0.8.0 on 4180. Nothing answered on 4180, so the launcher started a real background service in `%APPDATA%\flex-patchbay`. It was stopped at once and its `proxy.log` deleted; `settings.json` and `secrets.enc` kept their dates. Gotcha: a live check of the launcher sets `FLEX_PATCHBAY_HOME` to a scratch folder and uses a free port, and checks first that the proxy it expects answers. Pinned by: none (process).
+
 ## Technical Debt & Risks
 
 - [topic]: [known limitation or fragile area]

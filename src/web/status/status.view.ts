@@ -1,4 +1,9 @@
-import type { ActiveCooldown, FailureClass, RequestRecord } from "@/api/api.contract.ts";
+import type {
+  ActiveCooldown,
+  FailureClass,
+  RequestRecord,
+  ServerFacts,
+} from "@/api/api.contract.ts";
 import type { BadgeProps } from "@/components/ui/badge.tsx";
 import type { TextKey } from "@/i18n/text.en.ts";
 import type { Language } from "@/i18n/text.format.ts";
@@ -18,6 +23,19 @@ type RequestRow = {
 
 type CooldownRow = { key: string; provider: string; model: string | undefined; until: string };
 
+type AutostartView =
+  | { kind: "switch"; isOn: boolean }
+  | { kind: "unavailable"; installCommand: string }
+  | { kind: "unknown" };
+
+type ServiceView = {
+  mode: TextKey;
+  version: string;
+  pid: string | undefined;
+  since: string | undefined;
+  autostart: AutostartView;
+};
+
 const STATUS_OK = 200;
 const MILLISECONDS_PER_SECOND = 1000;
 const TIME_FORMAT: Intl.DateTimeFormatOptions = {
@@ -25,6 +43,8 @@ const TIME_FORMAT: Intl.DateTimeFormatOptions = {
   minute: "2-digit",
   second: "2-digit",
 };
+const UNKNOWN_AUTOSTART: AutostartView = { kind: "unknown" };
+const SINCE_FORMAT: Intl.DateTimeFormatOptions = { dateStyle: "short", timeStyle: "short" };
 const REASON_LABELS: Readonly<Record<FailureClass, TextKey>> = {
   rate_limited: "status.reasonRateLimited",
   auth: "status.reasonAuth",
@@ -114,6 +134,35 @@ function buildCooldownRows(
   return rows;
 }
 
+// why: a server before 0.9.0 reports no pid, mode or autostart, so each fact is optional and the switch falls back to "unknown"
+function buildServiceView(facts: ServerFacts, language: Language): ServiceView {
+  const view: ServiceView = {
+    mode: facts.mode === "service" ? "status.serviceBackground" : "status.serviceForeground",
+    version: facts.version,
+    pid: facts.pid === undefined ? undefined : String(facts.pid),
+    since:
+      facts.startedAt === undefined
+        ? undefined
+        : new Date(facts.startedAt).toLocaleString(language, SINCE_FORMAT),
+    autostart: describeAutostart(facts.autostart),
+  };
+
+  return view;
+}
+
+function describeAutostart(autostart: ServerFacts["autostart"]): AutostartView {
+  if (autostart === undefined) {
+    return UNKNOWN_AUTOSTART;
+  }
+
+  const view: AutostartView =
+    autostart.state === "unavailable"
+      ? { kind: "unavailable", installCommand: autostart.installCommand }
+      : { kind: "switch", isOn: autostart.state === "on" };
+
+  return view;
+}
+
 function formatClock(epochMs: number, language: Language): string {
   const clock = new Date(epochMs).toLocaleTimeString(language, TIME_FORMAT);
 
@@ -129,5 +178,5 @@ function formatDuration(milliseconds: number): string {
   return duration;
 }
 
-export type { CooldownRow, RequestRow };
-export { buildCooldownRows, buildRequestRows, formatDuration };
+export type { AutostartView, CooldownRow, RequestRow, ServiceView };
+export { buildCooldownRows, buildRequestRows, buildServiceView, formatDuration };

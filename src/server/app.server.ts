@@ -13,6 +13,8 @@ import { composeProblemResponse } from "./proxy.errors.ts";
 import { createProxyRoutes } from "./proxy.routes.ts";
 import { createSystemKeychain, type Keychain } from "./secret.keychain.ts";
 import { createSecretVault } from "./secret.vault.ts";
+import { createServiceApi, type ServiceControl } from "./service.api.ts";
+import type { ServiceLog } from "./service.log.ts";
 import { createSettingsApi } from "./settings.api.ts";
 import { createSettingsService } from "./settings.service.ts";
 import { createStatusRecorder } from "./status.recorder.ts";
@@ -28,6 +30,8 @@ type AppOptions = {
   environment?: Readonly<Record<string, string | undefined>>;
   homeDirectory?: string;
   keychain?: Keychain;
+  service?: ServiceControl;
+  log?: ServiceLog;
 };
 
 type ListenOptions = Omit<AppOptions, "address"> & { port: number };
@@ -75,11 +79,17 @@ function createApp(options: AppOptions): Hono {
       recorder,
       cooldowns,
       transport,
+    }),
+  );
+  app.route(
+    "/",
+    createServiceApi({
       server: {
         version: options.version,
         address: options.address,
         settingsDirectory: options.settingsDirectory,
       },
+      service: options.service,
     }),
   );
   app.route(
@@ -111,7 +121,15 @@ function createApp(options: AppOptions): Hono {
     }),
   );
   app.get("*", (context) => servePage(options.webRoot ?? DEFAULT_WEB_ROOT, context.req.path));
-  app.onError((_error, context) => describeUnexpectedError(context.req.path));
+  app.onError((error, context) => {
+    void options.log?.write(
+      "request.error",
+      `${context.req.method} ${context.req.path}: ${String(error)}`,
+    );
+    const failure = describeUnexpectedError(context.req.path);
+
+    return failure;
+  });
 
   return app;
 }

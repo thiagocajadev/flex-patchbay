@@ -4,7 +4,7 @@ This guide connects Hermes Agent to flex-patchbay as a custom endpoint, so that 
 
 ## Before you connect
 
-1. Start flex-patchbay with `npx flex-patchbay`. The settings page opens in your browser.
+1. Start flex-patchbay with `npx flex-patchbay`. The proxy starts in the background and the settings page opens in your browser.
 2. On **Providers**, save a key for each provider your route uses.
 3. On **Routes**, put your providers in order under **Any model** and save. Hermes asks for one default model, and `auto` reaches that list. A route for one name under **Advanced routes**, such as `claude-sonnet-5-5`, works too. Until the **Any model** list or a route for one name exists, the Hermes card shows "Add a route first".
 

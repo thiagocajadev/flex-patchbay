@@ -37,7 +37,20 @@ type SettingsPage = {
   presetIds: string[];
 };
 
-type ServerFacts = { version: string; address: string; settingsDirectory: string };
+type AutostartState =
+  | { state: "on" }
+  | { state: "off" }
+  | { state: "unavailable"; reason: string; installCommand: string };
+
+type ServerFacts = {
+  version: string;
+  address: string;
+  settingsDirectory: string;
+  pid?: number;
+  mode?: "service" | "foreground";
+  startedAt?: string;
+  autostart?: AutostartState;
+};
 
 type KeyStatus = "missing" | "ok" | "rejected" | "unreachable" | "timeout" | "unverified";
 
@@ -128,6 +141,7 @@ export type {
   ApiProblem,
   ApiResult,
   AttemptRecord,
+  AutostartState,
   ChainEntry,
   ChainEntrySetting,
   FailureClass,

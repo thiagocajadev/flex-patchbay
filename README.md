@@ -39,7 +39,7 @@ You need Node.js 24.12 or later and an API key from at least one provider. The [
    npx flex-patchbay
    ```
 
-   It listens on `http://127.0.0.1:4180` and opens the settings page in your browser.
+   It starts the proxy in the background on `http://127.0.0.1:4180`, opens the settings page in your browser and gives the terminal back. You can close the terminal and the browser: harnesses reach the proxy until you stop it or log off. See [Background service](#background-service).
 
 2. On **Providers**, paste a key, click **Test**, and save it.
 3. On **Routes**, put your providers in order under **Any model**. With no route yet, the page proposes every free provider with a key, plus the paid ones you allowed, each on **Automatic (best)**, and writes nothing until you click **Save routes**. Routes for one model name are under **Advanced routes**.
@@ -62,13 +62,49 @@ Each example is a `settings.json` with a short README. Copy it into your [settin
 | [Claude Code with Nemotron](examples/claude-code-nemotron/README.md) | Claude Code | Nemotron on NVIDIA NIM, then on OpenRouter, then Nemotron Bolt |
 | [Codex with Mistral](examples/codex-mistral/README.md) | Codex | Mistral Large, then Mistral Small, then GPT-OSS on Groq |
 
+## Background service
+
+`flex-patchbay` with no command runs the proxy as a hidden background process and returns. Run it again and it opens the settings page of the proxy already running; if that proxy is another version, it stops it and starts the installed one. It never starts a second proxy for the same settings folder.
+
+```sh
+flex-patchbay status   # version, address, process, since when, and start with the system
+flex-patchbay stop     # stops the proxy; exits 0 when nothing runs
+```
+
+**Start with the system.** Install the package globally, then turn it on from the command line or with the **Start with the system** switch on the **Status** screen:
+
+```sh
+npm i -g flex-patchbay
+flex-patchbay autostart on
+```
+
+It needs a global install because `npx` runs the package from a cache that can be cleared. From `npx`, the proxy runs until you stop it or log off, and the **Status** screen shows the install command.
+
+| System | What `autostart on` writes |
+| :-- | :-- |
+| Windows | The value `flex-patchbay` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, with no admin rights. It starts Node through `conhost.exe --headless`, so no window opens at logon |
+| macOS | A LaunchAgent, `~/Library/LaunchAgents/dev.flex-patchbay.plist` |
+| Linux | A systemd user unit, `~/.config/systemd/user/flex-patchbay.service`, enabled with `systemctl --user` |
+
+The macOS and Linux entries follow what each system documents, but only the Windows entry has been tried on a real machine so far.
+
+**Tray icon (Windows).** While the proxy runs, an icon in the notification area offers **Open settings**, **Status**, **Start with Windows** and **Quit**. **Quit** does what `flex-patchbay stop` does. macOS and Linux have no tray icon.
+
+**Log.** The background proxy writes its start, stop and unexpected errors to `proxy.log` in the [settings folder](#settings-folder), with every saved key masked. Past 1 MB the file moves to `proxy.log.1`, and only that one previous copy is kept.
+
+The proxy does not restart itself after a crash, and the settings page does not stop it: stopping stays in the command line and the tray.
+
 ## Command-line options
 
-| Option | What it does |
+| Command or option | What it does |
 | :-- | :-- |
+| `status` | Shows whether the proxy runs, where, since when, and whether it starts with the system |
+| `stop` | Stops the proxy |
+| `autostart on`, `autostart off` | Starts the proxy when you log in, or stops doing so. Needs a global install |
 | `--port <number>` | Listens on another port of `127.0.0.1`. The default is `4180`, or the value of `FLEX_PATCHBAY_PORT` |
 | `--no-open` | Starts without opening the settings page |
-| `-h`, `--help` | Shows the options |
+| `--foreground` | Runs the proxy in this terminal until Ctrl+C, as versions before 0.9.0 did |
+| `-h`, `--help` | Shows the commands and options |
 | `-v`, `--version` | Shows the version |
 
 `FLEX_PATCHBAY_HOME` moves the settings folder. It takes an absolute path.
@@ -118,7 +154,9 @@ The folder holds:
 - `secrets.enc`: saved keys, the access token and the harness records, encrypted;
 - `usage.json`: the request counts behind each daily cap;
 - `.env`: keys you write by hand, if any;
-- `secrets.json`: the access token and the harness records, only on a system without a keychain.
+- `secrets.json`: the access token and the harness records, only on a system without a keychain;
+- `proxy.pid`: the process, port and version of the running proxy;
+- `proxy.log` and `proxy.log.1`: the proxy's log and its one previous copy.
 
 ## Security
 

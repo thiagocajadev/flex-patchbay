@@ -8,6 +8,14 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Fixed
 
+## [0.9.0] - 2026-11-26
+
+### Added
+
+- The proxy runs as a background service. `flex-patchbay` with no command starts it hidden, opens the settings page and gives the terminal back, so the terminal and the browser can be closed while harnesses keep using the proxy. Run it again and it opens the page of the proxy already running; if that proxy is another version, it stops it and starts the installed one. A proxy started by hand before 0.9.0 is never ended by the command: it says which version answers and asks you to stop it with Ctrl+C. New commands: `status`, `stop` (exits 0 when nothing runs), `autostart on` and `autostart off`, and `--foreground` for the old behavior. The running proxy writes `proxy.pid` and `proxy.log` to the settings folder; the log keeps one previous copy past 1 MB and masks every saved key and the access token.
+- **Start with the system**, from `flex-patchbay autostart on` or the switch on the **Status** screen, which also shows the version, the process and since when the proxy runs. It needs a global install (`npm i -g flex-patchbay`), because the npx cache can be cleared; from npx the screen shows the install command. On Windows it writes a per-user `Run` entry that starts Node through `conhost.exe --headless`, so no window opens at logon. On macOS it writes a LaunchAgent and on Linux a systemd user unit; those two are written as their systems document them and have not been tried on a real machine yet.
+- A tray icon on Windows while the proxy runs, with **Open settings**, **Status**, **Start with Windows** and **Quit**. **Quit** does what `flex-patchbay stop` does. It is a PowerShell script, so the package gained no dependency.
+
 ## [0.8.0] - 2026-11-26
 
 ### Added

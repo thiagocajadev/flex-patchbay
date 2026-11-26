@@ -1,128 +1,50 @@
 #!/usr/bin/env node
 
-import fileSystem from "node:fs";
-import { listenApp } from "./app.server.ts";
+import os from "node:os";
+import { fileURLToPath } from "node:url";
+import type { Autostart } from "./autostart.contract.ts";
+import { createAutostart } from "./autostart.select.ts";
 import { openBrowser } from "./browser.open.ts";
+import { type CliCommand, parseCliCommand, readPackageVersion } from "./cli.parse.ts";
+import {
+  type CliReply,
+  type CliServiceDependencies,
+  checkBeforeForeground,
+  printStatus,
+  startInBackground,
+  stopRunning,
+  switchAutostart,
+} from "./cli.service.ts";
+import { createSystemKeychain } from "./secret.keychain.ts";
+import { createSecretVault } from "./secret.vault.ts";
+import { launchService, type ServiceMessage } from "./service.launch.ts";
+import { createServiceLog, logFilePath, type ServiceLog } from "./service.log.ts";
+import { readPidRecord } from "./service.pid.ts";
+import { probePort } from "./service.probe.ts";
+import { runService } from "./service.run.ts";
 import { formatSettingsError } from "./settings.contract.ts";
 import { currentSettingsHost, resolveSettingsDir } from "./settings.resolve.ts";
+import { createSettingsService } from "./settings.service.ts";
+import { startTray } from "./tray.windows.ts";
 
-type CliReply = {
-  exitCode: number;
-  text: string;
-};
+type CliPlace = { directory: string; version: string; port: number };
 
-type CliCommand =
-  | { kind: "reply"; reply: CliReply }
-  | { kind: "start"; port: number; shouldOpen: boolean };
-
-const PACKAGE_FILE = new URL("../../package.json", import.meta.url);
+const CLI_FILE = fileURLToPath(import.meta.url);
 const EXIT_OK = 0;
 const EXIT_FAILURE = 1;
-const EXIT_USAGE = 2;
-const DEFAULT_PORT = 4180;
-const HIGHEST_PORT = 65_535;
-const PORT_VARIABLE = "FLEX_PATCHBAY_PORT";
-const PORT_TEXT = /^\d+$/;
-const VERSION_FLAGS = new Set(["-v", "--version"]);
-const HELP_FLAGS = new Set(["-h", "--help"]);
-const PORT_FLAG = "--port";
-const NO_OPEN_FLAG = "--no-open";
 
 async function startCli(argv: readonly string[]): Promise<void> {
   const command = parseCliCommand(argv, process.env);
 
+  await dispatchCommand(command);
+}
+
+async function dispatchCommand(command: CliCommand): Promise<void> {
   if (command.kind === "reply") {
     writeReply(command.reply);
     return;
   }
 
-  await startServer(command);
-}
-
-function parseCliCommand(
-  argv: readonly string[],
-  environment: Readonly<Record<string, string | undefined>>,
-): CliCommand {
-  const [option] = argv;
-  const version = readPackageVersion();
-
-  if (option !== undefined && VERSION_FLAGS.has(option)) {
-    const versionCommand: CliCommand = {
-      kind: "reply",
-      reply: { exitCode: EXIT_OK, text: version },
-    };
-
-    return versionCommand;
-  }
-
-  if (option !== undefined && HELP_FLAGS.has(option)) {
-    const helpCommand: CliCommand = {
-      kind: "reply",
-      reply: { exitCode: EXIT_OK, text: composeHelpText(version) },
-    };
-
-    return helpCommand;
-  }
-
-  const startCommand = parseStartOptions(argv, environment);
-
-  return startCommand;
-}
-
-function parseStartOptions(
-  argv: readonly string[],
-  environment: Readonly<Record<string, string | undefined>>,
-): CliCommand {
-  let portText = environment[PORT_VARIABLE] ?? String(DEFAULT_PORT);
-  let portSource = environment[PORT_VARIABLE] === undefined ? PORT_FLAG : PORT_VARIABLE;
-  let shouldOpen = true;
-
-  for (let position = 0; position < argv.length; position += 1) {
-    const option = argv[position] ?? "";
-
-    if (option === NO_OPEN_FLAG) {
-      shouldOpen = false;
-      continue;
-    }
-
-    if (option === PORT_FLAG || option.startsWith(`${PORT_FLAG}=`)) {
-      const isInline = option.includes("=");
-
-      portText = isInline ? option.slice(PORT_FLAG.length + 1) : (argv[position + 1] ?? "");
-      portSource = PORT_FLAG;
-      position += isInline ? 0 : 1;
-      continue;
-    }
-
-    const unknown = usageError(
-      `Unknown option "${option}". Run "flex-patchbay --help" to list the options.`,
-    );
-
-    return unknown;
-  }
-
-  const port = Number(portText);
-
-  if (!PORT_TEXT.test(portText) || port > HIGHEST_PORT) {
-    const badPort = usageError(
-      `${portSource} must be a whole number from 0 to ${HIGHEST_PORT}, got "${portText}".`,
-    );
-
-    return badPort;
-  }
-
-  const start: CliCommand = { kind: "start", port, shouldOpen };
-
-  return start;
-}
-
-function usageError(text: string): CliCommand {
-  const failed: CliCommand = { kind: "reply", reply: { exitCode: EXIT_USAGE, text } };
-
-  return failed;
-}
-
-async function startServer(command: { port: number; shouldOpen: boolean }): Promise<void> {
   const directory = resolveSettingsDir(currentSettingsHost());
 
   if (!directory.isOk) {
@@ -130,42 +52,181 @@ async function startServer(command: { port: number; shouldOpen: boolean }): Prom
     return;
   }
 
-  const listening = await listenApp({
-    settingsDirectory: directory.value,
+  const place: CliPlace = {
+    directory: directory.value,
     version: readPackageVersion(),
     port: command.port,
+  };
+
+  if (command.kind === "start" && command.mode === "service") {
+    await runInProcess(place, command.mode, command.shouldOpen);
+    return;
+  }
+
+  const dependencies = await createCliDependencies(place);
+  const reply = await answerCommand(command, place, dependencies);
+
+  if (reply !== undefined) {
+    writeReply(reply);
+  }
+}
+
+async function answerCommand(
+  command: Exclude<CliCommand, { kind: "reply" }>,
+  place: CliPlace,
+  dependencies: CliServiceDependencies,
+): Promise<CliReply | undefined> {
+  switch (command.kind) {
+    case "start":
+      if (command.mode === "background") {
+        return startInBackground(place.port, command.shouldOpen, dependencies);
+      }
+
+      return startForeground(place, command.shouldOpen, dependencies);
+    case "status":
+      return printStatus(place.port, dependencies);
+    case "stop":
+      return stopRunning(place.port, dependencies);
+    case "autostart":
+      return switchAutostart(command.enabled, dependencies);
+  }
+}
+
+async function startForeground(
+  place: CliPlace,
+  shouldOpen: boolean,
+  dependencies: CliServiceDependencies,
+): Promise<CliReply | undefined> {
+  const refused = await checkBeforeForeground(place.port, dependencies);
+
+  if (refused !== undefined) {
+    return refused;
+  }
+
+  await runInProcess(place, "foreground", shouldOpen);
+
+  return undefined;
+}
+
+// why: "autostart on" writes the port of the proxy this folder runs, not the default, so the next logon starts it where harnesses already point
+async function createCliDependencies(place: CliPlace): Promise<CliServiceDependencies> {
+  const record = await readPidRecord(place.directory);
+  const log = createLog(place.directory);
+  const dependencies: CliServiceDependencies = {
+    settingsDirectory: place.directory,
+    version: place.version,
+    probe: (port) => probePort({ port }),
+    launch: (port) =>
+      launchService({
+        nodePath: process.execPath,
+        cliFile: CLI_FILE,
+        port,
+        settingsDirectory: place.directory,
+      }),
+    endProcess: (pid) => process.kill(pid),
+    openPage: openPageInBrowser,
+    autostart: createSystemAutostart(record?.port ?? place.port),
+    log,
+  };
+
+  return dependencies;
+}
+
+// why: a foreground run keeps today's behavior and a service run is the hidden child; both record their pid, so stop and a version restart find them
+async function runInProcess(
+  place: CliPlace,
+  mode: "foreground" | "service",
+  shouldOpen: boolean,
+): Promise<void> {
+  const isService = mode === "service";
+  const log = createLog(place.directory);
+  const running = await runService({
+    settingsDirectory: place.directory,
+    version: place.version,
+    port: place.port,
+    mode,
+    pid: process.pid,
+    autostart: createSystemAutostart(place.port),
+    log,
+    openPage: openPageInBrowser,
+    onStopped: () => process.exit(EXIT_OK),
+    startTray: isService && process.platform === "win32" ? startTray : undefined,
   });
 
-  if (!listening.isOk) {
-    writeReply({ exitCode: EXIT_FAILURE, text: `${listening.reason}. Fix: ${listening.fix}` });
+  if (!running.isOk) {
+    tellParent({ kind: "failed", reason: running.reason, fix: running.fix });
+    writeReply({ exitCode: EXIT_FAILURE, text: `${running.reason}. Fix: ${running.fix}` });
+    return;
+  }
+
+  process.once("SIGINT", () => void running.stop());
+  process.once("SIGTERM", () => void running.stop());
+  tellParent({ kind: "ready", address: running.address });
+
+  if (isService) {
     return;
   }
 
   const banner = [
-    `flex-patchbay ${readPackageVersion()} is running at ${listening.address}`,
-    `Settings folder: ${directory.value}`,
+    `flex-patchbay ${place.version} is running at ${running.address}`,
+    `Settings folder: ${place.directory}`,
+    `Log: ${logFilePath(place.directory)}`,
     "Press Ctrl+C to stop.",
   ].join("\n");
 
   process.stdout.write(`${banner}\n`);
-  stopOnSignal(listening.close);
 
-  if (command.shouldOpen) {
-    openBrowser(listening.address, process.platform, (address) => {
-      process.stdout.write(`Open ${address} in your browser.\n`);
-    });
+  if (shouldOpen) {
+    openPageInBrowser(running.address);
   }
 }
 
-function stopOnSignal(close: () => Promise<void>): void {
-  const stop = () => {
-    void close().then(() => {
-      process.exitCode = EXIT_OK;
-    });
-  };
+// why: the launcher waits on this one message, then the channel is let go so the parent can exit and the service outlives it
+function tellParent(message: ServiceMessage): void {
+  if (process.send === undefined) {
+    return;
+  }
 
-  process.once("SIGINT", stop);
-  process.once("SIGTERM", stop);
+  process.send(message, () => {
+    if (process.connected) {
+      process.disconnect();
+    }
+  });
+}
+
+function createLog(directory: string): ServiceLog {
+  const vault = createSecretVault({ directory, keychain: createSystemKeychain() });
+  const settings = createSettingsService(directory, process.env, vault);
+  const log = createServiceLog({
+    directory,
+    readSecrets: async () => {
+      const [loaded, stored] = await Promise.all([settings.load(), vault.read()]);
+      const keys = loaded.isOk ? Object.values(loaded.value.keys) : [];
+      const token = stored.isOk ? stored.value.accessToken : undefined;
+      const secrets = token === undefined ? keys : [...keys, token];
+
+      return secrets;
+    },
+  });
+
+  return log;
+}
+
+function createSystemAutostart(port: number): Autostart {
+  const autostart = createAutostart({
+    platform: process.platform,
+    homeDirectory: os.homedir(),
+    environment: process.env,
+    launch: { nodePath: process.execPath, cliFile: CLI_FILE, port },
+  });
+
+  return autostart;
+}
+
+function openPageInBrowser(address: string): void {
+  openBrowser(address, process.platform, (failed) => {
+    process.stdout.write(`Open ${failed} in your browser.\n`);
+  });
 }
 
 function writeReply(reply: CliReply): void {
@@ -175,35 +236,6 @@ function writeReply(reply: CliReply): void {
   process.exitCode = reply.exitCode;
 }
 
-function readPackageVersion(): string {
-  const packageText = fileSystem.readFileSync(PACKAGE_FILE, "utf8");
-  const packageManifest: { version: string } = JSON.parse(packageText);
-  const { version } = packageManifest;
-
-  return version;
-}
-
-function composeHelpText(version: string): string {
-  const helpText = [
-    `flex-patchbay ${version}`,
-    "",
-    "Usage: flex-patchbay [options]",
-    "",
-    "Starts the local proxy and opens the settings page.",
-    "",
-    "Options:",
-    `  --port <number>  Port on 127.0.0.1 (default ${DEFAULT_PORT}, or ${PORT_VARIABLE})`,
-    "  --no-open        Do not open the settings page in the browser",
-    "  -h, --help       Show this help",
-    "  -v, --version    Show the version",
-  ].join("\n");
-
-  return helpText;
-}
-
 if (import.meta.main) {
   await startCli(process.argv.slice(2));
 }
-
-export type { CliCommand };
-export { parseCliCommand };

@@ -23,15 +23,12 @@ import type { SettingsService, SettingsView } from "./settings.service.ts";
 import type { StatusRecorder } from "./status.recorder.ts";
 import type { UpstreamTransport } from "./upstream.contract.ts";
 
-type ServerFacts = { version: string; address: string; settingsDirectory: string };
-
 type SettingsApiDependencies = {
   settings: SettingsService;
   readToken: TokenReader;
   recorder: StatusRecorder;
   cooldowns: CooldownTracker;
   transport: UpstreamTransport;
-  server: ServerFacts;
 };
 
 type SettingsPage = SettingsView & { presetIds: string[] };
@@ -51,7 +48,6 @@ const PRESET_IDS = PROVIDER_PRESETS.map((preset) => preset.id);
 function createSettingsApi(dependencies: SettingsApiDependencies): Hono {
   const api = new Hono();
 
-  api.get("/api/server", () => composeSuccess("server.read", dependencies.server));
   api.get("/api/session", (context) => readSession(context, dependencies));
   api.get("/api/settings", (context) => readSettingsPage(context, dependencies, "settings.read"));
   api.put("/api/keys/:name", (context) => saveKey(context, dependencies));
@@ -413,5 +409,5 @@ function toSettingsPage(view: SettingsView): SettingsPage {
   return page;
 }
 
-export type { ServerFacts, SettingsApiDependencies, SettingsPage };
-export { createSettingsApi };
+export type { BodyResult, SettingsApiDependencies, SettingsPage };
+export { createSettingsApi, readBody };

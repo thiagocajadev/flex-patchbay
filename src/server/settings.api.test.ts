@@ -48,7 +48,6 @@ function createApi(upstream: () => Response = () => jsonResponse(200, { data: []
     recorder,
     cooldowns: createCooldownTracker(() => NOW),
     transport,
-    server: { version: "0.4.0", address: "http://127.0.0.1:4180", settingsDirectory: directory },
   });
   const created = { api, transport, recorder };
 

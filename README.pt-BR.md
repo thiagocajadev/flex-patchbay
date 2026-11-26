@@ -39,7 +39,7 @@ Você precisa do Node.js 24.12 ou superior e de uma chave de API de pelo menos u
    npx flex-patchbay
    ```
 
-   Ele escuta em `http://127.0.0.1:4180` e abre a página de configuração no navegador. O botão **PT-BR** no topo mostra a página em português.
+   Ele sobe o proxy em segundo plano em `http://127.0.0.1:4180`, abre a página de configuração no navegador e devolve o terminal. Você pode fechar o terminal e o navegador: os harnesses alcançam o proxy até você pará-lo ou sair do sistema. Veja [Serviço em segundo plano](#serviço-em-segundo-plano). O botão **PT-BR** no topo mostra a página em português.
 
 2. Em **Provedores**, cole uma chave, clique em **Testar** e salve.
 3. Em **Rotas**, coloque seus provedores em ordem em **Qualquer modelo**. Sem nenhuma rota ainda, a página propõe todos os provedores grátis com chave, mais os pagos que você liberou, cada um em **Automático (melhor)**, e não grava nada até você clicar em **Salvar rotas**. Rotas para um nome de modelo ficam em **Rotas avançadas**.
@@ -62,13 +62,49 @@ Cada exemplo é um `settings.json` com um README curto. Copie para a sua [pasta 
 | [Claude Code com Nemotron](examples/claude-code-nemotron/README.md) | Claude Code | Nemotron na NVIDIA NIM, depois no OpenRouter, depois Nemotron Bolt |
 | [Codex com Mistral](examples/codex-mistral/README.md) | Codex | Mistral Large, depois Mistral Small, depois GPT-OSS na Groq |
 
+## Serviço em segundo plano
+
+`flex-patchbay` sem comando roda o proxy como um processo escondido em segundo plano e volta. Rode de novo e ele abre a página do proxy que já está rodando; se esse proxy for de outra versão, ele o para e sobe o instalado. Ele nunca sobe um segundo proxy para a mesma pasta de configuração.
+
+```sh
+flex-patchbay status   # versão, endereço, processo, desde quando, e se inicia com o sistema
+flex-patchbay stop     # para o proxy; sai com 0 quando nada está rodando
+```
+
+**Iniciar com o sistema.** Instale o pacote globalmente e ligue pela linha de comando ou pelo botão **Iniciar com o sistema** na tela **Status**:
+
+```sh
+npm i -g flex-patchbay
+flex-patchbay autostart on
+```
+
+Precisa de instalação global porque o `npx` roda o pacote de um cache que pode ser apagado. Pelo `npx`, o proxy roda até você pará-lo ou sair do sistema, e a tela **Status** mostra o comando de instalação.
+
+| Sistema | O que `autostart on` grava |
+| :-- | :-- |
+| Windows | O valor `flex-patchbay` em `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, sem direitos de administrador. Ele sobe o Node pelo `conhost.exe --headless`, então nenhuma janela abre ao entrar no sistema |
+| macOS | Um LaunchAgent, `~/Library/LaunchAgents/dev.flex-patchbay.plist` |
+| Linux | Uma unit de usuário do systemd, `~/.config/systemd/user/flex-patchbay.service`, habilitada com `systemctl --user` |
+
+As entradas de macOS e Linux seguem o que a documentação de cada sistema descreve, mas até agora só a entrada do Windows foi testada numa máquina de verdade.
+
+**Ícone na bandeja (Windows).** Enquanto o proxy roda, um ícone na área de notificação oferece **Open settings**, **Status**, **Start with Windows** e **Quit**. **Quit** faz o mesmo que `flex-patchbay stop`. macOS e Linux não têm ícone na bandeja.
+
+**Log.** O proxy em segundo plano grava início, parada e erros inesperados em `proxy.log` na [pasta de configuração](#pasta-de-configuração), com toda chave salva mascarada. Passando de 1 MB, o arquivo vira `proxy.log.1`, e só essa cópia anterior fica.
+
+O proxy não se reinicia depois de uma queda, e a página de configuração não o para: parar fica na linha de comando e na bandeja.
+
 ## Opções de linha de comando
 
-| Opção | O que faz |
+| Comando ou opção | O que faz |
 | :-- | :-- |
+| `status` | Mostra se o proxy roda, onde, desde quando, e se inicia com o sistema |
+| `stop` | Para o proxy |
+| `autostart on`, `autostart off` | Sobe o proxy quando você entra no sistema, ou deixa de subir. Precisa de instalação global |
 | `--port <número>` | Escuta em outra porta de `127.0.0.1`. O padrão é `4180`, ou o valor de `FLEX_PATCHBAY_PORT` |
 | `--no-open` | Sobe sem abrir a página de configuração |
-| `-h`, `--help` | Mostra as opções |
+| `--foreground` | Roda o proxy neste terminal até o Ctrl+C, como as versões antes da 0.9.0 |
+| `-h`, `--help` | Mostra os comandos e as opções |
 | `-v`, `--version` | Mostra a versão |
 
 `FLEX_PATCHBAY_HOME` muda a pasta de configuração. Ela recebe um caminho absoluto.
@@ -118,7 +154,9 @@ A pasta guarda:
 - `secrets.enc`: as chaves salvas, o token de acesso e os registros dos harnesses, criptografados;
 - `usage.json`: as contagens de requisições de cada limite diário;
 - `.env`: as chaves que você escreve à mão, se houver;
-- `secrets.json`: o token de acesso e os registros dos harnesses, só num sistema sem chaveiro.
+- `secrets.json`: o token de acesso e os registros dos harnesses, só num sistema sem chaveiro;
+- `proxy.pid`: o processo, a porta e a versão do proxy que está rodando;
+- `proxy.log` e `proxy.log.1`: o log do proxy e a cópia anterior dele.
 
 ## Segurança
 

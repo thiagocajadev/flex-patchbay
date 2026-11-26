@@ -12,7 +12,7 @@ This guide connects the Codex CLI to flex-patchbay through a Codex profile, so t
 
 ## Before you connect
 
-1. Start flex-patchbay with `npx flex-patchbay`. The settings page opens in your browser.
+1. Start flex-patchbay with `npx flex-patchbay`. The proxy starts in the background and the settings page opens in your browser.
 2. On **Providers**, save a key for each provider your route uses.
 3. On **Routes**, put your providers in order under **Any model** and save. Codex has to ask for one name, and `auto` reaches that list. A route for one name under **Advanced routes**, such as `mistral-large-4`, works too. Until the **Any model** list or a route for one name exists, the Codex card shows "Add a route first".
 

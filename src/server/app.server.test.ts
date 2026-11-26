@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp, type Listening, listenApp } from "./app.server.ts";
+import type { AutostartState } from "./autostart.contract.ts";
 import { createMemoryKeychain } from "./secret.fixtures.ts";
 
 const ANY_FREE_PORT = 0;
@@ -105,6 +106,65 @@ describe("listenApp", () => {
     expect(models.status).toBe(expectedStatus);
     expect(server.data.version).toBe(expectedVersion);
     expect(server.data.address).toBe(listening.address);
+  });
+
+  it("holds POST /api/autostart to the token and this machine's page", async () => {
+    let autostartState: AutostartState = { state: "off" };
+    const app = createApp({
+      settingsDirectory: directory,
+      version: "0.9.0",
+      address: ADDRESS,
+      webRoot,
+      environment: {},
+      homeDirectory: path.join(directory, "home"),
+      keychain: createMemoryKeychain(),
+      service: {
+        pid: 4242,
+        mode: "service",
+        startedAt: "2026-11-26T10:00:00.000Z",
+        autostart: {
+          read: async () => autostartState,
+          enable: async () => {
+            autostartState = { state: "on" };
+
+            return { isOk: true, value: autostartState };
+          },
+          disable: async () => ({ isOk: true, value: { state: "off" } }),
+        },
+        onAutostartChange: () => undefined,
+      },
+    });
+    const token = await readSessionToken(app);
+    const body = JSON.stringify({ enabled: true });
+    const headers = { "content-type": "application/json" };
+
+    const withoutToken = await app.request(
+      local("/api/autostart", { method: "POST", headers, body }),
+    );
+    const fromOtherSite = await app.request(
+      local("/api/autostart", {
+        method: "POST",
+        headers: { ...headers, "x-flex-patchbay-token": token, origin: "https://evil.example" },
+        body,
+      }),
+    );
+    const fromPage = await app.request(
+      local("/api/autostart", {
+        method: "POST",
+        headers: { ...headers, "x-flex-patchbay-token": token },
+        body,
+      }),
+    );
+
+    const expectedWithoutToken = 401;
+    const expectedFromOtherSite = 403;
+    const expectedFromPage = 200;
+    const expectedState = { state: "on" };
+
+    expect(withoutToken.status).toBe(expectedWithoutToken);
+    expect(fromOtherSite.status).toBe(expectedFromOtherSite);
+    expect(fromPage.status).toBe(expectedFromPage);
+    expect(autostartState).toEqual(expectedState);
   });
 
   it("reports a port already in use with a fix", async () => {

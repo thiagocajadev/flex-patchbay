@@ -200,6 +200,18 @@ const TEXT_EN = {
   "status.reasonNetwork": "network error",
   "status.reasonInvalidRequest": "request refused",
   "status.reasonCancelled": "cancelled",
+  "status.service": "Proxy",
+  "status.serviceBackground": "Running in the background",
+  "status.serviceForeground": "Running in a terminal",
+  "status.serviceVersion": "Version",
+  "status.serviceProcess": "Process",
+  "status.serviceSince": "Running since",
+  "status.autostart": "Start with the system",
+  "status.autostartHint": "Starts the proxy in the background when you log in.",
+  "status.autostartUnavailable":
+    "Needs a global install, because an npx cache or a checkout can be cleared or moved. Run this, then start flex-patchbay again:",
+  "status.autostartUnknown": "This proxy version cannot start with the system.",
+  "status.stopHint": "To stop the proxy, run",
 } as const;
 
 type TextKey = keyof typeof TEXT_EN;

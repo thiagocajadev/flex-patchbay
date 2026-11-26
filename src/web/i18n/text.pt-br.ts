@@ -202,6 +202,18 @@ const TEXT_PT_BR: Record<TextKey, string> = {
   "status.reasonNetwork": "erro de rede",
   "status.reasonInvalidRequest": "requisição recusada",
   "status.reasonCancelled": "cancelada",
+  "status.service": "Proxy",
+  "status.serviceBackground": "Rodando em segundo plano",
+  "status.serviceForeground": "Rodando em um terminal",
+  "status.serviceVersion": "Versão",
+  "status.serviceProcess": "Processo",
+  "status.serviceSince": "Rodando desde",
+  "status.autostart": "Iniciar com o sistema",
+  "status.autostartHint": "Sobe o proxy em segundo plano quando você entra no sistema.",
+  "status.autostartUnavailable":
+    "Precisa de uma instalação global, porque um cache do npx ou um checkout pode ser apagado ou movido. Rode isto e inicie o flex-patchbay de novo:",
+  "status.autostartUnknown": "Esta versão do proxy não inicia com o sistema.",
+  "status.stopHint": "Para parar o proxy, rode",
 };
 
 export { TEXT_PT_BR };
