@@ -15,6 +15,8 @@ type RouteIssue = {
 };
 
 const CATCH_ALL = "*";
+// why: an empty model in a draft is the automatic choice, saved as an entry with no model
+const AUTOMATIC = "";
 const WHITESPACE = /\s/;
 
 let nextKey = 0;
@@ -32,29 +34,85 @@ function toDrafts(routes: readonly RouteSetting[]): RouteDraft[] {
   const drafts = routes.map((route) => ({
     key: createKey("route"),
     model: route.model,
-    chain: route.chain.map((entry) => ({ key: createKey("entry"), ...entry })),
+    chain: route.chain.map((entry) => ({
+      key: createKey("entry"),
+      provider: entry.provider,
+      model: entry.model ?? AUTOMATIC,
+    })),
   }));
 
   return drafts;
 }
 
+// why: an entry with no model is saved without one, so the proxy takes the provider's preset models, best first
 function toSettings(drafts: readonly RouteDraft[]): RouteSetting[] {
   const routes = drafts.map((draft) => ({
     model: draft.model.trim(),
-    chain: draft.chain.map((entry) => ({ provider: entry.provider, model: entry.model.trim() })),
+    chain: draft.chain.map((entry) => {
+      const model = entry.model.trim();
+      const setting =
+        model === AUTOMATIC ? { provider: entry.provider } : { provider: entry.provider, model };
+
+      return setting;
+    }),
   }));
 
   return routes;
 }
 
 function isSameRoutes(drafts: readonly RouteDraft[], saved: readonly RouteSetting[]): boolean {
-  const normalized = saved.map((route) => ({
-    model: route.model,
-    chain: route.chain.map((entry) => ({ provider: entry.provider, model: entry.model })),
-  }));
-  const isSame = JSON.stringify(toSettings(drafts)) === JSON.stringify(normalized);
+  const isSame = JSON.stringify(toSettings(drafts)) === JSON.stringify(toSettings(toDrafts(saved)));
 
   return isSame;
+}
+
+// why: the page proposes the catch-all with the providers that can answer now, free ones and paid ones already allowed, in preset order
+function proposeCatchAll(
+  providers: readonly Provider[],
+  readyIds: ReadonlySet<string>,
+): RouteDraft {
+  const usable = providers.filter(
+    (provider) =>
+      readyIds.has(provider.id) && (provider.tier === "free" || provider.allowPaid === true),
+  );
+  const proposal: RouteDraft = {
+    key: createKey("route"),
+    model: CATCH_ALL,
+    chain: usable.map((provider) => ({
+      key: createKey("entry"),
+      provider: provider.id,
+      model: AUTOMATIC,
+    })),
+  };
+
+  return proposal;
+}
+
+function splitRoutes(drafts: readonly RouteDraft[]): {
+  catchAll: RouteDraft | undefined;
+  advanced: RouteDraft[];
+} {
+  const catchAll = drafts.find((draft) => draft.model.trim() === CATCH_ALL);
+  const advanced = drafts.filter((draft) => draft !== catchAll);
+  const split = { catchAll, advanced };
+
+  return split;
+}
+
+function listAddableProviders(draft: RouteDraft, providers: readonly Provider[]): Provider[] {
+  const used = new Set(draft.chain.map((entry) => entry.provider));
+  const addable = providers.filter((provider) => !used.has(provider.id));
+
+  return addable;
+}
+
+// why: a model saved by hand that is not in the provider's list stays a choice, so opening the page never changes it
+function listModelOptions(provider: Provider | undefined, current: string): string[] {
+  const models = provider?.models ?? [];
+  const isKept = current !== AUTOMATIC && !models.includes(current);
+  const options = isKept ? [...models, current] : models;
+
+  return options;
 }
 
 function findRouteIssues(drafts: readonly RouteDraft[]): RouteIssue[] {
@@ -84,16 +142,6 @@ function findRouteIssues(drafts: readonly RouteDraft[]): RouteIssue[] {
       add("chain", "routes.issueEmptyChain", { name, route });
     }
 
-    draft.chain.forEach((entry, entryIndex) => {
-      if (entry.model.trim() === "") {
-        add(`model-${entry.key}`, "routes.issueEmptyModel", {
-          name,
-          route,
-          position: entryIndex + 1,
-        });
-      }
-    });
-
     return routeIssues;
   });
 
@@ -119,18 +167,22 @@ function renameRoute(drafts: readonly RouteDraft[], routeKey: string, model: str
 }
 
 // why: a new entry starts on a provider that already has a key, so it can answer right away
+function chooseNewEntryProvider(
+  providers: readonly Provider[],
+  readyIds: ReadonlySet<string>,
+): string {
+  const provider = providers.find((candidate) => readyIds.has(candidate.id)) ?? providers[0];
+  const providerId = provider?.id ?? "";
+
+  return providerId;
+}
+
 function addEntry(
   drafts: readonly RouteDraft[],
   routeKey: string,
-  providers: readonly Provider[],
-  readyIds: ReadonlySet<string>,
+  providerId: string,
 ): RouteDraft[] {
-  const provider = providers.find((candidate) => readyIds.has(candidate.id)) ?? providers[0];
-  const entry: EntryDraft = {
-    key: createKey("entry"),
-    provider: provider?.id ?? "",
-    model: provider?.models[0] ?? "",
-  };
+  const entry: EntryDraft = { key: createKey("entry"), provider: providerId, model: AUTOMATIC };
   const next = changeChain(drafts, routeKey, (chain) => [...chain, entry]);
 
   return next;
@@ -200,15 +252,21 @@ function changeChain(
 
 export type { EntryDraft, RouteDraft, RouteIssue };
 export {
+  AUTOMATIC,
   addEntry,
   addRoute,
   CATCH_ALL,
+  chooseNewEntryProvider,
   findRouteIssues,
   isSameRoutes,
+  listAddableProviders,
+  listModelOptions,
   moveEntry,
+  proposeCatchAll,
   removeEntry,
   removeRoute,
   renameRoute,
+  splitRoutes,
   toDrafts,
   toSettings,
   updateEntry,

@@ -8,6 +8,17 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Fixed
 
+## [0.8.0] - 2026-11-26
+
+### Added
+
+- A simpler **Routes** screen. The **Any model** list holds your providers in priority order: move them up or down, add or remove one, and leave each on **Automatic (best)** or pick one of its models. With no route at all, the page proposes every free provider with a key, plus the paid ones you allowed, and writes nothing until **Save routes**. Routes for one model name moved to a collapsed **Advanced routes** section. An entry on Automatic is saved without `model`, and the proxy tries the provider's preset models best first, so a model that is retired or out of quota moves on to the provider's next model before the next provider; a rejected key still skips the whole provider. When a `*` route exists, `/v1/models` lists `auto` and the **Harnesses** screen offers it, so Codex and Hermes, which ask for one model name, can use the **Any model** list.
+
+### Fixed
+
+- A paid provider's daily cap counts one request once per provider, however many of its models or retries the request takes, and an entry resting after a failure spends none. Before, a chain with two models of one paid provider could spend two units on one request.
+- A route entry with no model on a provider that lists no models is refused when the settings load, instead of being dropped from the chain without a trace.
+
 ## [0.7.1] - 2026-11-26
 
 ### Fixed

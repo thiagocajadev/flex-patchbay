@@ -189,4 +189,38 @@ describe("resolveRoute", () => {
 
     expect(actual).toEqual(expected);
   });
+
+  it("expands an entry without a model into the provider's preset models, best first, once each", () => {
+    const routes: RouteSetting[] = [
+      {
+        model: "*",
+        chain: [
+          { provider: "groq", model: "openai/gpt-oss-20b" },
+          { provider: "groq" },
+          { provider: "google" },
+        ],
+      },
+    ];
+
+    const expectedEntries = [
+      "groq/openai/gpt-oss-20b",
+      "groq/openai/gpt-oss-120b",
+      "google/gemini-3.8-flash",
+      "google/gemini-3.6-flash",
+      "google/gemini-3.5-flash-lite",
+      "google/gemini-4-hydrogen",
+    ];
+    const resolved = resolveRoute({
+      requestedModel: "auto",
+      routes,
+      registry: presetRegistry(),
+      keys: KEYS,
+      cooldowns: createCooldownTracker(() => NOW),
+    });
+    const actualEntries = resolved.isOk
+      ? resolved.value.map((entry) => `${entry.provider}/${entry.model}`)
+      : [];
+
+    expect(actualEntries).toEqual(expectedEntries);
+  });
 });

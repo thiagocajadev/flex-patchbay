@@ -98,9 +98,27 @@ const TEXT_PT_BR: Record<TextKey, string> = {
   "providers.idTaken": "Outro provedor já usa esse id.",
   "routes.title": "Rotas",
   "routes.description":
-    "Uma rota liga o nome de modelo que o harness pede a uma cadeia ordenada de provedores. A primeira entrada responde, e a próxima assume quando ela falha ou atinge o limite.",
-  "routes.patternHelp":
-    "Um nome terminado em * vale para todo modelo que começa com ele, e * sozinho vale para qualquer modelo.",
+    "Coloque seus provedores em ordem. O primeiro responde, e quando ele falha, fica sem cota ou indisponível, o próximo assume.",
+  "routes.anyModel": "Qualquer modelo",
+  "routes.anyModelHelp":
+    "Todo nome de modelo que nenhuma rota avançada responde, auto incluído, desce por esta lista. Automático usa o melhor modelo do provedor primeiro, depois os seguintes.",
+  "routes.noReadyEntry":
+    "Nenhum provedor desta lista tem chave, então o proxy não tem com quem responder.",
+  "routes.removeCatchAll": "Remover lista",
+  "routes.removeCatchAllConfirm": "Clique de novo para remover a lista",
+  "routes.addProviderButton": "Adicionar",
+  "routes.automatic": "Automático (melhor)",
+  "routes.addProvider": "Adicionar um provedor",
+  "routes.chooseProvider": "Escolha um provedor",
+  "routes.providerNoKey": "{label} (sem chave)",
+  "routes.goToProviders": "Salvar uma chave em Provedores",
+  "routes.catchAllEmpty":
+    "Ainda não há lista para qualquer modelo. Sem ela, um harness que pede auto recebe 404.",
+  "routes.noReadyProvider":
+    "Nenhum provedor pode responder ainda: nenhum tem chave, ou só há pagos não liberados. Salve uma chave em Provedores e volte aqui.",
+  "routes.advanced": "Rotas avançadas ({count})",
+  "routes.advancedHelp":
+    "Uma rota com nome responde a um nome de modelo antes da lista acima. Um nome terminado em * vale para todo modelo que começa com ele.",
   "routes.modelName": "Nome do modelo",
   "routes.chain": "Cadeia de fallback",
   "routes.provider": "Provedor",
@@ -113,10 +131,9 @@ const TEXT_PT_BR: Record<TextKey, string> = {
   "routes.moveDown": "Descer a entrada {position}",
   "routes.removeEntry": "Remover a entrada {position}",
   "routes.addRoute": "Adicionar rota",
-  "routes.addCatchAll": "Adicionar uma rota para qualquer modelo",
+  "routes.addCatchAll": "Adicionar todos os provedores que podem responder",
   "routes.removeRoute": "Remover rota",
   "routes.removeRouteConfirm": "Clique de novo para remover {name}",
-  "routes.empty": "Nenhuma rota ainda. Sem rota, o proxy responde 404 para qualquer modelo.",
   "routes.save": "Salvar rotas",
   "routes.saving": "Salvando",
   "routes.discard": "Descartar alterações",
@@ -128,7 +145,6 @@ const TEXT_PT_BR: Record<TextKey, string> = {
   "routes.issueDuplicate": "Duas rotas usam o nome {name}.",
   "routes.issueEmptyChain": "{name} precisa de pelo menos uma entrada.",
   "routes.unnamedRoute": "Rota {route}",
-  "routes.issueEmptyModel": "{name}, entrada {position}, precisa de um id de modelo.",
   "harnesses.title": "Harnesses",
   "harnesses.description":
     "Aponte cada harness para o proxy. O Conectar escreve as configurações abaixo no arquivo do próprio harness e guarda uma cópia do arquivo ao lado dele. O Desconectar devolve os valores anteriores.",
@@ -147,7 +163,8 @@ const TEXT_PT_BR: Record<TextKey, string> = {
   "harnesses.tokenLoadFailed": "O token de acesso não carregou",
   "harnesses.unreadable": "Arquivo ilegível",
   "harnesses.model": "Modelo",
-  "harnesses.modelHelp": "O nome de modelo que o harness pede. Ele precisa casar com uma rota.",
+  "harnesses.modelHelp":
+    "O nome de modelo que o harness pede. Escolha auto para usar a lista Qualquer modelo em Rotas, ou uma rota com nome.",
   "harnesses.modelKeep": "Manter a escolha do harness",
   "harnesses.preview": "O que o Conectar escreve",
   "harnesses.connect": "Conectar",

@@ -49,6 +49,29 @@ describe("validateSections", () => {
     expect(actual).toEqual(expected);
   });
 
+  it("accepts a chain entry without a model, which stands for the provider's preset models", () => {
+    const parsed = { routes: [{ model: "*", chain: [{ provider: "groq" }] }] };
+
+    const expected = { isOk: true, value: { providers: [], routes: parsed.routes } };
+    const actual = validateSections(FILE, parsed);
+
+    expect(actual).toEqual(expected);
+  });
+
+  it("refuses an entry without a model when its provider lists no models", () => {
+    const parsed = {
+      providers: [{ id: "groq", models: [] }],
+      routes: [{ model: "*", chain: [{ provider: "groq" }] }],
+    };
+
+    const expectedKey = "routes[0].chain[0].model";
+    const expectedReason = "provider groq lists no models, so this entry has none to take";
+    const actual = errorOf(parsed);
+
+    expect(actual?.key).toBe(expectedKey);
+    expect(actual?.reason).toBe(expectedReason);
+  });
+
   it("names the chain entry whose provider is unknown", () => {
     const parsed = {
       routes: [
@@ -123,12 +146,12 @@ describe("validateSections", () => {
     [
       { routes: [{ model: "*", chain: [] }] },
       "routes[0].chain",
-      "found [], expected a non-empty list of provider and model entries",
+      "found [], expected a non-empty list of provider entries",
     ],
     [
-      { routes: [{ model: "*", chain: [{ provider: "groq" }] }] },
+      { routes: [{ model: "*", chain: [{ provider: "groq", model: " " }] }] },
       "routes[0].chain[0].model",
-      "found no value, expected a model id",
+      `found " ", expected a model id, or no model for the provider's preset models`,
     ],
   ])("rejects %j at %s", (parsed, expectedKey, expectedReason) => {
     const actual = errorOf(parsed);

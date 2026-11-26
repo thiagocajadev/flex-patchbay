@@ -1,13 +1,20 @@
 import { describe, expect, it } from "vitest";
 import type { Provider, RouteSetting } from "@/api/api.contract.ts";
 import {
+  AUTOMATIC,
   addEntry,
   addRoute,
+  chooseNewEntryProvider,
   findRouteIssues,
   isSameRoutes,
+  listAddableProviders,
+  listModelOptions,
   moveEntry,
+  proposeCatchAll,
+  type RouteDraft,
   removeEntry,
   renameRoute,
+  splitRoutes,
   toDrafts,
   toSettings,
 } from "./routes.view.ts";
@@ -23,29 +30,35 @@ const ROUTES: RouteSetting[] = [
   },
 ];
 
+const BASE_PROVIDER: Provider = {
+  id: "base",
+  label: "Base",
+  protocol: "openai-chat",
+  baseUrl: "https://example.com/v1",
+  keyVariable: "BASE_API_KEY",
+  models: ["base-model"],
+  tier: "free",
+};
+
 const PROVIDERS: Provider[] = [
   {
+    ...BASE_PROVIDER,
     id: "nvidia-nim",
     label: "NVIDIA",
-    protocol: "openai-chat",
-    baseUrl: "https://example.com/v1",
     keyVariable: "NVIDIA_API_KEY",
     models: ["nv-model"],
-    tier: "free",
   },
   {
+    ...BASE_PROVIDER,
     id: "groq",
     label: "Groq",
-    protocol: "openai-chat",
-    baseUrl: "https://example.com/v1",
     keyVariable: "GROQ_API_KEY",
     models: ["groq-model"],
-    tier: "free",
   },
 ];
 
 function chainModels(routes: RouteSetting[]): string[] {
-  const models = routes[0]?.chain.map((entry) => entry.model) ?? [];
+  const models = routes[0]?.chain.map((entry) => entry.model ?? AUTOMATIC) ?? [];
 
   return models;
 }
@@ -84,19 +97,84 @@ describe("route drafts", () => {
     expect(actualAtTop).toEqual(expectedAtTop);
   });
 
-  it("adds an entry on the first provider that has a key, and removes one", () => {
+  it("adds an automatic entry on the first provider that has a key, and removes one", () => {
     const drafts = toDrafts(ROUTES);
     const routeKey = drafts[0]?.key ?? "";
-    const added = addEntry(drafts, routeKey, PROVIDERS, new Set(["groq"]));
+    const providerId = chooseNewEntryProvider(PROVIDERS, new Set(["groq"]));
+    const added = addEntry(drafts, routeKey, providerId);
     const removed = removeEntry(drafts, routeKey, drafts[0]?.chain[0]?.key ?? "");
 
-    const expectedAdded = { provider: "groq", model: "groq-model" };
+    const expectedAdded = { provider: "groq" };
     const actualAdded = toSettings(added)[0]?.chain.at(-1);
     const expectedRemoved = ["second", "third"];
     const actualRemoved = chainModels(toSettings(removed));
 
     expect(actualAdded).toEqual(expectedAdded);
     expect(actualRemoved).toEqual(expectedRemoved);
+  });
+});
+
+describe("the any-model list", () => {
+  it("proposes a catch-all with the ready free providers and allowed paid ones, in order, all automatic", () => {
+    const providers: Provider[] = [
+      ...PROVIDERS,
+      { ...BASE_PROVIDER, id: "mistral", tier: "paid" },
+      { ...BASE_PROVIDER, id: "anthropic", tier: "paid", allowPaid: true },
+    ];
+    const readyIds = new Set(["groq", "nvidia-nim", "mistral", "anthropic"]);
+
+    const expected: RouteSetting[] = [
+      {
+        model: "*",
+        chain: [{ provider: "nvidia-nim" }, { provider: "groq" }, { provider: "anthropic" }],
+      },
+    ];
+    const actual = toSettings([proposeCatchAll(providers, readyIds)]);
+
+    expect(actual).toEqual(expected);
+  });
+
+  it("saves an automatic entry without a model and keeps a chosen one", () => {
+    const saved: RouteSetting[] = [
+      { model: "*", chain: [{ provider: "groq" }, { provider: "nvidia-nim", model: "nv-model" }] },
+    ];
+
+    const expected = saved;
+    const actual = toSettings(toDrafts(saved));
+    const actualIsSame = isSameRoutes(toDrafts(saved), saved);
+
+    expect(actual).toEqual(expected);
+    expect(actualIsSame).toBe(true);
+  });
+
+  it("splits the catch-all from the advanced routes", () => {
+    const drafts = toDrafts([...ROUTES, { model: "*", chain: [{ provider: "groq" }] }]);
+
+    const expectedCatchAll = "*";
+    const expectedAdvanced = ["claude-*"];
+    const { catchAll, advanced } = splitRoutes(drafts);
+    const actualAdvanced = advanced.map((draft) => draft.model);
+
+    expect(catchAll?.model).toBe(expectedCatchAll);
+    expect(actualAdvanced).toEqual(expectedAdvanced);
+  });
+
+  it("offers the providers not yet in the list, and keeps a hand-saved model as a choice", () => {
+    const drafts = toDrafts([{ model: "*", chain: [{ provider: "groq" }] }]);
+    const groq = PROVIDERS[1];
+
+    const expectedAddable = ["nvidia-nim"];
+    const expectedOptions = ["groq-model", "my-own-model"];
+    const expectedAutomaticOptions = ["groq-model"];
+    const actualAddable = listAddableProviders(drafts[0] as RouteDraft, PROVIDERS).map(
+      (provider) => provider.id,
+    );
+    const actualOptions = listModelOptions(groq, "my-own-model");
+    const actualAutomaticOptions = listModelOptions(groq, AUTOMATIC);
+
+    expect(actualAddable).toEqual(expectedAddable);
+    expect(actualOptions).toEqual(expectedOptions);
+    expect(actualAutomaticOptions).toEqual(expectedAutomaticOptions);
   });
 });
 

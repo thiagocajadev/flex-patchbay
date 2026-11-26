@@ -8,7 +8,9 @@ import {
   resolveConnection,
 } from "./provider.registry.ts";
 
-type RouteSetting = { model: string; chain: ChainEntry[] };
+type ChainEntrySetting = { provider: string; model?: string };
+
+type RouteSetting = { model: string; chain: ChainEntrySetting[] };
 
 type ResolvedEntry = {
   provider: string;
@@ -99,7 +101,7 @@ function findRoute(
 function selectConfiguredEntries(route: RouteSetting, request: RouteRequest): ResolvedEntry[] {
   const configuredEntries: ResolvedEntry[] = [];
 
-  for (const entry of route.chain) {
+  for (const entry of expandChain(route.chain, request.registry)) {
     const provider = request.registry.get(entry.provider);
     const connection =
       provider === undefined ? undefined : resolveConnection(provider, request.keys);
@@ -110,6 +112,34 @@ function selectConfiguredEntries(route: RouteSetting, request: RouteRequest): Re
   }
 
   return configuredEntries;
+}
+
+// why: an entry without a model stands for every preset model of its provider, best first, so a retired or exhausted model moves on to the next one (Routes screen SPEC)
+function expandChain(
+  chain: readonly ChainEntrySetting[],
+  registry: ProviderRegistry,
+): ChainEntry[] {
+  const seenEntries = new Set<string>();
+  const expanded = chain
+    .flatMap((entry) => listEntryModels(entry, registry))
+    .filter((entry) => {
+      const entryKey = `${entry.provider}/${entry.model}`;
+      const isFirst = !seenEntries.has(entryKey);
+
+      seenEntries.add(entryKey);
+
+      return isFirst;
+    });
+
+  return expanded;
+}
+
+function listEntryModels(entry: ChainEntrySetting, registry: ProviderRegistry): ChainEntry[] {
+  const models =
+    entry.model === undefined ? (registry.get(entry.provider)?.models ?? []) : [entry.model];
+  const entries = models.map((model) => ({ provider: entry.provider, model }));
+
+  return entries;
 }
 
 function toResolvedEntry(provider: Provider, model: string, connection: Connection): ResolvedEntry {
@@ -185,7 +215,7 @@ function listSkippedEntries(
 ): SkippedEntry[] {
   const route = findRoute(request.routes, request.requestedModel);
   const tried = new Set(resolved.map((entry) => `${entry.provider}/${entry.model}`));
-  const skipped = (route?.chain ?? [])
+  const skipped = expandChain(route?.chain ?? [], request.registry)
     .filter((entry) => !tried.has(`${entry.provider}/${entry.model}`))
     .map((entry) => ({
       provider: entry.provider,
@@ -227,6 +257,7 @@ function failRoute(error: RouteFailure): RouteResult {
 }
 
 export type {
+  ChainEntrySetting,
   CoolingEntry,
   ResolvedEntry,
   RouteFailure,

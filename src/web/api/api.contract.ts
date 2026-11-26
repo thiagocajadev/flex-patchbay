@@ -18,7 +18,9 @@ type ProviderSetting = Partial<Omit<Provider, "id">> & { id: string };
 
 type ChainEntry = { provider: string; model: string };
 
-type RouteSetting = { model: string; chain: ChainEntry[] };
+type ChainEntrySetting = { provider: string; model?: string };
+
+type RouteSetting = { model: string; chain: ChainEntrySetting[] };
 
 type KeySource = "environment" | "vault" | "env-file";
 
@@ -127,6 +129,7 @@ export type {
   ApiResult,
   AttemptRecord,
   ChainEntry,
+  ChainEntrySetting,
   FailureClass,
   HarnessFile,
   HarnessId,

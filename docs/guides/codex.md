@@ -14,13 +14,13 @@ This guide connects the Codex CLI to flex-patchbay through a Codex profile, so t
 
 1. Start flex-patchbay with `npx flex-patchbay`. The settings page opens in your browser.
 2. On **Providers**, save a key for each provider your route uses.
-3. On **Routes**, add a route with an exact model name, such as `mistral-large-4` or `nemotron`. Codex has to ask for one name, so a route that ends in `*` cannot be its model. Until an exact route exists, the Codex card shows "Add a route first".
+3. On **Routes**, put your providers in order under **Any model** and save. Codex has to ask for one name, and `auto` reaches that list. A route for one name under **Advanced routes**, such as `mistral-large-4`, works too. Until the **Any model** list or a route for one name exists, the Codex card shows "Add a route first".
 
 The [Codex with Mistral example](../../examples/codex-mistral/README.md) is a ready route for this.
 
 ## Connect
 
-On **Harnesses**, open the Codex card, pick the route name under **Model**, and click **Connect**. Connect writes two things into the Codex folder, which is `~/.codex`, or the folder that `CODEX_HOME` names.
+On **Harnesses**, open the Codex card, pick `auto` or a route name under **Model**, and click **Connect**. Connect writes two things into the Codex folder, which is `~/.codex`, or the folder that `CODEX_HOME` names.
 
 <details>
 <summary>The provider block, appended to <code>config.toml</code></summary>

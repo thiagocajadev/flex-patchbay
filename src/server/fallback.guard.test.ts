@@ -298,6 +298,25 @@ describe("review follow-ups", () => {
     expect(second.answeredBy).toBe("free-model");
   });
 
+  it("spends one unit of a paid cap per request when an automatic provider moves to its next model", async () => {
+    const client: UpstreamClient = async (call) => {
+      if (call.request.model === "claude-sonnet-5-5") {
+        return { isOk: false, failure: { kind: "http", status: 404 }, detail: "unknown model" };
+      }
+
+      return { isOk: true, events: answerStream(call.request.model) };
+    };
+
+    const actual = await runChain({
+      entries: [PAID_ENTRY, { ...PAID_ENTRY, model: "claude-haiku-5-5" }, FREE_ENTRY],
+      registry: registryWith([{ id: "anthropic", allowPaid: true, dailyRequestCap: 1 }]),
+      clients: { "openai-chat": client, "anthropic-messages": client },
+      usage: createUsageCounter(directory, () => NOW),
+    });
+
+    expect(actual.answeredBy).toBe("claude-haiku-5-5");
+  });
+
   it("caps a free provider that declares a daily cap", async () => {
     const client: UpstreamClient = async (call) => ({
       isOk: true,

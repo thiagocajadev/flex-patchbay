@@ -25,7 +25,7 @@ If you want to use it, read from [Quick start](#quick-start) to [Security](#secu
 | **Harness** | An agent program that sends requests to a model, such as Claude Code, Codex or Hermes Agent |
 | **Provider** | A service that runs models behind an API key, such as NVIDIA NIM, OpenRouter or Anthropic |
 | **Route** | A rule that maps the model name a harness asks for to a fallback chain. `*` matches every name, and `claude-*` every name that starts with `claude-` |
-| **Fallback chain** | The ordered list of provider and model pairs a route tries, first to last |
+| **Fallback chain** | The ordered list of providers a route tries, first to last. An entry on **Automatic** has no model in `settings.json` and takes the provider's preset models, best first |
 | **Access token** | A secret the proxy creates. Harnesses send it with each request, so other programs and web pages cannot use the proxy |
 | **Settings folder** | The folder where flex-patchbay keeps its settings and encrypted keys |
 
@@ -42,8 +42,8 @@ You need Node.js 24.12 or later and an API key from at least one provider. The [
    It listens on `http://127.0.0.1:4180` and opens the settings page in your browser.
 
 2. On **Providers**, paste a key, click **Test**, and save it.
-3. On **Routes**, add a route and its chain. **Add a route for any model** creates a `*` route.
-4. On **Harnesses**, click **Connect** on your harness. Connect writes the proxy address and the access token into the harness's own settings file and keeps a copy of the file.
+3. On **Routes**, put your providers in order under **Any model**. With no route yet, the page proposes every free provider with a key, plus the paid ones you allowed, each on **Automatic (best)**, and writes nothing until you click **Save routes**. Routes for one model name are under **Advanced routes**.
+4. On **Harnesses**, click **Connect** on your harness. Codex and Hermes ask for one model name: pick `auto`, which goes down the **Any model** list. Connect writes the proxy address and the access token into the harness's own settings file and keeps a copy of the file.
 5. Run the harness as usual. **Status** lists each request, the provider that answered it, and the providers resting after a failure.
 
 Each harness has a guide that shows what Connect writes and how to undo it:
@@ -75,7 +75,7 @@ Each example is a `settings.json` with a short README. Copy it into your [settin
 
 ## How fallback works
 
-The proxy tries the entries of the matching route in order. An entry that answers with a rate limit, a server error, a bad key or an unknown model goes on a cooldown and the request moves to the next entry:
+The proxy tries the entries of the matching route in order. An automatic entry counts as one entry per preset model of its provider, best first, so a model that is out of quota or retired moves on to the provider's next model before the next provider. An entry that answers with a rate limit, a server error, a bad key or an unknown model goes on a cooldown and the request moves to the next entry:
 
 | Failure | Cooldown |
 | :-- | :-- |

@@ -20,14 +20,17 @@ type ModelList = {
 
 const OWNER = "flex-patchbay";
 const WILDCARD_SUFFIX = "*";
+const CATCH_ALL = "*";
+// why: Codex and Hermes must ask for one model name, and any name reaches the catch-all route (Routes screen SPEC)
+const AUTO_MODEL = "auto";
 const MILLISECONDS_PER_SECOND = 1000;
 
 // why: one body that both the Anthropic and the OpenAI model-list parsers accept (Epic 5 SPEC)
 function buildModelList(routes: readonly RouteSetting[], now: number): ModelList {
+  const names = routes.map((route) => route.model);
+  const autoNames = names.includes(CATCH_ALL) ? [AUTO_MODEL] : [];
   const ids = [
-    ...new Set(
-      routes.map((route) => route.model).filter((model) => !model.endsWith(WILDCARD_SUFFIX)),
-    ),
+    ...new Set([...names.filter((model) => !model.endsWith(WILDCARD_SUFFIX)), ...autoNames]),
   ];
   const createdAt = new Date(now).toISOString();
   const created = Math.floor(now / MILLISECONDS_PER_SECOND);

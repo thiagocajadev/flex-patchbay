@@ -3,6 +3,9 @@ import type { BadgeProps } from "@/components/ui/badge.tsx";
 import type { TextKey } from "@/i18n/text.en.ts";
 
 const WILDCARD_SUFFIX = "*";
+const CATCH_ALL = "*";
+// why: the proxy lists this name when a catch-all route exists, and any name reaches that route (Routes screen SPEC)
+const AUTO_MODEL = "auto";
 
 const STATE_LABELS: Readonly<Record<HarnessState, TextKey>> = {
   connected: "harnesses.connected",
@@ -20,13 +23,15 @@ const STATE_TONES: Readonly<Record<HarnessState, NonNullable<BadgeProps["tone"]>
   unreadable: "destructive",
 };
 
-// why: a harness must ask for a name the proxy can route, so the choices are the exact route names; patterns cannot be asked for
+// why: a harness must ask for a name the proxy can route, so the choices are the exact route names, plus auto for the catch-all
 function listModelChoices(routes: readonly RouteSetting[]): string[] {
-  const names = routes
-    .map((route) => route.model)
-    .filter((model) => !model.endsWith(WILDCARD_SUFFIX));
+  const names = routes.map((route) => route.model);
+  const autoNames = names.includes(CATCH_ALL) ? [AUTO_MODEL] : [];
+  const choices = [
+    ...new Set([...names.filter((model) => !model.endsWith(WILDCARD_SUFFIX)), ...autoNames]),
+  ];
 
-  return names;
+  return choices;
 }
 
 function chooseInitialModel(view: HarnessView, choices: readonly string[]): string {

@@ -8,7 +8,7 @@ Anthropic does not support Claude Code on other models through a gateway. Pairin
 
 1. Start flex-patchbay with `npx flex-patchbay`. The settings page opens in your browser.
 2. On **Providers**, save a key for each provider your route uses.
-3. On **Routes**, add a route that matches the model names Claude Code asks for. Claude Code picks its own names, a main model and a smaller one for background tasks, so a route named `*` (every model) or `claude-*` (every Claude name) is the simple choice.
+3. On **Routes**, put your providers in order under **Any model** and save. Claude Code picks its own names, a main model and a smaller one for background tasks, and that list answers every one of them. A `claude-*` route under **Advanced routes** works too.
 
 The [Claude Code with Nemotron example](../../examples/claude-code-nemotron/README.md) is a ready route for this.
 

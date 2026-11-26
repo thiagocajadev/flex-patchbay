@@ -302,6 +302,27 @@ describe("proxy endpoints", () => {
     });
   });
 
+  it.each([
+    [[{ model: "*", chain: [{ provider: "groq" }] }], ["auto"]],
+    [
+      [
+        { model: "auto", chain: [{ provider: "groq" }] },
+        { model: "*", chain: [{ provider: "groq" }] },
+      ],
+      ["auto"],
+    ],
+    [[{ model: "claude-*", chain: [{ provider: "groq" }] }], []],
+  ])("lists auto once when a catch-all route exists: %j", async (routes, expectedIds) => {
+    const withRoutes: LoadedSettings = { ...SETTINGS, settings: { ...SETTINGS.settings, routes } };
+    const { proxy } = createProxy({ settings: { isOk: true, value: withRoutes } });
+
+    const response = await proxy.request(new Request("http://127.0.0.1/v1/models"));
+    const actualBody = (await response.json()) as { data: { id: string }[] };
+    const actualIds = actualBody.data.map((model) => model.id);
+
+    expect(actualIds).toEqual(expectedIds);
+  });
+
   it("holds a ping before content, so a chain that fails late still gets a real status", async () => {
     const { proxy } = createProxy({
       upstream: async () => {
@@ -405,6 +426,50 @@ describe("proxy endpoints", () => {
 
     expect(response.headers.get("x-should-retry")).toBe(expectedHeader);
     expect(actualBody.error.type).toBe(expectedType);
+  });
+
+  it.each([
+    [404, ["groq openai/gpt-oss-120b", "groq openai/gpt-oss-20b"]],
+    [401, ["groq openai/gpt-oss-120b", "google gemini-3.8-flash"]],
+  ])("after a %i on an automatic entry, tries %j", async (failedStatus, expectedCalls) => {
+    const automatic: LoadedSettings = {
+      ...SETTINGS,
+      keys: { GROQ_API_KEY: TEST_KEY, GEMINI_API_KEY: TEST_KEY },
+      settings: {
+        ...SETTINGS.settings,
+        routes: [{ model: "*", chain: [{ provider: "groq" }, { provider: "google" }] }],
+      },
+    };
+    let calls = 0;
+    const { proxy, transport } = createProxy({
+      settings: { isOk: true, value: automatic },
+      upstream: () => {
+        calls += 1;
+
+        const answer =
+          calls === 1
+            ? jsonResponse(failedStatus, { error: { message: "refused" } })
+            : answeringUpstream();
+
+        return answer;
+      },
+    });
+
+    const response = await proxy.request(
+      post("/v1/chat/completions", { model: "auto", messages: USER_TURN }),
+    );
+    const actualCalls = transport.requests.map((request) => {
+      const host = new URL(request.url).hostname.includes("groq") ? "groq" : "google";
+      const body = JSON.parse(String(request.init.body)) as { model: string };
+      const call = `${host} ${body.model}`;
+
+      return call;
+    });
+
+    const expectedStatus = 200;
+
+    expect(response.status).toBe(expectedStatus);
+    expect(actualCalls).toEqual(expectedCalls);
   });
 
   it("refuses a model with no route in the OpenAI envelope on Chat and Responses", async () => {

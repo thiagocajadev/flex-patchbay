@@ -25,7 +25,7 @@ Quem vai usar lê de [Começo rápido](#começo-rápido) até [Segurança](#segu
 | **Harness** (programa de agente) | Um programa de agente que envia requisições a um modelo, como Claude Code, Codex ou Hermes Agent |
 | **Provider** (provedor) | Um serviço que roda modelos atrás de uma chave de API, como NVIDIA NIM, OpenRouter ou Anthropic |
 | **Route** (rota) | Uma regra que liga o nome de modelo pedido pelo harness a uma cadeia de fallback. `*` vale para qualquer nome, e `claude-*` para todo nome que começa com `claude-` |
-| **Fallback chain** (cadeia de fallback) | A lista ordenada de pares provedor e modelo que uma rota tenta, do primeiro ao último |
+| **Fallback chain** (cadeia de fallback) | A lista ordenada de provedores que uma rota tenta, do primeiro ao último. Uma entrada em **Automático** não tem modelo no `settings.json` e usa os modelos do preset do provedor, do melhor para o seguinte |
 | **Access token** (token de acesso) | Um segredo que o proxy cria. O harness o envia em cada requisição, e assim outros programas e páginas web não conseguem usar o proxy |
 | **Settings folder** (pasta de configuração) | A pasta onde o flex-patchbay guarda as configurações e as chaves criptografadas |
 
@@ -42,8 +42,8 @@ Você precisa do Node.js 24.12 ou superior e de uma chave de API de pelo menos u
    Ele escuta em `http://127.0.0.1:4180` e abre a página de configuração no navegador. O botão **PT-BR** no topo mostra a página em português.
 
 2. Em **Provedores**, cole uma chave, clique em **Testar** e salve.
-3. Em **Rotas**, adicione uma rota e a cadeia dela. **Adicionar uma rota para qualquer modelo** cria uma rota `*`.
-4. Em **Harnesses**, clique em **Conectar** no seu harness. O Conectar grava o endereço do proxy e o token de acesso no arquivo de configuração do próprio harness e guarda uma cópia do arquivo.
+3. Em **Rotas**, coloque seus provedores em ordem em **Qualquer modelo**. Sem nenhuma rota ainda, a página propõe todos os provedores grátis com chave, mais os pagos que você liberou, cada um em **Automático (melhor)**, e não grava nada até você clicar em **Salvar rotas**. Rotas para um nome de modelo ficam em **Rotas avançadas**.
+4. Em **Harnesses**, clique em **Conectar** no seu harness. Codex e Hermes pedem um único nome de modelo: escolha `auto`, que desce pela lista **Qualquer modelo**. O Conectar grava o endereço do proxy e o token de acesso no arquivo de configuração do próprio harness e guarda uma cópia do arquivo.
 5. Rode o harness como sempre. **Status** lista cada requisição, o provedor que respondeu e os provedores em descanso depois de uma falha.
 
 Cada harness tem um guia, em inglês, que mostra o que o Conectar grava e como desfazer:
@@ -75,7 +75,7 @@ Cada exemplo é um `settings.json` com um README curto. Copie para a sua [pasta 
 
 ## Como o fallback funciona
 
-O proxy tenta as entradas da rota correspondente em ordem. Uma entrada que responde com limite de taxa, erro de servidor, chave recusada ou modelo desconhecido entra em descanso, e a requisição passa para a próxima entrada:
+O proxy tenta as entradas da rota correspondente em ordem. Uma entrada automática conta como uma entrada por modelo do preset do provedor, do melhor para o seguinte, então um modelo sem cota ou retirado passa para o próximo modelo do mesmo provedor antes do provedor seguinte. Uma entrada que responde com limite de taxa, erro de servidor, chave recusada ou modelo desconhecido entra em descanso, e a requisição passa para a próxima entrada:
 
 | Falha | Descanso |
 | :-- | :-- |

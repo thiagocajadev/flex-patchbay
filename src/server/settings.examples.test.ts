@@ -51,7 +51,11 @@ function listUnknownEntries(example: SettingsFile): string[] {
 
   const entries = example.routes.flatMap((route) => route.chain);
   const unknownEntries = entries
-    .filter((entry) => !registry.value.get(entry.provider)?.models.includes(entry.model))
+    .filter(
+      (entry) =>
+        entry.model !== undefined &&
+        !registry.value.get(entry.provider)?.models.includes(entry.model),
+    )
     .map((entry) => `${entry.provider}/${entry.model}`);
 
   return unknownEntries;

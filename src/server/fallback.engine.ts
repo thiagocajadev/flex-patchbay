@@ -130,6 +130,7 @@ async function* followChain(
   isCommitted: () => boolean,
 ): AsyncGenerator<FallbackEvent> {
   const outcomes: ChainOutcome[] = [...(context.skipped ?? [])];
+  const reservedProviders = new Set<string>();
   let lastError: UpstreamError | undefined;
 
   for (const entry of context.entries) {
@@ -144,12 +145,18 @@ async function* followChain(
       break;
     }
 
-    // why: one harness request spends one unit of a paid cap, whatever retries it takes (Epic 6 review)
-    const paid = await checkPaidEntry(provider, context.usage);
+    const isCooling = context.cooldowns.cooldownEndsAt(entry) !== undefined;
 
-    if (!paid.isAllowed) {
-      outcomes.push(skipEntry(entry, paid.reason));
-      continue;
+    // why: one harness request spends one unit of a provider's cap, whatever retries or automatic models it takes, and a cooling entry spends none (Epic 6 and Routes screen reviews)
+    if (!isCooling && !reservedProviders.has(provider.id)) {
+      const paid = await checkPaidEntry(provider, context.usage);
+
+      if (!paid.isAllowed) {
+        outcomes.push(skipEntry(entry, paid.reason));
+        continue;
+      }
+
+      reservedProviders.add(provider.id);
     }
 
     let attempt = 0;

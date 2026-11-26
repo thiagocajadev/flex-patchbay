@@ -97,9 +97,27 @@ const TEXT_EN = {
   "providers.idTaken": "Another provider already uses this id.",
   "routes.title": "Routes",
   "routes.description":
-    "A route maps the model name a harness asks for to an ordered chain of providers. The first entry answers, and the next one takes over when it fails or reaches its limit.",
-  "routes.patternHelp":
-    "A name ending in * matches every model that starts with it, and * alone catches any model.",
+    "Put your providers in order. The first one answers, and when it fails, runs out of quota or is unavailable, the next one takes over.",
+  "routes.anyModel": "Any model",
+  "routes.anyModelHelp":
+    "Every model name that no advanced route answers, auto included, goes down this list. Automatic uses the provider’s best model first, then its next ones.",
+  "routes.noReadyEntry":
+    "No provider in this list has a key, so the proxy has nothing to answer with.",
+  "routes.removeCatchAll": "Remove list",
+  "routes.removeCatchAllConfirm": "Click again to remove the list",
+  "routes.addProviderButton": "Add",
+  "routes.automatic": "Automatic (best)",
+  "routes.addProvider": "Add a provider",
+  "routes.chooseProvider": "Choose a provider",
+  "routes.providerNoKey": "{label} (no key)",
+  "routes.goToProviders": "Save a key on Providers",
+  "routes.catchAllEmpty":
+    "No list for any model yet. Without it, a harness that asks for auto gets 404.",
+  "routes.noReadyProvider":
+    "No provider can answer yet: none has a key, or only paid ones that are not allowed. Save a key on Providers, then come back.",
+  "routes.advanced": "Advanced routes ({count})",
+  "routes.advancedHelp":
+    "A named route answers one model name before the list above. A name ending in * matches every model that starts with it.",
   "routes.modelName": "Model name",
   "routes.chain": "Fallback chain",
   "routes.provider": "Provider",
@@ -112,10 +130,9 @@ const TEXT_EN = {
   "routes.moveDown": "Move entry {position} down",
   "routes.removeEntry": "Remove entry {position}",
   "routes.addRoute": "Add route",
-  "routes.addCatchAll": "Add a route for any model",
+  "routes.addCatchAll": "Add every provider that can answer",
   "routes.removeRoute": "Remove route",
   "routes.removeRouteConfirm": "Click again to remove {name}",
-  "routes.empty": "No routes yet. Without a route, the proxy answers 404 to every model.",
   "routes.save": "Save routes",
   "routes.saving": "Saving",
   "routes.discard": "Discard changes",
@@ -127,7 +144,6 @@ const TEXT_EN = {
   "routes.issueDuplicate": "Two routes use the name {name}.",
   "routes.issueEmptyChain": "{name} needs at least one entry.",
   "routes.unnamedRoute": "Route {route}",
-  "routes.issueEmptyModel": "{name}, entry {position}, needs a model id.",
   "harnesses.title": "Harnesses",
   "harnesses.description":
     "Point each agent harness at the proxy. Connect writes the settings below into the harness's own file and keeps a copy of the file next to it. Disconnect puts the previous values back.",
@@ -146,7 +162,8 @@ const TEXT_EN = {
   "harnesses.tokenLoadFailed": "The access token did not load",
   "harnesses.unreadable": "File cannot be read",
   "harnesses.model": "Model",
-  "harnesses.modelHelp": "The model name the harness asks for. It must match a route.",
+  "harnesses.modelHelp":
+    "The model name the harness asks for. Pick auto to use the Any model list on Routes, or a named route.",
   "harnesses.modelKeep": "Keep the harness's own choice",
   "harnesses.preview": "What Connect writes",
   "harnesses.connect": "Connect",

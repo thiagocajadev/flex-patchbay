@@ -11,7 +11,7 @@ const VIEW: HarnessView = {
 };
 
 describe("harness model choices", () => {
-  it("offers exact route names and leaves out patterns", () => {
+  it("offers exact route names, leaves out patterns and adds auto for the catch-all", () => {
     const routes = [
       { model: "fast", chain: [] },
       { model: "claude-*", chain: [] },
@@ -19,7 +19,16 @@ describe("harness model choices", () => {
       { model: "smart", chain: [] },
     ];
 
-    const expected = ["fast", "smart"];
+    const expected = ["fast", "smart", "auto"];
+    const actual = listModelChoices(routes);
+
+    expect(actual).toEqual(expected);
+  });
+
+  it("offers no auto without a catch-all route", () => {
+    const routes = [{ model: "claude-*", chain: [] }];
+
+    const expected: string[] = [];
     const actual = listModelChoices(routes);
 
     expect(actual).toEqual(expected);

@@ -97,7 +97,11 @@ const ROUTE_MODEL_RULE: FieldRule = {
   expectation: 'a model name with no spaces, optionally ending in "*", or "*" alone',
   isValid: (value) => typeof value === "string" && ROUTE_MODEL.test(value),
 };
-const CHAIN_MODEL_RULE: FieldRule = { expectation: "a model id", isValid: isText };
+// why: an entry without a model takes its provider's preset models, best first (Routes screen SPEC)
+const CHAIN_MODEL_RULE: FieldRule = {
+  expectation: "a model id, or no model for the provider's preset models",
+  isValid: (value) => value === undefined || isText(value),
+};
 
 function validateSections(
   file: string,
@@ -277,7 +281,7 @@ function checkChain(
   const chainLocated = { file: located.file, keyPath: `${located.keyPath}.chain` };
 
   if (!Array.isArray(chain) || chain.length === 0) {
-    return describeInvalid(chainLocated, chain, "a non-empty list of provider and model entries");
+    return describeInvalid(chainLocated, chain, "a non-empty list of provider entries");
   }
 
   const entryErrors = chain.map((entry, index) => {
@@ -286,13 +290,36 @@ function checkChain(
     const entryError =
       checkObject(entryLocated, entry, CHAIN_FIELDS) ??
       checkChainProvider(entryLocated, provider, registry) ??
-      checkField(entryLocated, { field: "model", value: model, rule: CHAIN_MODEL_RULE });
+      checkField(entryLocated, { field: "model", value: model, rule: CHAIN_MODEL_RULE }) ??
+      checkAutomaticModels(entryLocated, { provider, model }, registry);
 
     return entryError;
   });
   const firstError = entryErrors.find((error) => error !== undefined);
 
   return firstError;
+}
+
+// why: an entry without a model takes the provider's models, so a provider without any would be dropped from the chain with no trace
+function checkAutomaticModels(
+  located: Located,
+  entry: Partial<ChainEntrySetting>,
+  registry: ProviderRegistry,
+): SettingsError | undefined {
+  const models = registry.get(entry.provider ?? "")?.models ?? [];
+
+  if (entry.model !== undefined || models.length > 0) {
+    return undefined;
+  }
+
+  const noModels = {
+    file: located.file,
+    key: `${located.keyPath}.model`,
+    reason: `provider ${entry.provider} lists no models, so this entry has none to take`,
+    fix: `set "model" on this entry, or add model ids to the provider ${entry.provider}`,
+  };
+
+  return noModels;
 }
 
 function checkChainProvider(
