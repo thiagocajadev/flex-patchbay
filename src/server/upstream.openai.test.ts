@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Message } from "./conversation.contract.ts";
 import { collectStream } from "./conversation.stream.ts";
 import { PROVIDER_PRESETS, type Provider } from "./provider.registry.ts";
 import {
@@ -13,6 +14,7 @@ import {
   streamResponse,
   TEST_KEY,
 } from "./upstream.fixtures.ts";
+import { buildChatBody } from "./upstream.openai.body.ts";
 import { sendOpenAiChat } from "./upstream.openai.ts";
 
 function presetOf(id: string): Provider {
@@ -329,5 +331,27 @@ describe("sendOpenAiChat", () => {
     const actual = "stream_options" in sentBody(transport);
 
     expect(actual).toBe(false);
+  });
+});
+
+describe("buildChatBody", () => {
+  it("sends a mid-conversation system message as a system chat message in place", () => {
+    const capturedTurn: Message[] = [
+      { role: "user", content: [{ type: "text", text: "Responda apenas: ok" }] },
+      { role: "system", content: [{ type: "text", text: "Reminder: keep answers short." }] },
+    ];
+
+    const actual = buildChatBody(
+      { model: "nemotron", system: "You are Claude Code.", messages: capturedTurn, stream: true },
+      "nvidia-nim",
+    );
+
+    const expectedMessages = [
+      { role: "system", content: "You are Claude Code." },
+      { role: "user", content: "Responda apenas: ok" },
+      { role: "system", content: "Reminder: keep answers short." },
+    ];
+
+    expect(actual.messages).toEqual(expectedMessages);
   });
 });

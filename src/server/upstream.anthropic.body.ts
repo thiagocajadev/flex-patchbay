@@ -10,7 +10,7 @@ import type {
 
 type MessagesBlock = Record<string, unknown>;
 
-type MessagesMessage = { role: "user" | "assistant"; content: MessagesBlock[] };
+type MessagesMessage = { role: "user" | "assistant" | "system"; content: MessagesBlock[] };
 
 type MessagesBody = Record<string, unknown>;
 
@@ -68,6 +68,15 @@ function mapMessage(message: Message): MessagesMessage {
     };
 
     return assistant;
+  }
+
+  if (message.role === "system") {
+    const system: MessagesMessage = {
+      role: "system",
+      content: message.content.map((part) => ({ type: "text", text: part.text })),
+    };
+
+    return system;
   }
 
   const user: MessagesMessage = { role: "user", content: mapUserParts(message.content) };

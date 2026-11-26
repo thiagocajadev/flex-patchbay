@@ -32,9 +32,11 @@ type AssistantPart = TextPart | ReasoningPart | RedactedReasoningPart | ToolCall
 
 type ContentPart = UserPart | AssistantPart;
 
+// why: Anthropic accepts a system message inside messages (Claude Code 2.1.283 sends one), and it crosses in place so the top-level system never changes between turns
 type Message =
   | { role: "user"; content: UserPart[] }
-  | { role: "assistant"; content: AssistantPart[] };
+  | { role: "assistant"; content: AssistantPart[] }
+  | { role: "system"; content: TextPart[] };
 
 type ToolDefinition = { name: string; description?: string; inputSchema: Record<string, unknown> };
 

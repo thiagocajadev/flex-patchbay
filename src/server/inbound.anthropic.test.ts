@@ -160,6 +160,76 @@ describe("Anthropic Messages adapter", () => {
     expect(actual).toMatchObject({ isOk: false, error: { code: "INVALID_INPUT" } });
   });
 
+  // why: regression for Claude Code 2.1.283, captured on 2026-11-26; its second request carried [user, system] and got a 400
+  it("keeps a system message Claude Code sends inside messages, in place", () => {
+    const body = {
+      model: "nemotron",
+      max_tokens: 32_000,
+      stream: true,
+      system: [{ type: "text", text: "You are Claude Code." }],
+      messages: [
+        { role: "user", content: [{ type: "text", text: "Responda apenas: ok" }] },
+        {
+          role: "system",
+          content: [
+            {
+              type: "text",
+              text: "Reminder: keep answers short.",
+              cache_control: { type: "ephemeral" },
+            },
+          ],
+        },
+      ],
+    };
+
+    const actual = parseAnthropicMessages(body);
+    const actualRequest = actual.isOk ? actual.value.request : undefined;
+
+    const expectedMessages = [
+      { role: "user", content: [{ type: "text", text: "Responda apenas: ok" }] },
+      { role: "system", content: [{ type: "text", text: "Reminder: keep answers short." }] },
+    ];
+    const expectedSystem = "You are Claude Code.";
+
+    expect(actual.isOk).toBe(true);
+    expect(actualRequest?.messages).toEqual(expectedMessages);
+    expect(actualRequest?.system).toBe(expectedSystem);
+  });
+
+  it("refuses a system message that carries anything but text, and an unknown role", () => {
+    const withImage = parseAnthropicMessages({
+      model: "nemotron",
+      messages: [
+        {
+          role: "system",
+          content: [{ type: "image", source: { type: "url", url: "https://example.com/a.png" } }],
+        },
+      ],
+    });
+    const withNumber = parseAnthropicMessages({
+      model: "nemotron",
+      messages: [{ role: "system", content: 42 }],
+    });
+    const withTool = parseAnthropicMessages({
+      model: "nemotron",
+      messages: [{ role: "tool", content: "x" }],
+    });
+
+    const expectedImage = {
+      isOk: false,
+      error: { code: "INVALID_INPUT", detail: expect.stringContaining("messages[0].content[0]") },
+    };
+    const expectedNumber = { isOk: false, error: { code: "INVALID_INPUT" } };
+    const expectedTool = {
+      isOk: false,
+      error: { detail: expect.stringContaining("must be user, assistant or system") },
+    };
+
+    expect(withImage).toMatchObject(expectedImage);
+    expect(withNumber).toMatchObject(expectedNumber);
+    expect(withTool).toMatchObject(expectedTool);
+  });
+
   it("estimates tokens for a non-Anthropic route", async () => {
     const parsed = parseAnthropicMessages({
       model: "claude-sonnet-5-5",

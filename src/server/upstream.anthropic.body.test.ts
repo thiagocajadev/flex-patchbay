@@ -43,4 +43,25 @@ describe("buildMessagesBody", () => {
 
     expect(actual.thinking).toEqual(expectedThinking);
   });
+
+  it("sends a mid-conversation system message to Anthropic in place, leaving the top-level system alone", () => {
+    const capturedTurn: Message[] = [
+      { role: "user", content: [{ type: "text", text: "Responda apenas: ok" }] },
+      { role: "system", content: [{ type: "text", text: "Reminder: keep answers short." }] },
+    ];
+
+    const actual = buildMessagesBody({
+      ...requestWith(capturedTurn),
+      system: "You are Claude Code.",
+    });
+
+    const expectedMessages = [
+      { role: "user", content: [{ type: "text", text: "Responda apenas: ok" }] },
+      { role: "system", content: [{ type: "text", text: "Reminder: keep answers short." }] },
+    ];
+    const expectedSystem = "You are Claude Code.";
+
+    expect(actual.messages).toEqual(expectedMessages);
+    expect(actual.system).toBe(expectedSystem);
+  });
 });

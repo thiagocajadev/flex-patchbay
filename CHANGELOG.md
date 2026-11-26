@@ -8,6 +8,12 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Fixed
 
+## [0.9.1] - 2026-11-26
+
+### Fixed
+
+- Claude Code 2.1.283 works through the proxy again. From its second request on, it sends a `system` message inside `messages`, which the Anthropic Messages reference allows, and the proxy answered every such request with "400 messages[1].role must be user or assistant" before trying a provider. The message now reaches the provider where Claude Code put it: as a `system` message to Anthropic, and as a `system` chat message to OpenAI-compatible providers, while the top-level system prompt stays the same between turns. NVIDIA NIM's Nemotron accepted it in a live run. A `system` message with anything but text is still refused.
+
 ## [0.9.0] - 2026-11-26
 
 ### Added

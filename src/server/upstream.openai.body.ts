@@ -106,6 +106,14 @@ function mapMessage(message: Message): ChatMessage[] {
     return assistant;
   }
 
+  if (message.role === "system") {
+    const system: ChatMessage[] = [
+      { role: "system", content: message.content.map((part) => part.text).join(TEXT_SEPARATOR) },
+    ];
+
+    return system;
+  }
+
   const userMessages = mapUserMessage(message.content);
 
   return userMessages;

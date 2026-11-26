@@ -1,11 +1,18 @@
-import type { AssistantPart, ImagePart, Message, UserPart } from "./conversation.contract.ts";
+import type {
+  AssistantPart,
+  ImagePart,
+  Message,
+  TextPart,
+  UserPart,
+} from "./conversation.contract.ts";
 import { type InboundResult, isRecord, rejectInput } from "./inbound.contract.ts";
 
 const ANTHROPIC_PROTOCOL = "anthropic-messages";
+const MESSAGE_ROLES: ReadonlySet<unknown> = new Set(["user", "assistant", "system"]);
 
 function parseMessage(value: unknown, index: number): InboundResult<Message> {
-  if (!isRecord(value) || (value.role !== "user" && value.role !== "assistant")) {
-    const rejected = rejectInput(`messages[${index}].role must be user or assistant`);
+  if (!isRecord(value) || !MESSAGE_ROLES.has(value.role)) {
+    const rejected = rejectInput(`messages[${index}].role must be user, assistant or system`);
 
     return rejected;
   }
@@ -17,6 +24,10 @@ function parseMessage(value: unknown, index: number): InboundResult<Message> {
     const rejected = rejectInput(`messages[${index}].content must be text or an array`);
 
     return rejected;
+  }
+
+  if (value.role === "system") {
+    return parseSystemMessage(content, index);
   }
 
   if (value.role === "user") {
@@ -55,6 +66,30 @@ function parseMessage(value: unknown, index: number): InboundResult<Message> {
   const accepted: InboundResult<Message> = {
     isOk: true,
     value: { role: "assistant", content: parts },
+  };
+
+  return accepted;
+}
+
+// why: the Messages reference allows only text blocks in a system message; cache_control is dropped, as it is on user text
+function parseSystemMessage(content: readonly unknown[], index: number): InboundResult<Message> {
+  const parts: TextPart[] = [];
+
+  for (const [position, block] of content.entries()) {
+    if (!isRecord(block) || block.type !== "text" || typeof block.text !== "string") {
+      const rejected = rejectInput(
+        `messages[${index}].content[${position}] must be a text block in a system message`,
+      );
+
+      return rejected;
+    }
+
+    parts.push({ type: "text", text: block.text });
+  }
+
+  const accepted: InboundResult<Message> = {
+    isOk: true,
+    value: { role: "system", content: parts },
   };
 
   return accepted;
