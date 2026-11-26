@@ -1,6 +1,7 @@
 import type { ConversationRequest, UpstreamProtocol } from "./conversation.contract.ts";
 import { classifyFailure } from "./fallback.policy.ts";
 import { readPath, readString } from "./json.read.ts";
+import { type KeyProof, proveKeyBeyondList } from "./provider.keycheck.ts";
 import {
   type Connection,
   type Provider,
@@ -18,7 +19,7 @@ import { type FailureContext, failureFromBrokenStream } from "./upstream.failure
 import { sendOpenAiChat } from "./upstream.openai.ts";
 import { joinUrl, requestUpstream } from "./upstream.post.ts";
 
-type KeyStatus = "missing" | "ok" | "rejected" | "unreachable";
+type KeyStatus = "missing" | "ok" | "rejected" | "unreachable" | "timeout" | "unverified";
 
 type ModelStatus = "listed" | "absent" | "unknown";
 
@@ -43,9 +44,8 @@ const PROBE_OUTPUT_TOKENS = 1;
 const MISSING_ENDPOINT_STATUSES: ReadonlySet<number> = new Set([404, 405]);
 const MALFORMED_LIST_CODE = "MODELS_MALFORMED";
 
-// why: NVIDIA's and OpenRouter's lists are public, and Cloudflare has none (docs/wire-contracts.md)
+// why: Cloudflare has no list, and OpenRouter has an endpoint made to check a key (docs/wire-contracts.md)
 const CHECK_STRATEGIES: ReadonlyMap<string, CheckStrategy> = new Map<string, CheckStrategy>([
-  ["nvidia-nim", "chat"],
   ["cloudflare", "chat"],
   ["openrouter", "key-endpoint"],
 ]);
@@ -108,7 +108,8 @@ async function checkByStrategy(
     return keyEndpoint;
   }
 
-  const listed = await fetchModelList(target, modelsPath(target.provider));
+  const listPath = modelsPath(target.provider);
+  const listed = await fetchModelList(target, listPath);
   const isMissingEndpoint =
     !listed.isOk &&
     listed.failure.kind === "http" &&
@@ -120,9 +121,46 @@ async function checkByStrategy(
     return chat;
   }
 
-  const checked = reportModelList(target.provider, listed);
+  if (!listed.isOk) {
+    const failed = reportFailure(target.provider, listed);
+
+    return failed;
+  }
+
+  const proof = await proveKeyBeyondList({
+    provider: target.provider,
+    connection: target.connection,
+    listPath,
+    listedIds: listed.ids,
+    keyHeaders: authHeaders(target),
+    anonymousHeaders: anonymousHeaders(target.provider),
+    transport: target.options.transport,
+    signal: target.options.signal,
+    context: failureContext(target),
+  });
+  const checked = reportKeyProof(target.provider, listed.ids, proof);
 
   return checked;
+}
+
+function reportKeyProof(
+  provider: Provider,
+  listedIds: ReadonlySet<string>,
+  proof: KeyProof,
+): ProviderCheck {
+  if (proof.verdict === "failed") {
+    const failed = reportFailure(provider, proof.error);
+
+    return failed;
+  }
+
+  const listedModels = markListed(provider.models, listedIds);
+  const reported: ProviderCheck =
+    proof.verdict === "proven"
+      ? { provider: provider.id, key: "ok", models: listedModels }
+      : { provider: provider.id, key: "unverified", models: listedModels, detail: proof.detail };
+
+  return reported;
 }
 
 function modelsPath(provider: Provider): string {
@@ -215,22 +253,6 @@ function readModelIds(models: readonly unknown[]): Set<string> {
   return idSet;
 }
 
-function reportModelList(provider: Provider, listed: ModelList): ProviderCheck {
-  if (!listed.isOk) {
-    const failed = reportFailure(provider, listed);
-
-    return failed;
-  }
-
-  const accepted: ProviderCheck = {
-    provider: provider.id,
-    key: "ok",
-    models: markListed(provider.models, listed.ids),
-  };
-
-  return accepted;
-}
-
 async function checkByChat(target: CheckTarget): Promise<ProviderCheck> {
   const [probedModel, ...otherModels] = target.provider.models;
   const request: ConversationRequest = {
@@ -309,6 +331,17 @@ function reportChatFailure(
 }
 
 function reportFailure(provider: Provider, error: UpstreamError): ProviderCheck {
+  if (error.failure.kind === "timeout") {
+    const slow: ProviderCheck = {
+      provider: provider.id,
+      key: "timeout",
+      models: markModels(provider.models, "unknown"),
+      detail: `${provider.label} did not answer in time, so the key was not checked. Test again in a moment.`,
+    };
+
+    return slow;
+  }
+
   const isRejected = classifyFailure(error.failure) === "auth";
   const failed: ProviderCheck = {
     provider: provider.id,
@@ -341,6 +374,13 @@ function authHeaders(target: CheckTarget): Record<string, string> {
     target.provider.protocol === "anthropic-messages"
       ? { "x-api-key": apiKey, "anthropic-version": ANTHROPIC_VERSION }
       : { authorization: `Bearer ${apiKey}` };
+
+  return headers;
+}
+
+function anonymousHeaders(provider: Provider): Record<string, string> {
+  const headers: Record<string, string> =
+    provider.protocol === "anthropic-messages" ? { "anthropic-version": ANTHROPIC_VERSION } : {};
 
   return headers;
 }

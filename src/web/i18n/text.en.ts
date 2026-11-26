@@ -69,6 +69,8 @@ const TEXT_EN = {
   "providers.checkRejected": "The provider rejected the key",
   "providers.checkUnreachable": "The provider could not be reached",
   "providers.checkMissing": "A value is missing",
+  "providers.checkTimeout": "The provider took too long to answer",
+  "providers.checkUnverified": "The key could not be checked",
   "providers.modelListed": "available",
   "providers.modelAbsent": "not listed",
   "providers.modelUnknown": "not checked",

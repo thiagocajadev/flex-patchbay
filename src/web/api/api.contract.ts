@@ -37,7 +37,7 @@ type SettingsPage = {
 
 type ServerFacts = { version: string; address: string; settingsDirectory: string };
 
-type KeyStatus = "missing" | "ok" | "rejected" | "unreachable";
+type KeyStatus = "missing" | "ok" | "rejected" | "unreachable" | "timeout" | "unverified";
 
 type ModelStatus = "listed" | "absent" | "unknown";
 

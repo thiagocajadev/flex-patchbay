@@ -71,6 +71,8 @@ const TEXT_PT_BR: Record<TextKey, string> = {
   "providers.checkRejected": "O provedor recusou a chave",
   "providers.checkUnreachable": "Não foi possível falar com o provedor",
   "providers.checkMissing": "Falta um valor",
+  "providers.checkTimeout": "O provedor demorou demais para responder",
+  "providers.checkUnverified": "Não foi possível verificar a chave",
   "providers.modelListed": "disponível",
   "providers.modelAbsent": "fora da lista",
   "providers.modelUnknown": "não verificado",

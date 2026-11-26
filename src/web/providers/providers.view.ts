@@ -62,12 +62,16 @@ const CHECK_TONES: Readonly<Record<KeyStatus, "success" | "destructive" | "warni
   rejected: "destructive",
   unreachable: "warning",
   missing: "warning",
+  timeout: "warning",
+  unverified: "warning",
 };
 const CHECK_TITLES: Readonly<Record<KeyStatus, TextKey>> = {
   ok: "providers.checkOk",
   rejected: "providers.checkRejected",
   unreachable: "providers.checkUnreachable",
   missing: "providers.checkMissing",
+  timeout: "providers.checkTimeout",
+  unverified: "providers.checkUnverified",
 };
 const SOURCE_LABELS: Readonly<Record<KeySource, TextKey>> = {
   vault: "providers.sourceVault",

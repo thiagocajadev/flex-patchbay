@@ -167,13 +167,22 @@ Sources:
   - `{detail}` (Mistral, NVIDIA)
 - **Key echo:** no probe saw a key echoed. The redactor runs on every `detail` anyway.
 
-### Provider check strategy (`provider.check.ts`)
+### Provider check strategy (`provider.check.ts`, `provider.keycheck.ts`)
 
 | Preset | Key check | Model list |
 |---|---|---|
-| Groq, Mistral, Cerebras, Google, Anthropic, custom | `GET /models` (Anthropic: `/v1/models?limit=1000`) | same response; Google ids lose a `models/` prefix; Mistral `aliases[]` count |
+| Groq, Mistral, Cerebras, Google, Anthropic, NVIDIA NIM, custom | `GET /models` (Anthropic: `/v1/models?limit=1000`) with the key, then the same GET without it; see below | the keyed response; Google ids lose a `models/` prefix; Mistral `aliases[]` count |
 | OpenRouter | `GET /key` | `GET /models` (public) |
-| NVIDIA NIM, Cloudflare | 1-token streaming completion on the first configured model | that model only; the others stay `unknown` |
+| Cloudflare | 1-token streaming completion on the first configured model | that model only; the others stay `unknown` |
+
+The check runs no model where a list exists (fix of 2026-11-25):
+
+1. The keyed list answers 401 or 403: the key is rejected.
+2. The same GET without the key answers 401 or 403: the list needs the key, so step 1 proved it. Two requests in all.
+3. The list is public (NVIDIA): a `POST` to the chat path names a model from that list (a configured one that is listed, else the first id) with `messages: []`, first with the key, then without it. Keyed 401 or 403: rejected. Keyed 400 or 422 and anonymous 401 or 403: the key passed and only the empty body failed, so the key works. Keyed 400 or 422 and the same without the key: the provider refuses the body before it reads the key, so the key stays `unverified`. A keyed 404 is `unverified` too, because NVIDIA checks the model before the key.
+4. A check that runs out of time is `timeout`, and nothing is sent after the request that timed out.
+
+Measured on NVIDIA on 2026-11-25: an unknown model gets 404 with or without a key; for a listed model with an empty body, no key gets 401 "Unauthorized access", a wrong key 403 "Authorization failed", in 0.36 s; the developer's key passed the live Test.
 
 A custom provider whose `/models` answers 404 or 405 falls back to the 1-token completion.
 

@@ -8,6 +8,12 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Fixed
 
+## [0.7.1] - 2026-11-26
+
+### Fixed
+
+- The **Test** button no longer runs a model to check a key, and no longer calls a good key unreachable. NVIDIA NIM was checked with a 1-token completion on its first model, a 550B model whose free queue could pass the 20-second limit, and any timeout read "The provider could not be reached". Now every provider with a model list is checked by that list: with the key, then without it. A list that refuses the anonymous request proves the key in two requests. A public list, as NVIDIA's is, gets an empty chat request naming a listed model, with and without the key, which no model runs: 401 or 403 means a wrong key, and a body error only with the key means a good one. When the provider answers the same either way, the page says "The key could not be checked". A check that runs out of time says "The provider took too long to answer" and sends nothing more. Configured models are marked available or not listed from the provider's own list.
+
 ## [0.7.0] - 2026-11-22
 
 ### Added

@@ -4,9 +4,13 @@ import { PROVIDER_PRESETS, type Provider, type ProviderRegistry } from "./provid
 import type { UpstreamTransport } from "./upstream.contract.ts";
 import { dataLines, jsonResponse, streamResponse, TEST_KEY } from "./upstream.fixtures.ts";
 
-type Route = (url: string) => Response;
+type Route = (url: string, init?: RequestInit) => Response;
 
-type RoutedTransport = UpstreamTransport & { urls: string[]; bodies: string[] };
+type RoutedTransport = UpstreamTransport & {
+  urls: string[];
+  bodies: string[];
+  inits: (RequestInit | undefined)[];
+};
 
 function presetOf(id: string): Provider {
   const preset = PROVIDER_PRESETS.find((candidate) => candidate.id === id) as Provider;
@@ -23,19 +27,146 @@ function registryOf(...providers: Provider[]): ProviderRegistry {
 function createRoutedTransport(route: Route): RoutedTransport {
   const urls: string[] = [];
   const bodies: string[] = [];
+  const inits: (RequestInit | undefined)[] = [];
 
   const transport: RoutedTransport = {
     urls,
     bodies,
+    inits,
     fetch: async (input, init) => {
       urls.push(String(input));
       bodies.push(String(init?.body ?? ""));
+      inits.push(init);
 
-      return route(String(input));
+      return route(String(input), init);
     },
   };
 
   return transport;
+}
+
+function carriesKey(init: RequestInit | undefined): boolean {
+  const headers = new Headers(init?.headers);
+  const hasKey = headers.has("authorization") || headers.has("x-api-key");
+
+  return hasKey;
+}
+
+// why: a provider whose list needs the key answers 401 without it, which is what proves the key
+function keyedList(body: unknown): Route {
+  const route: Route = (_url, init) => {
+    const answer = carriesKey(init)
+      ? jsonResponse(200, body)
+      : jsonResponse(401, { error: "unauthorized" });
+
+    return answer;
+  };
+
+  return route;
+}
+
+// why: measured on 2026-11-25, NVIDIA lists to anyone, checks the model before the key, and the key before the body
+function nvidiaRoute(listedIds: readonly string[]): Route {
+  const route: Route = (url, init) => {
+    if (url.endsWith("/models")) {
+      return jsonResponse(200, { data: listedIds.map((id) => ({ id })) });
+    }
+
+    const answer = answerNvidiaChat(listedIds, init);
+
+    return answer;
+  };
+
+  return route;
+}
+
+function answerNvidiaChat(listedIds: readonly string[], init: RequestInit | undefined): Response {
+  const body = JSON.parse(String(init?.body ?? "{}"));
+  const authorization = new Headers(init?.headers).get("authorization");
+
+  if (!listedIds.includes(body.model)) {
+    const unknownModel = jsonResponse(404, { status: 404, detail: "Function not found" });
+
+    return unknownModel;
+  }
+
+  if (authorization === null) {
+    const noKey = jsonResponse(401, "Unauthorized access");
+
+    return noKey;
+  }
+
+  if (authorization !== `Bearer ${TEST_KEY}`) {
+    const wrongKey = jsonResponse(403, { status: 403, detail: "Authorization failed" });
+
+    return wrongKey;
+  }
+
+  const hasMessages = (body.messages ?? []).length > 0;
+  const answer = hasMessages
+    ? finishedChat()
+    : jsonResponse(400, { status: 400, detail: "messages: at least one is required" });
+
+  return answer;
+}
+
+function customProvider(models: string[]): Provider {
+  const custom: Provider = {
+    id: "local-llm",
+    label: "Local LLM",
+    protocol: "openai-chat",
+    baseUrl: "http://127.0.0.1:8080/v1",
+    keyVariable: "LOCAL_LLM_KEY",
+    models,
+    tier: "free",
+  };
+
+  return custom;
+}
+
+// why: a stalled request rejects only when its signal aborts, and at once if it already has
+function createStallingTransport(
+  answered: number,
+  answer: () => Response,
+): UpstreamTransport & { urls: string[] } {
+  const urls: string[] = [];
+  const transport: UpstreamTransport & { urls: string[] } = {
+    urls,
+    fetch: (input, init) => {
+      urls.push(String(input));
+
+      if (urls.length <= answered) {
+        return Promise.resolve(answer());
+      }
+
+      const stalled = new Promise<Response>((_resolve, reject) => {
+        if (init?.signal?.aborted) {
+          reject(init.signal.reason);
+          return;
+        }
+
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+      });
+
+      return stalled;
+    },
+  };
+
+  return transport;
+}
+
+function sentHeaderValues(transport: RoutedTransport, name: string): (string | null)[] {
+  const values = transport.inits.map((init) => new Headers(init?.headers).get(name));
+
+  return values;
+}
+
+function sentMessages(transport: RoutedTransport): unknown[] {
+  const messages = transport.bodies
+    .filter((body) => body !== "")
+    .flatMap((body) => JSON.parse(body).messages ?? []);
+
+  return messages;
 }
 
 function optionsWith(transport: UpstreamTransport): CheckOptions {
@@ -84,11 +215,14 @@ describe("checkProviders", () => {
     const groq = presetOf("groq");
     const { check, transport } = await checkOne(
       groq,
-      () => jsonResponse(200, { object: "list", data: [{ id: "openai/gpt-oss-120b" }] }),
+      keyedList({ object: "list", data: [{ id: "openai/gpt-oss-120b" }] }),
       { GROQ_API_KEY: TEST_KEY },
     );
 
-    const expectedUrls = ["https://api.groq.com/openai/v1/models"];
+    const expectedUrls = [
+      "https://api.groq.com/openai/v1/models",
+      "https://api.groq.com/openai/v1/models",
+    ];
     const expectedKey = "ok";
     const expectedModels = groq.models.map((id) => ({
       id,
@@ -118,7 +252,7 @@ describe("checkProviders", () => {
     const google = presetOf("google");
     const listed = await checkOne(
       google,
-      () => jsonResponse(200, { data: [{ id: "models/gemini-3.8-flash" }] }),
+      keyedList({ data: [{ id: "models/gemini-3.8-flash" }] }),
       { GEMINI_API_KEY: TEST_KEY },
     );
     const refused = await checkOne(
@@ -132,8 +266,10 @@ describe("checkProviders", () => {
 
     const expectedListed = { id: "gemini-3.8-flash", status: "listed" };
     const expectedRefused = "rejected";
+    const expectedListRequests = 2;
 
     expect(listed.check.models[0]).toEqual(expectedListed);
+    expect(listed.transport.urls.length).toBe(expectedListRequests);
     expect(refused.check.key).toBe(expectedRefused);
   });
 
@@ -155,51 +291,129 @@ describe("checkProviders", () => {
   );
 
   it("matches a Mistral model by its alias", async () => {
-    const { check } = await checkOne(
+    const { check, transport } = await checkOne(
       presetOf("mistral"),
-      () =>
-        jsonResponse(200, {
-          data: [{ id: "mistral-large-4-0", aliases: ["mistral-large-4", "mistral-large-latest"] }],
-        }),
+      keyedList({
+        data: [{ id: "mistral-large-4-0", aliases: ["mistral-large-4", "mistral-large-latest"] }],
+      }),
       { MISTRAL_API_KEY: TEST_KEY },
     );
 
     const expected = { id: "mistral-large-4", status: "listed" };
+    const expectedRequests = 2;
 
     expect(check.models[0]).toEqual(expected);
+    expect(transport.urls.length).toBe(expectedRequests);
   });
 
-  it("probes NVIDIA with a 1-token completion on its first model", async () => {
+  it("checks an NVIDIA key without running a model, marking the models from its list", async () => {
     const nvidia = presetOf("nvidia-nim");
-    const { check, transport } = await checkOne(nvidia, () => finishedChat(), {
+    const [retired, ...stillListed] = nvidia.models;
+    const { check, transport } = await checkOne(nvidia, nvidiaRoute(stillListed), {
       NVIDIA_API_KEY: TEST_KEY,
     });
 
-    const expectedUrls = ["https://integrate.api.nvidia.com/v1/chat/completions"];
     const expectedKey = "ok";
-    const expectedModels = nvidia.models.map((id, position) => ({
+    const expectedModels = nvidia.models.map((id) => ({
       id,
-      status: position === 0 ? "listed" : "unknown",
+      status: id === retired ? "absent" : "listed",
     }));
-    const expectedMaxTokens = 1;
-    const actualMaxTokens = JSON.parse(transport.bodies[0] ?? "{}").max_tokens;
+    const expectedMessages: unknown[] = [];
+    const expectedKeys = [`Bearer ${TEST_KEY}`, null, `Bearer ${TEST_KEY}`, null];
+    const expectedProbe = stillListed[0];
+    const actualMessages = sentMessages(transport);
+    const actualKeys = sentHeaderValues(transport, "authorization");
+    const actualProbe = JSON.parse(transport.bodies[2] ?? "{}").model;
 
-    expect(transport.urls).toEqual(expectedUrls);
     expect(check.key).toBe(expectedKey);
     expect(check.models).toEqual(expectedModels);
-    expect(actualMaxTokens).toBe(expectedMaxTokens);
+    expect(actualMessages).toEqual(expectedMessages);
+    expect(actualKeys).toEqual(expectedKeys);
+    expect(actualProbe).toBe(expectedProbe);
   });
 
-  it("marks only the probed model absent when the probe answers 404", async () => {
+  it("rejects a wrong NVIDIA key although its model list is public", async () => {
     const nvidia = presetOf("nvidia-nim");
+    const { check } = await checkOne(nvidia, nvidiaRoute(nvidia.models), {
+      NVIDIA_API_KEY: "nvapi-wrong-key-for-this-test",
+    });
+
+    const expectedKey = "rejected";
+
+    expect(check.key).toBe(expectedKey);
+  });
+
+  it("does not call a key good when the provider refuses an empty body before reading the key", async () => {
     const { check } = await checkOne(
-      nvidia,
-      () => jsonResponse(404, { status: 404, title: "Not Found", detail: "Function not found" }),
+      customProvider(["qwen"]),
+      (url) =>
+        url.endsWith("/models")
+          ? jsonResponse(200, { data: [{ id: "qwen" }] })
+          : jsonResponse(400, { error: { message: "messages must not be empty" } }),
+      { LOCAL_LLM_KEY: TEST_KEY },
+    );
+
+    const expectedKey = "unverified";
+    const expectedDetail =
+      "Local LLM answers the same with or without a key, so the key was not checked";
+    const expectedModels = [{ id: "qwen", status: "listed" }];
+
+    expect(check.key).toBe(expectedKey);
+    expect(check.detail).toBe(expectedDetail);
+    expect(check.models).toEqual(expectedModels);
+  });
+
+  it("does not call a key bad when the listed model has no chat endpoint", async () => {
+    const { check } = await checkOne(
+      customProvider(["qwen"]),
+      (url) =>
+        url.endsWith("/models")
+          ? jsonResponse(200, { data: [{ id: "embed-only" }] })
+          : jsonResponse(404, { error: { message: "Function not found" } }),
+      { LOCAL_LLM_KEY: TEST_KEY },
+    );
+
+    const expectedKey = "unverified";
+    const expectedDetail =
+      "Local LLM listed embed-only but did not accept a chat request for it, so the key was not checked";
+
+    expect(check.key).toBe(expectedKey);
+    expect(check.detail).toBe(expectedDetail);
+  });
+
+  it.each([
+    { stage: "the request without the key", answered: 1, expectedRequests: 2 },
+    { stage: "the empty-body request", answered: 2, expectedRequests: 3 },
+  ])("reports a timeout during $stage and sends nothing after it", async (stage) => {
+    const nvidia = presetOf("nvidia-nim");
+    const transport = createStallingTransport(stage.answered, () =>
+      jsonResponse(200, { data: nvidia.models.map((id) => ({ id })) }),
+    );
+
+    const [check] = await checkProviders(
+      registryOf(nvidia),
       { NVIDIA_API_KEY: TEST_KEY },
+      { transport, signal: AbortSignal.timeout(20) },
+    );
+
+    const expectedKey = "timeout";
+    const actualRequests = transport.urls.length;
+
+    expect(check?.key).toBe(expectedKey);
+    expect(actualRequests).toBe(stage.expectedRequests);
+  });
+
+  it("marks only the probed model absent when a chat probe answers 404", async () => {
+    const cloudflare = presetOf("cloudflare");
+    const { check } = await checkOne(
+      cloudflare,
+      () =>
+        jsonResponse(404, { success: false, errors: [{ code: 5007, message: "No such model" }] }),
+      { CLOUDFLARE_API_KEY: TEST_KEY, CLOUDFLARE_ACCOUNT_ID: "account-1" },
     );
 
     const expectedKey = "ok";
-    const expectedFirst = { id: nvidia.models[0], status: "absent" };
+    const expectedFirst = { id: cloudflare.models[0], status: "absent" };
 
     expect(check.key).toBe(expectedKey);
     expect(check.models[0]).toEqual(expectedFirst);
@@ -268,15 +482,37 @@ describe("checkProviders", () => {
     expect(check.key).toBe(expected);
   });
 
+  it("says the provider took too long when the check runs out of time", async () => {
+    const waitForAbort: UpstreamTransport = {
+      fetch: (_input, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+        }),
+    };
+
+    const [check] = await checkProviders(
+      registryOf(presetOf("groq")),
+      { GROQ_API_KEY: TEST_KEY },
+      { transport: waitForAbort, signal: AbortSignal.timeout(10) },
+    );
+
+    const expectedKey = "timeout";
+    const expectedDetail =
+      "Groq did not answer in time, so the key was not checked. Test again in a moment.";
+
+    expect(check?.key).toBe(expectedKey);
+    expect(check?.detail).toBe(expectedDetail);
+  });
+
   it("checks Anthropic with x-api-key on /v1/models", async () => {
     const anthropic = presetOf("anthropic");
-    const transport = createRoutedTransport(() =>
-      jsonResponse(200, { data: [{ id: "claude-sonnet-5-5" }], has_more: false }),
+    const transport = createRoutedTransport(
+      keyedList({ data: [{ id: "claude-sonnet-5-5" }], has_more: false }),
     );
     let sentHeaders: unknown;
     const recording: UpstreamTransport = {
       fetch: async (input, init) => {
-        sentHeaders = init?.headers;
+        sentHeaders ??= init?.headers;
 
         return transport.fetch(input, init);
       },
@@ -288,7 +524,10 @@ describe("checkProviders", () => {
       optionsWith(recording),
     );
 
-    const expectedUrls = ["https://api.anthropic.com/v1/models?limit=1000"];
+    const expectedUrls = [
+      "https://api.anthropic.com/v1/models?limit=1000",
+      "https://api.anthropic.com/v1/models?limit=1000",
+    ];
     const expectedFirst = { id: "claude-sonnet-5-5", status: "listed" };
     const expectedHeaders = { "x-api-key": TEST_KEY, "anthropic-version": "2026-10-21" };
 
