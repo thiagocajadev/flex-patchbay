@@ -108,6 +108,46 @@ describe("listenApp", () => {
     expect(server.data.address).toBe(listening.address);
   });
 
+  it("lists a wrong-token request on Status, but not one from another site", async () => {
+    const app = createTestApp();
+    const token = await readSessionToken(app);
+    const body = JSON.stringify({ model: "fast", messages: [{ role: "user", content: "hi" }] });
+    const headers = { "content-type": "application/json" };
+
+    const wrongToken = await app.request(
+      local("/v1/messages", {
+        method: "POST",
+        headers: { ...headers, authorization: "Bearer wrong-token" },
+        body,
+      }),
+    );
+    const fromOtherSite = await app.request(
+      local("/v1/messages", {
+        method: "POST",
+        headers: { ...headers, authorization: `Bearer ${token}`, origin: "https://evil.example" },
+        body,
+      }),
+    );
+    const status = await app.request(
+      local("/api/status", { headers: { "x-flex-patchbay-token": token } }),
+    );
+    const actualRequests = ((await status.json()) as { data: { requests: unknown[] } }).data
+      .requests;
+
+    const expectedRequests = [
+      expect.objectContaining({
+        protocol: "anthropic-messages",
+        requestedModel: "",
+        status: 401,
+        detail: "the access token is missing or wrong",
+      }),
+    ];
+
+    expect(wrongToken.status).toBe(401);
+    expect(fromOtherSite.status).toBe(403);
+    expect(actualRequests).toEqual(expectedRequests);
+  });
+
   it("holds POST /api/autostart to the token and this machine's page", async () => {
     let autostartState: AutostartState = { state: "off" };
     const app = createApp({

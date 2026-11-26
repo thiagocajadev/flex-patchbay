@@ -3,10 +3,11 @@ import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { createAdaptorServer, type ServerType } from "@hono/node-server";
 import { Hono } from "hono";
-import { createAccessGuard } from "./access.guard.ts";
+import { type AccessRefusal, createAccessGuard } from "./access.guard.ts";
 import { createTokenReader } from "./access.token.ts";
 import { composeFailure } from "./api.envelope.ts";
 import { readPageFile } from "./app.static.ts";
+import type { InboundProtocol } from "./conversation.contract.ts";
 import { createCooldownTracker } from "./fallback.policy.ts";
 import { createHarnessApi, createHarnessConnectors } from "./harness.api.ts";
 import { composeProblemResponse } from "./proxy.errors.ts";
@@ -17,7 +18,7 @@ import { createServiceApi, type ServiceControl } from "./service.api.ts";
 import type { ServiceLog } from "./service.log.ts";
 import { createSettingsApi } from "./settings.api.ts";
 import { createSettingsService } from "./settings.service.ts";
-import { createStatusRecorder } from "./status.recorder.ts";
+import { createStatusRecorder, type StatusRecorder } from "./status.recorder.ts";
 import type { UpstreamTransport } from "./upstream.contract.ts";
 import { createUsageCounter } from "./usage.counter.ts";
 
@@ -45,6 +46,11 @@ const STATUS_NOT_FOUND = 404;
 const STATUS_UNAVAILABLE = 503;
 const STATUS_INTERNAL = 500;
 const DEFAULT_WEB_ROOT = fileURLToPath(new URL("../../dist/web/", import.meta.url));
+const CONVERSATION_PATHS: ReadonlyMap<string, InboundProtocol> = new Map([
+  ["/v1/messages", "anthropic-messages"],
+  ["/v1/chat/completions", "openai-chat"],
+  ["/v1/responses", "openai-responses"],
+]);
 const PAGE_NOT_BUILT =
   'The settings page is not built. Run "npm run build", or "npm run dev:web" while developing.';
 
@@ -60,7 +66,14 @@ function createApp(options: AppOptions): Hono {
   const transport = options.transport ?? { fetch };
   const app = new Hono();
 
-  app.use("*", createAccessGuard({ address: options.address, readToken }));
+  app.use(
+    "*",
+    createAccessGuard({
+      address: options.address,
+      readToken,
+      onTokenRefused: (refusal) => recordTokenRefusal(recorder, refusal),
+    }),
+  );
   app.route(
     "/",
     createProxyRoutes({
@@ -132,6 +145,19 @@ function createApp(options: AppOptions): Hono {
   });
 
   return app;
+}
+
+// why: a harness with a missing or wrong token is a setup mistake the user looks for on the Status screen; the body is never read, so the model is unknown
+function recordTokenRefusal(recorder: StatusRecorder, refusal: AccessRefusal): void {
+  const protocol = CONVERSATION_PATHS.get(refusal.path);
+
+  if (protocol === undefined || refusal.method !== "POST") {
+    return;
+  }
+
+  recorder
+    .begin({ protocol, requestedModel: "", isStream: false })
+    .finish({ status: refusal.status, detail: refusal.reason });
 }
 
 // why: an error thrown inside a route still answers in the envelope its caller parses, and its message stays out of the body

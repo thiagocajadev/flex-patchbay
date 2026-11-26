@@ -8,6 +8,14 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Fixed
 
+## [0.9.2] - 2026-11-26
+
+### Fixed
+
+- Hermes Connect and Disconnect no longer rewrite the whole `config.yaml`. On a 2,051-line file, Connect used to change about 850 lines of comment spacing and indentation; it now changes the lines it owns and nothing else, and Disconnect gives the file back byte for byte, CRLF and a byte order mark included. A value it replaces keeps its quotes, a key it adds goes at the end of its block with its neighbours' indentation, and an edit that would leave invalid YAML is never written. A file whose `model` or `providers` entry uses a YAML alias on a key Connect writes is refused with the reason.
+- Hermes now shows the connection as **Flex Patchbay**. Connect writes a named provider, `providers.flex-patchbay`, and selects it with `model.provider: custom:flex-patchbay`, so the Hermes model picker lists the routes under that name and `/model custom:flex-patchbay:<route>` switches routes. A file connected by 0.9.1 or earlier shows **Points to another address** on the **Harnesses** screen; one Connect moves it to the new form and puts `model.base_url` and `model.api_key` back to what they were before.
+- The **Status** screen lists requests the proxy refuses before it picks a provider: a body that is not JSON or that the proxy cannot read, with the model when the body names one, and a request to a conversation path with a missing or wrong access token. A request refused because it came from another web page is still left out, so no page can push real rows off the list.
+
 ## [0.9.1] - 2026-11-26
 
 ### Fixed

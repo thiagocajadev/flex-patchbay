@@ -37,6 +37,8 @@ type ServiceView = {
 };
 
 const STATUS_OK = 200;
+// why: a request refused before its body was read (a wrong token, a body that is not JSON) names no model
+const NO_MODEL = "—";
 const MILLISECONDS_PER_SECOND = 1000;
 const TIME_FORMAT: Intl.DateTimeFormatOptions = {
   hour: "2-digit",
@@ -60,7 +62,7 @@ function buildRequestRows(records: readonly RequestRecord[], language: Language)
     const row: RequestRow = {
       id: record.id,
       time: formatClock(Date.parse(record.startedAt), language),
-      model: record.requestedModel,
+      model: record.requestedModel === "" ? NO_MODEL : record.requestedModel,
       isStream: record.isStream,
       answeredBy:
         record.answeredBy === undefined

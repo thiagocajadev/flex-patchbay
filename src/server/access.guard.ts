@@ -3,7 +3,13 @@ import { matchesToken, type TokenReader } from "./access.token.ts";
 import { type ApiProblem, composeFailure } from "./api.envelope.ts";
 import { composeProblemResponse, type ProxyProblem } from "./proxy.errors.ts";
 
-type AccessPlace = { address: string; readToken: TokenReader };
+type AccessRefusal = { method: string; path: string; status: number; reason: string };
+
+type AccessPlace = {
+  address: string;
+  readToken: TokenReader;
+  onTokenRefused?: (refusal: AccessRefusal) => void;
+};
 
 type AccessDecision =
   | { isAllowed: true }
@@ -42,6 +48,16 @@ function createAccessGuard(place: AccessPlace): MiddlewareHandler {
     const decision = placement.isAllowed ? await checkToken(request, path, place) : placement;
 
     if (!decision.isAllowed) {
+      // why: only a missing or wrong token is reported; a 403 comes from a browser page, and any page could fill the Status list with them (fix SPEC Q2)
+      if (decision.isTokenProblem) {
+        place.onTokenRefused?.({
+          method: request.method,
+          path,
+          status: decision.status,
+          reason: decision.reason,
+        });
+      }
+
       const refused = refuseRequest(path, decision);
 
       applySecurityHeaders(refused.headers);
@@ -184,4 +200,5 @@ function applySecurityHeaders(headers: Headers): void {
   }
 }
 
+export type { AccessRefusal };
 export { createAccessGuard, PAGE_TOKEN_HEADER };

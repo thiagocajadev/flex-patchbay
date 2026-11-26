@@ -1,13 +1,28 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { type Document, isMap, parseDocument } from "yaml";
+import { isAlias, isMap, isScalar, parseDocument } from "yaml";
 import type { HarnessConnector, HarnessPlace, HarnessRequest } from "./harness.contract.ts";
 import { createDocumentConnector, type ParseResult } from "./harness.document.ts";
-import type { PreviousValue, ValueDocument } from "./harness.files.ts";
+import { createYamlTextDocument } from "./yaml.edit.ts";
 
-const BASE_URL_PATH = ["model", "base_url"] as const;
+const PROVIDER_KEY = "flex-patchbay";
+const PROVIDER_NAME = "Flex Patchbay";
+const PROVIDER_PATH = ["providers", PROVIDER_KEY] as const;
+const BASE_URL_PATH = [...PROVIDER_PATH, "api"] as const;
+const TOKEN_PATH = [...PROVIDER_PATH, "api_key"] as const;
+const NAME_PATH = [...PROVIDER_PATH, "name"] as const;
 const MODEL_PATH = ["model", "default"] as const;
-const TOKEN_PATH = ["model", "api_key"] as const;
+const SELECTED_PROVIDER_PATH = ["model", "provider"] as const;
+// why: an alias on a key Connect writes would be recorded as the alias node and written back as a map, so such a file is refused; the 0.9.1 keys are listed because Connect restores them
+const OWNED_PATHS: ReadonlyArray<readonly string[]> = [
+  BASE_URL_PATH,
+  TOKEN_PATH,
+  NAME_PATH,
+  SELECTED_PROVIDER_PATH,
+  MODEL_PATH,
+  ["model", "base_url"],
+  ["model", "api_key"],
+];
 
 // why: HERMES_HOME moves the folder; on Windows the docs name both %LOCALAPPDATA%\hermes and ~/.hermes, so an existing LOCALAPPDATA folder wins
 function createHermesConnector(place: HarnessPlace): HarnessConnector {
@@ -21,14 +36,7 @@ function createHermesConnector(place: HarnessPlace): HarnessConnector {
     vault: place.vault,
     parse: parseYamlConfig,
     writesFor: listHermesWrites,
-    previewText: (request) => {
-      const lines = listHermesWrites(request).map(
-        ([keyPath, value]) => `  ${keyPath[1]}: ${JSON.stringify(value)}`,
-      );
-      const text = ["model:", ...lines].join("\n");
-
-      return text;
-    },
+    previewText: composeHermesPreview,
     addressPath: BASE_URL_PATH,
     modelPath: MODEL_PATH,
     tokenPath: TOKEN_PATH,
@@ -55,20 +63,38 @@ function resolveHermesFolder(place: HarnessPlace): string {
   return folder;
 }
 
-// why: a custom endpoint is model.provider custom with base_url, default and api_key (hermes-agent docs, integrations/providers)
+// why: a named custom provider is a providers.<key> entry with api, api_key and name, selected by model.provider custom:<key> (hermes-agent docs, integrations/providers, "Named Custom Providers"); 0.9.1 wrote model.base_url and model.api_key instead, which applyManagedValues puts back because this list no longer names them
 function listHermesWrites(request: HarnessRequest): Array<readonly [readonly string[], unknown]> {
   const writes: Array<readonly [readonly string[], unknown]> = [
-    [["model", "provider"], "custom"],
     [BASE_URL_PATH, `${request.address}/v1`],
-    [MODEL_PATH, request.model?.trim() ?? ""],
     [TOKEN_PATH, request.token],
+    [NAME_PATH, PROVIDER_NAME],
+    [SELECTED_PROVIDER_PATH, `custom:${PROVIDER_KEY}`],
+    [MODEL_PATH, request.model?.trim() ?? ""],
   ];
 
   return writes;
 }
 
+function composeHermesPreview(request: HarnessRequest): string {
+  const lines = [
+    "providers:",
+    `  ${PROVIDER_KEY}:`,
+    `    api: ${JSON.stringify(`${request.address}/v1`)}`,
+    `    api_key: ${JSON.stringify(request.token)}`,
+    `    name: ${JSON.stringify(PROVIDER_NAME)}`,
+    "model:",
+    `  provider: ${JSON.stringify(`custom:${PROVIDER_KEY}`)}`,
+    `  default: ${JSON.stringify(request.model?.trim() ?? "")}`,
+  ];
+  const text = lines.join("\n");
+
+  return text;
+}
+
 function parseYamlConfig(text: string | undefined): ParseResult {
-  const document = parseDocument(text ?? "");
+  const source = text ?? "";
+  const document = parseDocument(source);
 
   if (document.errors.length > 0) {
     const invalid: ParseResult = {
@@ -80,52 +106,39 @@ function parseYamlConfig(text: string | undefined): ParseResult {
   }
 
   const contents = document.contents;
-  const model = document.get("model", true);
+  const containers = [["model"], ["providers"], [...PROVIDER_PATH]].map((keyPath) =>
+    document.getIn(keyPath, true),
+  );
 
-  if ((contents !== null && !isMap(contents)) || (model !== undefined && !isMap(model))) {
+  if ((contents !== null && !isMap(contents)) || containers.some((node) => !isAbsentOrMap(node))) {
     const unexpected: ParseResult = {
       isOk: false,
-      reason: "the file's top level, or its model entry, is not a mapping",
+      reason: `the file's top level, or its model, providers or providers.${PROVIDER_KEY} entry, is not a mapping`,
     };
 
     return unexpected;
   }
 
-  const parsed: ParseResult = {
-    isOk: true,
-    value: {
-      values: createYamlValues(document),
-      serialize: () => document.toString(),
-      isBlank: () => ["", "{}"].includes(document.toString().trim()),
-    },
-  };
+  if (OWNED_PATHS.some((keyPath) => isAlias(document.getIn(keyPath, true)))) {
+    const aliased: ParseResult = {
+      isOk: false,
+      reason: "a value Connect writes under model or providers is a YAML alias",
+    };
+
+    return aliased;
+  }
+
+  const parsed: ParseResult = { isOk: true, value: createYamlTextDocument(source) };
 
   return parsed;
 }
 
-// why: the yaml Document API edits nodes in place, so comments and key order in config.yaml survive Connect
-function createYamlValues(document: Document): ValueDocument {
-  const values: ValueDocument = {
-    read: (keyPath) => {
-      const found: PreviousValue = document.hasIn(keyPath)
-        ? { isSet: true, value: document.getIn(keyPath) }
-        : { isSet: false };
+// why: "model:" with no value parses as a null scalar, which Connect fills like a missing key
+function isAbsentOrMap(node: unknown): boolean {
+  const isAccepted =
+    node === undefined || node === null || isMap(node) || (isScalar(node) && node.value === null);
 
-      return found;
-    },
-    write: (keyPath, value) => document.setIn(keyPath, value),
-    erase: (keyPath) => {
-      document.deleteIn(keyPath);
-    },
-    isEmptyContainer: (keyPath) => {
-      const node = document.getIn(keyPath, true);
-      const isEmpty = isMap(node) && node.items.length === 0;
-
-      return isEmpty;
-    },
-  };
-
-  return values;
+  return isAccepted;
 }
 
 export { createHermesConnector };

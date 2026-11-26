@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createHarnessApi, createHarnessConnectors } from "./harness.api.ts";
 import type { HarnessConnector, HarnessId } from "./harness.contract.ts";
+import { saveMemory } from "./harness.files.ts";
 import { createMemoryKeychain } from "./secret.fixtures.ts";
 import { createSecretVault, type SecretVault } from "./secret.vault.ts";
 
@@ -300,8 +301,61 @@ describe("Claude Code connector", () => {
   });
 });
 
+// why: regression for 2026-11-25, when Connect re-emitted the developer's 2,051-line config.yaml and changed about 850 lines of comment spacing
+const HERMES_LIKE_CONFIG = [
+  "# Hermes Agent configuration",
+  "model:",
+  "  # Default model to use (can be overridden with --model flag)",
+  '  default: "auto"',
+  "",
+  "  # Inference provider selection:",
+  '  #   "auto"         - Auto-detect from credentials (default)',
+  '  provider: "auto"   # keep this note',
+  " # a comment with one leading space",
+  "",
+  "terminal:",
+  "  #  two spaces after the hash",
+  "  shell: bash",
+  "",
+].join("\n");
+
 describe("Hermes connector", () => {
-  it("sets the custom endpoint under model and keeps comments and other keys", async () => {
+  it("changes only the lines it owns, and Disconnect gives the file back byte for byte", async () => {
+    const file = await writeHomeFile(".hermes/config.yaml", HERMES_LIKE_CONFIG);
+    const connector = connectorFor("hermes");
+
+    await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
+    const actualConnected = await fileSystem.readFile(file, "utf8");
+    await connector.disconnect(ADDRESS);
+    const actualRestored = await fileSystem.readFile(file, "utf8");
+
+    const expectedConnected = [
+      "# Hermes Agent configuration",
+      "model:",
+      "  # Default model to use (can be overridden with --model flag)",
+      '  default: "fast"',
+      "",
+      "  # Inference provider selection:",
+      '  #   "auto"         - Auto-detect from credentials (default)',
+      '  provider: "custom:flex-patchbay"   # keep this note',
+      " # a comment with one leading space",
+      "",
+      "terminal:",
+      "  #  two spaces after the hash",
+      "  shell: bash",
+      "providers:",
+      "  flex-patchbay:",
+      `    api: ${ADDRESS}/v1`,
+      `    api_key: ${TOKEN}`,
+      "    name: Flex Patchbay",
+      "",
+    ].join("\n");
+
+    expect(actualConnected).toBe(expectedConnected);
+    expect(actualRestored).toBe(HERMES_LIKE_CONFIG);
+  });
+
+  it("adds a named Flex Patchbay provider, selects it under model and keeps comments and other keys", async () => {
     const file = await writeHomeFile(
       ".hermes/config.yaml",
       "# my settings\nmodel:\n  default: old-model # keep me\n  provider: openrouter\nterminal:\n  shell: bash\n",
@@ -313,9 +367,10 @@ describe("Hermes connector", () => {
     const actualView = await connector.inspect({ address: ADDRESS, token: TOKEN });
 
     expect(actualText).toContain("# my settings");
-    expect(actualText).toContain("provider: custom");
-    expect(actualText).toContain(`base_url: ${ADDRESS}/v1`);
-    expect(actualText).toContain("default: fast");
+    expect(actualText).toContain("provider: custom:flex-patchbay");
+    expect(actualText).toContain(`providers:\n  flex-patchbay:\n    api: ${ADDRESS}/v1\n`);
+    expect(actualText).toContain("    name: Flex Patchbay");
+    expect(actualText).toContain("default: fast # keep me");
     expect(actualText).toContain("shell: bash");
     expect(actualView).toMatchObject({ state: "connected", model: "fast" });
   });
@@ -346,8 +401,95 @@ describe("Hermes connector", () => {
     await connector.disconnect(ADDRESS);
     const actualRestored = await fileSystem.readFile(file, "utf8");
 
-    expect(actualConnected).toContain("\r\nmodel:\r\n  provider: custom\r\n");
+    expect(actualConnected).toContain("\r\nproviders:\r\n  flex-patchbay:\r\n");
+    expect(actualConnected).toContain("\r\nmodel:\r\n  provider: custom:flex-patchbay\r\n");
     expect(actualRestored).toBe(original);
+  });
+
+  it("moves a file connected by 0.9.1 to the named provider and still restores the original", async () => {
+    const original = "model:\n  default: old-model\n  provider: openrouter\n";
+    const connectedBy091 = [
+      "model:",
+      "  default: fast",
+      "  provider: custom",
+      `  base_url: ${ADDRESS}/v1`,
+      `  api_key: ${TOKEN}`,
+      "",
+    ].join("\n");
+    const file = await writeHomeFile(".hermes/config.yaml", connectedBy091);
+    await saveMemory({ settingsDirectory, vault }, "hermes", {
+      fileExisted: true,
+      createdContainers: [],
+      values: {
+        "model/provider": { previous: { isSet: true, value: "openrouter" }, written: "custom" },
+        "model/base_url": { previous: { isSet: false }, written: `${ADDRESS}/v1` },
+        "model/default": { previous: { isSet: true, value: "old-model" }, written: "fast" },
+        "model/api_key": { previous: { isSet: false }, written: TOKEN },
+      },
+    });
+    const connector = connectorFor("hermes");
+
+    const actualBefore = await connector.inspect({ address: ADDRESS, token: TOKEN });
+    await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
+    const actualMigrated = await fileSystem.readFile(file, "utf8");
+    const actualAfter = await connector.inspect({ address: ADDRESS, token: TOKEN });
+    await connector.disconnect(ADDRESS);
+    const actualRestored = await fileSystem.readFile(file, "utf8");
+
+    const expectedMigrated = [
+      "model:",
+      "  default: fast",
+      "  provider: custom:flex-patchbay",
+      "providers:",
+      "  flex-patchbay:",
+      `    api: ${ADDRESS}/v1`,
+      `    api_key: ${TOKEN}`,
+      "    name: Flex Patchbay",
+      "",
+    ].join("\n");
+
+    expect(actualBefore.state).toBe("other-address");
+    expect(actualMigrated).toBe(expectedMigrated);
+    expect(actualAfter).toMatchObject({ state: "connected", model: "fast" });
+    expect(actualRestored).toBe(original);
+  });
+
+  it("fills an empty providers key and gives the file back on Disconnect", async () => {
+    const original = "providers:\n# my providers go here\nmodel:\n  default: old\n";
+    const file = await writeHomeFile(".hermes/config.yaml", original);
+    const connector = connectorFor("hermes");
+
+    const actualConnect = await connector.connect({
+      address: ADDRESS,
+      token: TOKEN,
+      model: "fast",
+    });
+    const actualView = await connector.inspect({ address: ADDRESS, token: TOKEN });
+    await connector.disconnect(ADDRESS);
+    const actualRestored = await fileSystem.readFile(file, "utf8");
+
+    expect(actualConnect.isOk).toBe(true);
+    expect(actualView.state).toBe("connected");
+    expect(actualRestored).toBe(original);
+  });
+
+  it("refuses an alias on a key it writes, and a scalar flex-patchbay entry, leaving the file alone", async () => {
+    const aliased = "base: &b old\nmodel:\n  default: *b\n";
+    const scalarEntry = "providers:\n  flex-patchbay: old\n";
+    const connector = connectorFor("hermes");
+
+    const aliasFile = await writeHomeFile(".hermes/config.yaml", aliased);
+    const actualAlias = await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
+    const actualAliasText = await fileSystem.readFile(aliasFile, "utf8");
+    await writeHomeFile(".hermes/config.yaml", scalarEntry);
+    const actualScalar = await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
+
+    const expectedAliasHint = "alias";
+    const expectedScalarHint = "not a mapping";
+
+    expect(actualAlias.isOk ? "" : actualAlias.error.reason).toContain(expectedAliasHint);
+    expect(actualAliasText).toBe(aliased);
+    expect(actualScalar.isOk ? "" : actualScalar.error.reason).toContain(expectedScalarHint);
   });
 
   it("requires a model", async () => {

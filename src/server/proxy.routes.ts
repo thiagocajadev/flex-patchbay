@@ -10,6 +10,7 @@ import { type ParsedResponses, parseResponses } from "./inbound.responses.ts";
 import { countAnthropicTokens, formatTokenCount } from "./inbound.tokens.ts";
 import { buildProviderRegistry } from "./provider.registry.ts";
 import { answerConversation } from "./proxy.answer.ts";
+import { type RequestedTurn, readJsonBody, readRequestedTurn } from "./proxy.body.ts";
 import {
   composeProblemResponse,
   describeInboundProblem,
@@ -54,9 +55,10 @@ type Prepared =
       isOk: false;
       response: Response;
       problem: ProxyProblem;
-      conversation: ParsedConversation | undefined;
+      requested: RequestedTurn;
     };
 
+const UNKNOWN_TURN: RequestedTurn = { model: "", isStream: false };
 const PARSERS: Readonly<
   Record<InboundProtocol, (body: unknown) => InboundResult<ParsedConversation>>
 > = {
@@ -133,20 +135,16 @@ async function relayConversation(
   return response;
 }
 
-// why: a request refused before the chain, such as a model with no route, is the failure a user most needs to see on the Status screen
+// why: a request refused before the chain, from a body the parser refuses to a model with no route, is the failure a user most needs to see on the Status screen
 function recordRefusal(
   dependencies: ProxyDependencies,
   protocol: InboundProtocol,
   refused: Extract<Prepared, { isOk: false }>,
 ): void {
-  if (refused.conversation === undefined) {
-    return;
-  }
-
   const trace = dependencies.recorder.begin({
     protocol,
-    requestedModel: refused.conversation.request.model,
-    isStream: refused.conversation.request.stream,
+    requestedModel: refused.requested.model,
+    isStream: refused.requested.isStream,
   });
 
   trace.finish({ status: refused.problem.status, detail: refused.problem.message });
@@ -160,19 +158,23 @@ async function prepareConversation(
   const body = await readJsonBody(context);
 
   if (!body.isOk) {
-    return reject(protocol, describeInboundProblem(body.error));
+    return reject(protocol, describeInboundProblem(body.error), UNKNOWN_TURN);
   }
 
   const parsed = PARSERS[protocol](body.value);
 
   if (!parsed.isOk) {
-    return reject(protocol, describeInboundProblem(parsed.error));
+    return reject(protocol, describeInboundProblem(parsed.error), readRequestedTurn(body.value));
   }
 
+  const requested: RequestedTurn = {
+    model: parsed.value.request.model,
+    isStream: parsed.value.request.stream,
+  };
   const loaded = await dependencies.loadSettings();
 
   if (!loaded.isOk) {
-    return reject(protocol, describeSettingsProblem(loaded.error), parsed.value);
+    return reject(protocol, describeSettingsProblem(loaded.error), requested);
   }
 
   const routeRequest = {
@@ -187,7 +189,7 @@ async function prepareConversation(
   if (!route.isOk) {
     const now = (dependencies.clock ?? Date.now)();
 
-    return reject(protocol, describeRouteProblem(route.error, now), parsed.value);
+    return reject(protocol, describeRouteProblem(route.error, now), requested);
   }
 
   const prepared: Prepared = {
@@ -206,33 +208,16 @@ async function prepareConversation(
 function reject(
   protocol: InboundProtocol,
   problem: ProxyProblem,
-  conversation?: ParsedConversation,
+  requested: RequestedTurn,
 ): Prepared {
   const rejected: Prepared = {
     isOk: false,
     response: composeProblemResponse(protocol, problem),
     problem,
-    conversation,
+    requested,
   };
 
   return rejected;
-}
-
-async function readJsonBody(context: Context): Promise<InboundResult<unknown>> {
-  const text = await context.req.text();
-
-  try {
-    const parsed: InboundResult<unknown> = { isOk: true, value: JSON.parse(text) };
-
-    return parsed;
-  } catch {
-    const invalid: InboundResult<unknown> = {
-      isOk: false,
-      error: { code: "INVALID_INPUT", status: 400, detail: "the request body is not valid JSON" },
-    };
-
-    return invalid;
-  }
 }
 
 function buildRegistry(settings: LoadedSettings) {

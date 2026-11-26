@@ -488,4 +488,47 @@ describe("proxy endpoints", () => {
     expect(actualBodies[0]).toMatchObject(expectedBody);
     expect(actualBodies[1]).toMatchObject(expectedBody);
   });
+
+  // why: regression for 2026-11-26, when Claude Code's 400 never showed on Status and a capture server was needed to find it
+  it("records a body the parser refuses, with the model it names", async () => {
+    const { proxy, recorder } = createProxy({});
+
+    const response = await proxy.request(
+      post("/v1/messages", {
+        model: "nemotron",
+        stream: true,
+        messages: [{ role: "tool", content: "x" }],
+      }),
+    );
+    const actualRecords = recorder.list();
+
+    const expectedRecord = {
+      protocol: "anthropic-messages",
+      requestedModel: "nemotron",
+      isStream: true,
+      status: 400,
+      detail: expect.stringContaining("messages[0].role"),
+    };
+
+    expect(response.status).toBe(400);
+    expect(actualRecords).toHaveLength(1);
+    expect(actualRecords[0]).toMatchObject(expectedRecord);
+  });
+
+  it("records a body that is not JSON, with no model", async () => {
+    const { proxy, recorder } = createProxy({});
+
+    await proxy.request(post("/v1/messages", "{ not json"));
+    const actualRecords = recorder.list();
+
+    const expectedRecord = {
+      protocol: "anthropic-messages",
+      requestedModel: "",
+      status: 400,
+      detail: "the request body is not valid JSON",
+    };
+
+    expect(actualRecords).toHaveLength(1);
+    expect(actualRecords[0]).toMatchObject(expectedRecord);
+  });
 });

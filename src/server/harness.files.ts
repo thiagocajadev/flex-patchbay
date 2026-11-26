@@ -12,7 +12,8 @@ type TextShape = { hasByteOrderMark: boolean; isCrlf: boolean };
 
 type ShapedText = { shape: TextShape; text: string };
 
-type PreviousValue = { isSet: false } | { isSet: true; value: unknown };
+// why: source is the value's exact text in the file, where the format keeps one (YAML), so Disconnect puts back the same bytes and not only the same value
+type PreviousValue = { isSet: false } | { isSet: true; value: unknown; source?: string };
 
 type ManagedValue = { previous: PreviousValue; written: unknown };
 
@@ -26,7 +27,7 @@ type HarnessMemory = Partial<Record<HarnessId, HarnessRecord>>;
 
 type ValueDocument = {
   read: (keyPath: readonly string[]) => PreviousValue;
-  write: (keyPath: readonly string[], value: unknown) => void;
+  write: (keyPath: readonly string[], value: unknown, source?: string) => void;
   erase: (keyPath: readonly string[]) => void;
   isEmptyContainer: (keyPath: readonly string[]) => boolean;
 };
@@ -307,7 +308,7 @@ function restoreIfUnchanged(document: ValueDocument, joined: string, managed: Ma
   }
 
   if (managed.previous.isSet) {
-    document.write(keyPath, managed.previous.value);
+    document.write(keyPath, managed.previous.value, managed.previous.source);
     return;
   }
 

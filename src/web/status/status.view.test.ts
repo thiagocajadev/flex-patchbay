@@ -29,6 +29,22 @@ const ANSWERED: RequestRecord = {
 };
 
 describe("buildRequestRows", () => {
+  it("shows a dash for a refused request that named no model", () => {
+    const refused: RequestRecord = {
+      ...ANSWERED,
+      requestedModel: "",
+      status: 401,
+      answeredBy: undefined,
+      attempts: [],
+      detail: "the access token is missing or wrong",
+    };
+
+    const expectedModel = "—";
+    const actualModel = buildRequestRows([refused], "en")[0]?.model;
+
+    expect(actualModel).toBe(expectedModel);
+  });
+
   it("names who answered, the failed attempts with their reason and a success tone", () => {
     const expected = {
       model: "fast",
