@@ -1,3 +1,4 @@
+import type { OfferedModel } from "./proxy.models.ts";
 import type { SecretVault } from "./secret.vault.ts";
 import type { SettingsResult } from "./settings.contract.ts";
 
@@ -6,6 +7,7 @@ type HarnessId = "claude-code" | "codex" | "hermes";
 type HarnessState =
   | "connected"
   | "outdated-token"
+  | "outdated-setup"
   | "not-connected"
   | "other-address"
   | "unreadable";
@@ -23,7 +25,7 @@ type HarnessView = {
   detail: string | undefined;
 };
 
-type HarnessTarget = { address: string; token: string };
+type HarnessTarget = { address: string; token: string; models: readonly OfferedModel[] };
 
 type HarnessRequest = HarnessTarget & { model: string | undefined };
 

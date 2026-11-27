@@ -20,7 +20,7 @@ The [Codex with Mistral example](../../examples/codex-mistral/README.md) is a re
 
 ## Connect
 
-On **Harnesses**, open the Codex card, pick `auto` or a route name under **Model**, and click **Connect**. Connect writes two things into the Codex folder, which is `~/.codex`, or the folder that `CODEX_HOME` names.
+On **Harnesses**, open the Codex card, pick `auto`, a route name or a free model under **Model**, and click **Connect**. A free model is named `<provider>/<model>`, such as `groq/openai/gpt-oss-20b`; the proxy sends it to that provider first and then down the **Any model** list. Connect writes two things into the Codex folder, which is `~/.codex`, or the folder that `CODEX_HOME` names.
 
 <details>
 <summary>The provider block, appended to <code>config.toml</code></summary>
@@ -72,7 +72,7 @@ After Disconnect, `codex --profile flex-patchbay` does not fail on the missing p
 | What you see | Cause | Fix |
 | :-- | :-- | :-- |
 | 401, "the access token is missing or wrong" | The token in `config.toml` is not the proxy's current one | On **Harnesses**, click **Apply again** |
-| `tools[N].type web_search cannot run through this proxy` | The profile was written by flex-patchbay 0.6.0 or earlier, without `web_search = "disabled"` | Click **Apply again**, or add the line to the profile yourself |
+| The card shows **Out of date**, or `tools[N].type web_search cannot run through this proxy` | The profile was written by flex-patchbay 0.6.0 or earlier, without `web_search = "disabled"` | Restart the proxy, which rewrites it, or click **Apply again** |
 | The card says "this profile was not written by flex-patchbay" | A `flex-patchbay.config.toml` of your own already exists | Rename or delete that file, then connect |
 | The card says `model_providers.flex-patchbay` "is already defined outside the flex-patchbay block" | `config.toml` defines that provider by hand | Remove your own definition, then connect |
 | 404, `MODEL_NOT_ROUTED` | The profile's model has no route | Add the route, or pick another model and click **Apply again** |

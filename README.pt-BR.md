@@ -42,8 +42,8 @@ Você precisa do Node.js 24.12 ou superior e de uma chave de API de pelo menos u
    Ele sobe o proxy em segundo plano em `http://127.0.0.1:4180`, abre a página de configuração no navegador e devolve o terminal. Você pode fechar o terminal e o navegador: os harnesses alcançam o proxy até você pará-lo ou sair do sistema. Veja [Serviço em segundo plano](#serviço-em-segundo-plano). O botão **PT-BR** no topo mostra a página em português.
 
 2. Em **Provedores**, cole uma chave, clique em **Testar** e salve.
-3. Em **Rotas**, coloque seus provedores em ordem em **Qualquer modelo**. Sem nenhuma rota ainda, a página propõe todos os provedores grátis com chave, mais os pagos que você liberou, cada um em **Automático (melhor)**, e não grava nada até você clicar em **Salvar rotas**. Rotas para um nome de modelo ficam em **Rotas avançadas**.
-4. Em **Harnesses**, clique em **Conectar** no seu harness. Codex e Hermes pedem um único nome de modelo: escolha `auto`, que desce pela lista **Qualquer modelo**. O Conectar grava o endereço do proxy e o token de acesso no arquivo de configuração do próprio harness e guarda uma cópia do arquivo.
+3. Em **Rotas**, coloque seus provedores em ordem em **Qualquer modelo**. Sem nenhuma rota ainda, a página propõe todos os provedores grátis com chave, mais os pagos que você liberou, cada um em **Automático (melhor)**, e não grava nada até você clicar em **Salvar rotas**. Salvar a chave de um provedor grátis põe esse provedor no fim da lista em **Automático (melhor)** quando ele ainda não está nela, e cria a lista quando ainda não há rota. Rotas para um nome de modelo ficam em **Rotas avançadas**.
+4. Em **Harnesses**, clique em **Conectar** no seu harness. Codex e Hermes pedem um único nome de modelo: escolha `auto`, que desce pela lista **Qualquer modelo**, uma rota ou um modelo gratuito. O Conectar grava o endereço do proxy e o token de acesso no arquivo de configuração do próprio harness e guarda uma cópia do arquivo. Depois disso, o proxy mantém o harness conectado em dia sozinho quando você salva chaves, provedores ou rotas, e quando ele inicia.
 5. Rode o harness como sempre. **Status** lista cada requisição, o provedor que respondeu e os provedores em descanso depois de uma falha.
 
 Cada harness tem um guia, em inglês, que mostra o que o Conectar grava e como desfazer:
@@ -136,7 +136,7 @@ O proxy fala os três formatos de requisição que os harnesses usam, nestes cam
 | `/v1/messages/count_tokens` | Contagem de tokens da Anthropic | Claude Code |
 | `/v1/chat/completions` | OpenAI Chat Completions | Hermes Agent e a maioria das outras ferramentas |
 | `/v1/responses` | OpenAI Responses | Codex |
-| `/v1/models` | Lista de modelos | Qualquer harness que lista modelos |
+| `/v1/models` | Lista de modelos: os nomes das rotas, `auto` e cada modelo de um provedor gratuito com chave salva, como `<provedor>/<modelo>` | Qualquer harness que lista modelos |
 
 Do outro lado, ele conversa com qualquer provedor que fale OpenAI Chat Completions ou Anthropic Messages. Para usar outro harness, aponte a URL base dele para `http://127.0.0.1:4180/v1` (ou `http://127.0.0.1:4180` em clientes da Anthropic) e cole o token de acesso da tela **Harnesses** como chave de API.
 

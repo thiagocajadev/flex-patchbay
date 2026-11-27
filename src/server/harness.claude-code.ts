@@ -1,4 +1,9 @@
 import path from "node:path";
+import {
+  composeOfferedRows,
+  composePickerList,
+  isPickerOutdated,
+} from "./harness.claude-picker.ts";
 import type { HarnessConnector, HarnessPlace, HarnessRequest } from "./harness.contract.ts";
 import { createDocumentConnector, type ParseResult } from "./harness.document.ts";
 import type { PreviousValue, ValueDocument } from "./harness.files.ts";
@@ -12,7 +17,7 @@ const MODEL_PATH = ["env", "ANTHROPIC_MODEL"] as const;
 const DEFAULT_INDENT = "  ";
 const JSON_INDENT = /^([ \t]+)\S/m;
 
-// why: Claude Code reads its gateway from the env block of settings.json; CLAUDE_CONFIG_DIR moves that folder (code.claude.com/docs/en/settings)
+// why: Claude Code reads its gateway from the env block of settings.json and its /model rows from modelPicker; CLAUDE_CONFIG_DIR moves that folder (code.claude.com/docs/en/settings)
 function createClaudeCodeConnector(place: HarnessPlace): HarnessConnector {
   const folder = place.environment.CLAUDE_CONFIG_DIR || path.join(place.homeDirectory, ".claude");
   const connector = createDocumentConnector({
@@ -23,15 +28,10 @@ function createClaudeCodeConnector(place: HarnessPlace): HarnessConnector {
     settingsDirectory: place.settingsDirectory,
     vault: place.vault,
     parse: parseJsonSettings,
-    writesFor: listClaudeWrites,
-    previewText: (request) => {
-      const env = Object.fromEntries(
-        listClaudeWrites(request).map(([keyPath, value]) => [keyPath[1], value]),
-      );
-      const text = JSON.stringify({ env }, null, 2);
-
-      return text;
-    },
+    writesFor: listEnvWrites,
+    listsFor: (request) => [composePickerList(request.models)],
+    isOutdated: (base, target) => isPickerOutdated(base, target.models),
+    previewText: composeClaudePreview,
     addressPath: BASE_URL_PATH,
     modelPath: MODEL_PATH,
     tokenPath: TOKEN_PATH,
@@ -41,8 +41,20 @@ function createClaudeCodeConnector(place: HarnessPlace): HarnessConnector {
   return connector;
 }
 
+// why: the preview is composed without reading the file, so it shows the rows Connect adds; a row of the user's for the same model stays in their place
+function composeClaudePreview(request: HarnessRequest): string {
+  const env = Object.fromEntries(
+    listEnvWrites(request).map(([keyPath, value]) => [keyPath[1], value]),
+  );
+  const rows = composeOfferedRows([], request.models);
+  const preview = rows.length === 0 ? { env } : { env, modelPicker: { options: rows } };
+  const text = JSON.stringify(preview, null, 2);
+
+  return text;
+}
+
 // why: ANTHROPIC_BASE_URL takes the host only, since Claude Code appends /v1/messages itself (docs/wire-contracts.md)
-function listClaudeWrites(request: HarnessRequest): Array<readonly [readonly string[], unknown]> {
+function listEnvWrites(request: HarnessRequest): Array<readonly [readonly string[], unknown]> {
   const writes: Array<readonly [readonly string[], unknown]> = [
     [BASE_URL_PATH, request.address],
     [TOKEN_PATH, request.token],

@@ -5,6 +5,7 @@ import type {
   AutostartState,
   HarnessFile,
   HarnessView,
+  OfferedModel,
   ProviderCheck,
   ProviderSetting,
   RouteSetting,
@@ -27,6 +28,7 @@ type SettingsApi = {
   saveRoutes: (routes: RouteSetting[]) => Promise<ApiResult<SettingsPage>>;
   fetchStatus: () => Promise<ApiResult<StatusPage>>;
   fetchHarnesses: () => Promise<ApiResult<HarnessView[]>>;
+  fetchModels: () => Promise<ApiResult<OfferedModel[]>>;
   previewHarness: (
     harnessId: string,
     model: string | undefined,
@@ -50,6 +52,7 @@ function createSettingsApi(client: ApiClient = createApiClient()): SettingsApi {
     saveRoutes: (routes) => client("PUT", "/api/routes", { routes }),
     fetchStatus: () => client("GET", "/api/status"),
     fetchHarnesses: () => client("GET", "/api/harnesses"),
+    fetchModels: () => client("GET", "/api/models"),
     previewHarness: (harnessId, model) =>
       client("POST", `/api/harnesses/${encodeURIComponent(harnessId)}/preview`, { model }),
     connectHarness: (harnessId, model) =>

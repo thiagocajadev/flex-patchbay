@@ -266,7 +266,16 @@ async function listModels(context: Context, dependencies: ProxyDependencies): Pr
   }
 
   const now = (dependencies.clock ?? Date.now)();
-  const listed = Response.json(buildModelList(loaded.value.settings.routes, now));
+  const listed = Response.json(
+    buildModelList(
+      {
+        routes: loaded.value.settings.routes,
+        registry: buildRegistry(loaded.value),
+        keys: loaded.value.keys,
+      },
+      now,
+    ),
+  );
 
   return listed;
 }

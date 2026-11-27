@@ -27,6 +27,7 @@ const SETTINGS: LoadedSettings = {
   },
 };
 const USER_TURN = [{ role: "user", content: "Hello" }];
+const GROQ_FREE_IDS = ["groq/openai/gpt-oss-120b", "groq/openai/gpt-oss-20b"];
 
 function chatChunk(delta: Record<string, unknown>, finishReason: string | null = null): object {
   const payload = {
@@ -281,7 +282,7 @@ describe("proxy endpoints", () => {
     expect(transport.requests.length).toBe(expectedUpstreamCalls);
   });
 
-  it("lists the route names, without patterns, in a shape both clients accept", async () => {
+  it("lists the route names, without patterns, then the free models a key reaches, in a shape both clients accept", async () => {
     const { proxy } = createProxy({});
 
     const response = await proxy.request(new Request("http://127.0.0.1/v1/models"));
@@ -289,9 +290,14 @@ describe("proxy endpoints", () => {
       data: { id: string }[];
     };
 
-    const expectedIds = ["fast", "gemini"];
+    const expectedIds = ["fast", "gemini", "groq/openai/gpt-oss-120b", "groq/openai/gpt-oss-20b"];
     const actualIds = actualBody.data.map((model) => model.id);
-    const expectedShape = { object: "list", has_more: false, first_id: "fast", last_id: "gemini" };
+    const expectedShape = {
+      object: "list",
+      has_more: false,
+      first_id: "fast",
+      last_id: "groq/openai/gpt-oss-20b",
+    };
 
     expect(actualIds).toEqual(expectedIds);
     expect(actualBody).toMatchObject(expectedShape);
@@ -300,18 +306,38 @@ describe("proxy endpoints", () => {
       type: "model",
       owned_by: "flex-patchbay",
     });
+    expect(actualBody.data[2]).toMatchObject({ display_name: "openai/gpt-oss-120b · Groq" });
+  });
+
+  it("sends a request naming a free model to that provider and model first", async () => {
+    const { proxy, transport, recorder } = createProxy({});
+
+    const response = await proxy.request(
+      post("/v1/chat/completions", { model: "groq/openai/gpt-oss-20b", messages: USER_TURN }),
+    );
+    const actualModels = transport.requests.map(
+      (request) => (JSON.parse(String(request.init.body)) as { model: string }).model,
+    );
+
+    const expectedStatus = 200;
+    const expectedModels = ["openai/gpt-oss-20b"];
+    const expectedAnsweredBy = { provider: "groq", model: "openai/gpt-oss-20b" };
+
+    expect(response.status).toBe(expectedStatus);
+    expect(actualModels).toEqual(expectedModels);
+    expect(recorder.list()[0]?.answeredBy).toEqual(expectedAnsweredBy);
   });
 
   it.each([
-    [[{ model: "*", chain: [{ provider: "groq" }] }], ["auto"]],
+    [[{ model: "*", chain: [{ provider: "groq" }] }], ["auto", ...GROQ_FREE_IDS]],
     [
       [
         { model: "auto", chain: [{ provider: "groq" }] },
         { model: "*", chain: [{ provider: "groq" }] },
       ],
-      ["auto"],
+      ["auto", ...GROQ_FREE_IDS],
     ],
-    [[{ model: "claude-*", chain: [{ provider: "groq" }] }], []],
+    [[{ model: "claude-*", chain: [{ provider: "groq" }] }], GROQ_FREE_IDS],
   ])("lists auto once when a catch-all route exists: %j", async (routes, expectedIds) => {
     const withRoutes: LoadedSettings = { ...SETTINGS, settings: { ...SETTINGS.settings, routes } };
     const { proxy } = createProxy({ settings: { isOk: true, value: withRoutes } });

@@ -1,8 +1,8 @@
 import { useCallback, useState } from "react";
-import type { ApiProblem, HarnessView } from "@/api/api.contract.ts";
+import type { ApiProblem, HarnessView, OfferedModel } from "@/api/api.contract.ts";
 import { useAction, useApi } from "@/api/api.hooks.ts";
 import { settingsApi } from "@/api/settings.service.ts";
-import { chooseInitialModel, listModelChoices, maskToken } from "./harnesses.view.ts";
+import { chooseInitialModel, maskToken } from "./harnesses.view.ts";
 
 type HarnessFeedback =
   | { kind: "connected" }
@@ -11,8 +11,8 @@ type HarnessFeedback =
 
 function useHarnessesVM() {
   const harnesses = useApi(settingsApi.fetchHarnesses);
-  const settings = useApi(settingsApi.fetchSettings);
-  const choices = listModelChoices(settings.data?.routes ?? []);
+  const models = useApi(settingsApi.fetchModels);
+  const choices = models.data ?? [];
   const { replace } = harnesses;
   const replaceView = useCallback(
     (view: HarnessView) =>
@@ -24,16 +24,16 @@ function useHarnessesVM() {
     choices,
     isLoading:
       (harnesses.isLoading && harnesses.data === undefined) ||
-      (settings.isLoading && settings.data === undefined),
+      (models.isLoading && models.data === undefined),
     error:
       harnesses.data === undefined
         ? harnesses.error
-        : settings.data === undefined
-          ? settings.error
+        : models.data === undefined
+          ? models.error
           : undefined,
     reload: () => {
       harnesses.reload();
-      settings.reload();
+      models.reload();
     },
     replaceView,
   };
@@ -76,7 +76,7 @@ function useAccessTokenVM() {
 
 function useHarnessCardVM(
   view: HarnessView,
-  choices: readonly string[],
+  choices: readonly OfferedModel[],
   replaceView: (view: HarnessView) => void,
 ) {
   const [model, setModel] = useState(() => chooseInitialModel(view, choices));

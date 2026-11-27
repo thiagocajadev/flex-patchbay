@@ -97,7 +97,7 @@ describe("validateSections", () => {
       file: FILE,
       key: "providers[0]",
       reason: '"my-proxy" is not a preset, and a custom provider needs baseUrl, keyVariable, tier',
-      fix: "add the missing fields, or use the id of a preset: nvidia-nim, openrouter, groq, mistral, cerebras, cloudflare, google, anthropic",
+      fix: "add the missing fields, or use the id of a preset: nvidia-nim, openrouter, groq, mistral, cerebras, cloudflare, google, zai, google-paid, openai, azure-openai, anthropic",
     };
     const actual = errorOf(parsed);
 

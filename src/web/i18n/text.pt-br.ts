@@ -25,6 +25,12 @@ const TEXT_PT_BR: Record<TextKey, string> = {
   "providers.descriptionFile":
     "Cole uma chave, teste e salve. As chaves salvas vão para o arquivo .env em {folder}, e no máximo os quatro últimos caracteres aparecem de novo.",
   "providers.tierFree": "Plano gratuito",
+  "providers.filterLabel": "Mostrar provedores",
+  "providers.filterFree": "Gratuitos",
+  "providers.filterPaid": "Pagos",
+  "providers.filterAll": "Todos",
+  "providers.groupFree": "Plano gratuito",
+  "providers.groupPaid": "Pagos",
   "providers.tierPaid": "Pago",
   "providers.tierPaidAllowed": "Pago, permitido",
   "providers.keySet": "Chave salva",
@@ -153,6 +159,9 @@ const TEXT_PT_BR: Record<TextKey, string> = {
   "harnesses.notConnected": "Não conectado",
   "harnesses.otherAddress": "Aponta para outro endereço",
   "harnesses.outdatedToken": "Token de acesso antigo",
+  "harnesses.outdatedSetup": "Desatualizado",
+  "harnesses.outdatedSetupHelp":
+    "Uma versão anterior, ou outras rotas e chaves, escreveram este arquivo. Clique em Aplicar de novo para atualizá-lo.",
   "harnesses.tokenTitle": "Token de acesso",
   "harnesses.tokenHelp":
     "O Conectar escreve o token por você. Cole-o como chave de API em qualquer outro harness que apontar para o proxy.",
@@ -164,7 +173,9 @@ const TEXT_PT_BR: Record<TextKey, string> = {
   "harnesses.unreadable": "Arquivo ilegível",
   "harnesses.model": "Modelo",
   "harnesses.modelHelp":
-    "O nome de modelo que o harness pede. Escolha auto para usar a lista Qualquer modelo em Rotas, ou uma rota com nome.",
+    "O nome de modelo que o harness pede. Escolha auto para usar a lista Qualquer modelo em Rotas, uma rota com nome ou um modelo gratuito.",
+  "harnesses.modelRoutes": "Rotas",
+  "harnesses.modelFree": "Modelos gratuitos",
   "harnesses.modelKeep": "Manter a escolha do harness",
   "harnesses.preview": "O que o Conectar escreve",
   "harnesses.connect": "Conectar",
@@ -176,7 +187,7 @@ const TEXT_PT_BR: Record<TextKey, string> = {
   "harnesses.disconnectedDone": "{name} voltou às configurações anteriores.",
   "harnesses.codexRun": "Inicie o Codex com este perfil:",
   "harnesses.noRoutes":
-    "Crie uma rota antes, para o harness pedir um modelo que o proxy saiba responder.",
+    "Crie uma rota, ou salve a chave de um provedor gratuito, para o harness pedir um modelo que o proxy saiba responder.",
   "harnesses.claudeNote":
     "A Anthropic não dá suporte ao Claude Code com outros modelos via gateway, então essa combinação é por sua conta.",
   "status.title": "Status",

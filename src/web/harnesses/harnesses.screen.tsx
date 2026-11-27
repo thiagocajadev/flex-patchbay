@@ -1,5 +1,5 @@
 import { Info } from "lucide-react";
-import type { HarnessView } from "@/api/api.contract.ts";
+import type { HarnessView, OfferedModel } from "@/api/api.contract.ts";
 import { useApi } from "@/api/api.hooks.ts";
 import { settingsApi } from "@/api/settings.service.ts";
 import { Alert } from "@/components/ui/alert.tsx";
@@ -11,7 +11,7 @@ import { Select } from "@/components/ui/select.tsx";
 import { Skeleton } from "@/components/ui/skeleton.tsx";
 import { useText } from "@/i18n/language.context.tsx";
 import { LoadError, LoadingRows, ProblemAlert, ScreenFrame } from "@/shell/screen.frame.tsx";
-import { STATE_LABELS, STATE_TONES } from "./harnesses.view.ts";
+import { groupModelChoices, STATE_LABELS, STATE_TONES } from "./harnesses.view.ts";
 import {
   type HarnessFeedback,
   useAccessTokenVM,
@@ -88,7 +88,7 @@ function AccessTokenCard() {
 
 type HarnessCardProps = {
   view: HarnessView;
-  choices: readonly string[];
+  choices: readonly OfferedModel[];
   replaceView: (view: HarnessView) => void;
 };
 
@@ -98,10 +98,7 @@ function HarnessCard({ view, choices, replaceView }: HarnessCardProps) {
   const selectId = `${view.id}-model`;
   const helpId = `${selectId}-help`;
   const titleId = `${view.id}-title`;
-  const options = [
-    ...(view.needsModel ? [] : [{ value: "", label: text("harnesses.modelKeep") }]),
-    ...choices.map((choice) => ({ value: choice, label: choice })),
-  ];
+  const groups = groupModelChoices(choices);
   const result = (
     <section aria-labelledby={titleId}>
       <Card className="flex flex-col gap-5 p-5">
@@ -124,6 +121,11 @@ function HarnessCard({ view, choices, replaceView }: HarnessCardProps) {
             <p>{view.detail}</p>
           </Alert>
         )}
+        {view.state === "outdated-setup" ? (
+          <Alert tone="warning" title={text("harnesses.outdatedSetup")}>
+            <p>{text("harnesses.outdatedSetupHelp")}</p>
+          </Alert>
+        ) : null}
         {view.id === "claude-code" ? (
           <p className="flex gap-2 text-xs text-muted-foreground">
             <Info aria-hidden className="mt-0.5 size-3.5 flex-none" />
@@ -139,10 +141,15 @@ function HarnessCard({ view, choices, replaceView }: HarnessCardProps) {
               aria-describedby={helpId}
               onChange={(event) => card.chooseModel(event.target.value)}
             >
-              {options.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
+              {view.needsModel ? null : <option value="">{text("harnesses.modelKeep")}</option>}
+              {groups.map((group) => (
+                <optgroup key={group.labelKey} label={text(group.labelKey)}>
+                  {group.models.map((model) => (
+                    <option key={model.id} value={model.id}>
+                      {model.label}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </Select>
             <p id={helpId} className="text-xs text-muted-foreground">
@@ -172,7 +179,9 @@ function HarnessCard({ view, choices, replaceView }: HarnessCardProps) {
             {text(
               card.isConnecting
                 ? "harnesses.connecting"
-                : view.state === "connected" || view.state === "outdated-token"
+                : view.state === "connected" ||
+                    view.state === "outdated-token" ||
+                    view.state === "outdated-setup"
                   ? "harnesses.reconnect"
                   : "harnesses.connect",
             )}
@@ -212,9 +221,15 @@ function HarnessPreview({ harnessId, model }: { harnessId: string; model: string
               {file.file}
             </figcaption>
           ) : null}
-          <pre className="overflow-x-auto rounded-md border border-border bg-muted p-3 font-mono text-xs leading-relaxed">
-            {file.text}
-          </pre>
+          {/* why: a scrolling region must take keyboard focus, or its hidden lines cannot be reached without a mouse */}
+          <section
+            aria-label={file.file}
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: a scroll container needs focus to scroll by keyboard
+            tabIndex={0}
+            className="max-h-64 overflow-auto rounded-md border border-border bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            <pre className="p-3 font-mono text-xs leading-relaxed">{file.text}</pre>
+          </section>
         </figure>
       ))
     );

@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import type { ApiProblem, ProviderCheck, SettingsPage } from "@/api/api.contract.ts";
 import { useAction, useApi } from "@/api/api.hooks.ts";
 import { settingsApi } from "@/api/settings.service.ts";
+import { groupProviderRows, listFilterOptions, type ProviderFilter } from "./providers.filter.ts";
 import {
   addProviderSetting,
   buildCustomProvider,
@@ -42,6 +43,7 @@ const EMPTY_FORM: CustomProviderForm = {
 function useProvidersVM() {
   const settings = useApi(settingsApi.fetchSettings);
   const [openId, setOpenId] = useState<string | undefined>(undefined);
+  const [filter, setFilter] = useState<ProviderFilter>("all");
   const rows: ProviderRowView[] =
     settings.data === undefined ? [] : buildProviderRows(settings.data);
   const customRows = rows.filter((row) => row.isCustom);
@@ -52,6 +54,10 @@ function useProvidersVM() {
   );
   const viewModel = {
     rows,
+    groups: groupProviderRows(rows, filter),
+    filterOptions: listFilterOptions(rows),
+    filter,
+    chooseFilter: setFilter,
     customRows,
     overrides: settings.data?.overrides ?? [],
     isKeychainMissing: settings.data?.storage === "file",

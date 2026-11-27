@@ -1,9 +1,11 @@
 import { Alert } from "@/components/ui/alert.tsx";
 import { Card } from "@/components/ui/card.tsx";
 import { useText } from "@/i18n/language.context.tsx";
+import { cn } from "@/lib/ui.classes.ts";
 import { LoadError, LoadingRows, ScreenFrame } from "@/shell/screen.frame.tsx";
 import { CustomProviders } from "./custom-provider.form.tsx";
 import { ProviderRow } from "./provider.row.tsx";
+import type { FilterOption, ProviderFilter } from "./providers.filter.ts";
 import { useProvidersVM } from "./providers.vm.ts";
 
 function ProvidersScreen({ settingsDirectory }: { settingsDirectory: string | undefined }) {
@@ -34,20 +36,39 @@ function ProvidersScreen({ settingsDirectory }: { settingsDirectory: string | un
           {text("providers.storageFileBody")}
         </Alert>
       ) : null}
-      <Card>
-        <ul className="flex flex-col divide-y divide-border">
-          {viewModel.rows.map((row) => (
-            <ProviderRow
-              key={row.id}
-              row={row}
-              isOpen={viewModel.openId === row.id}
-              onToggle={viewModel.toggle}
-              applyPage={viewModel.applyPage}
-              overrides={viewModel.overrides}
-            />
-          ))}
-        </ul>
-      </Card>
+      <ProviderFilterSwitch
+        options={viewModel.filterOptions}
+        filter={viewModel.filter}
+        onChoose={viewModel.chooseFilter}
+      />
+      {viewModel.groups.map((group) => (
+        <section
+          key={group.key}
+          aria-labelledby={`providers-${group.key}`}
+          className="flex flex-col gap-2"
+        >
+          <h2
+            id={`providers-${group.key}`}
+            className="text-xs font-medium uppercase tracking-wide text-muted-foreground"
+          >
+            {text(group.labelKey)}
+          </h2>
+          <Card>
+            <ul className="flex flex-col divide-y divide-border">
+              {group.rows.map((row) => (
+                <ProviderRow
+                  key={row.id}
+                  row={row}
+                  isOpen={viewModel.openId === row.id}
+                  onToggle={viewModel.toggle}
+                  applyPage={viewModel.applyPage}
+                  overrides={viewModel.overrides}
+                />
+              ))}
+            </ul>
+          </Card>
+        </section>
+      ))}
       <CustomProviders
         rows={viewModel.customRows}
         takenIds={viewModel.rows.map((row) => row.id)}
@@ -60,6 +81,41 @@ function ProvidersScreen({ settingsDirectory }: { settingsDirectory: string | un
     <ScreenFrame title={text("providers.title")} description={description}>
       {body}
     </ScreenFrame>
+  );
+
+  return view;
+}
+
+type FilterSwitchProps = {
+  options: readonly FilterOption[];
+  filter: ProviderFilter;
+  onChoose: (filter: ProviderFilter) => void;
+};
+
+function ProviderFilterSwitch({ options, filter, onChoose }: FilterSwitchProps) {
+  const { text } = useText();
+  const buttons = options.map((option) => (
+    <button
+      key={option.filter}
+      type="button"
+      aria-pressed={option.filter === filter}
+      onClick={() => onChoose(option.filter)}
+      className={cn(
+        "h-8 rounded-sm px-3 text-sm font-medium transition-colors",
+        option.filter === filter
+          ? "bg-card text-foreground shadow-sm dark:bg-zinc-800"
+          : "text-muted-foreground hover:text-foreground",
+      )}
+    >
+      {text(option.labelKey)}
+      <span className="ml-1.5 font-mono text-xs text-muted-foreground">{option.count}</span>
+    </button>
+  ));
+  const view = (
+    <fieldset className="flex">
+      <legend className="sr-only">{text("providers.filterLabel")}</legend>
+      <div className="flex gap-0.5 rounded-md border border-border bg-muted p-0.5">{buttons}</div>
+    </fieldset>
   );
 
   return view;

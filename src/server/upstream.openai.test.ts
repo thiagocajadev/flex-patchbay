@@ -354,4 +354,20 @@ describe("buildChatBody", () => {
 
     expect(actual.messages).toEqual(expectedMessages);
   });
+
+  it.each([
+    ["openai", "max_completion_tokens", "max_tokens"],
+    ["azure-openai", "max_completion_tokens", "max_tokens"],
+    ["groq", "max_tokens", "max_completion_tokens"],
+  ])("names the output limit the way %s expects", (providerId, expectedField, absentField) => {
+    const turn: Message[] = [{ role: "user", content: [{ type: "text", text: "Hi" }] }];
+
+    const actual = buildChatBody(
+      { model: "gpt-6.2-sol", messages: turn, stream: true, maxOutputTokens: 64 },
+      providerId,
+    );
+
+    expect(actual[expectedField]).toBe(64);
+    expect(absentField in actual).toBe(false);
+  });
 });

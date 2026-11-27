@@ -10,8 +10,11 @@ import { readPageFile } from "./app.static.ts";
 import type { InboundProtocol } from "./conversation.contract.ts";
 import { createCooldownTracker } from "./fallback.policy.ts";
 import { createHarnessApi, createHarnessConnectors } from "./harness.api.ts";
+import { createHarnessRefresher, watchSettingsChanges } from "./harness.refresh.ts";
 import { composeProblemResponse } from "./proxy.errors.ts";
+import { loadOfferedModels } from "./proxy.models.ts";
 import { createProxyRoutes } from "./proxy.routes.ts";
+import { watchKeyAdditions } from "./route.autoadd.ts";
 import { createSystemKeychain, type Keychain } from "./secret.keychain.ts";
 import { createSecretVault } from "./secret.vault.ts";
 import { createServiceApi, type ServiceControl } from "./service.api.ts";
@@ -33,6 +36,7 @@ type AppOptions = {
   keychain?: Keychain;
   service?: ServiceControl;
   log?: ServiceLog;
+  refreshesHarnessesOnStart?: boolean;
 };
 
 type ListenOptions = Omit<AppOptions, "address"> & { port: number };
@@ -60,7 +64,35 @@ function createApp(options: AppOptions): Hono {
     keychain: options.keychain ?? createSystemKeychain(),
   });
   const readToken = createTokenReader(vault);
-  const settings = createSettingsService(options.settingsDirectory, options.environment, vault);
+  const plainSettings = createSettingsService(
+    options.settingsDirectory,
+    options.environment,
+    vault,
+  );
+  const connectors = createHarnessConnectors({
+    homeDirectory: options.homeDirectory ?? os.homedir(),
+    settingsDirectory: options.settingsDirectory,
+    vault,
+    platform: process.platform,
+    environment: options.environment ?? process.env,
+  });
+  const refresher = createHarnessRefresher({
+    connectors,
+    readTarget: async () => {
+      const token = await readToken();
+      const target = token.isOk
+        ? {
+            address: options.address,
+            token: token.value,
+            models: await loadOfferedModels(plainSettings.load),
+          }
+        : undefined;
+
+      return target;
+    },
+    log: options.log,
+  });
+  const settings = watchSettingsChanges(watchKeyAdditions(plainSettings), refresher.refresh);
   const cooldowns = createCooldownTracker();
   const recorder = createStatusRecorder();
   const transport = options.transport ?? { fetch };
@@ -110,13 +142,8 @@ function createApp(options: AppOptions): Hono {
     createHarnessApi({
       address: options.address,
       readToken,
-      connectors: createHarnessConnectors({
-        homeDirectory: options.homeDirectory ?? os.homedir(),
-        settingsDirectory: options.settingsDirectory,
-        vault,
-        platform: process.platform,
-        environment: options.environment ?? process.env,
-      }),
+      readOfferedModels: () => loadOfferedModels(settings.load),
+      connectors,
     }),
   );
   app.all("/v1/*", (context) =>
@@ -143,6 +170,11 @@ function createApp(options: AppOptions): Hono {
 
     return failure;
   });
+
+  // why: a file written by an older version or for other routes is brought up to date when the proxy starts, as after any save
+  if (options.refreshesHarnessesOnStart) {
+    void refresher.refresh().catch(() => undefined);
+  }
 
   return app;
 }

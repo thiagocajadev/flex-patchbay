@@ -34,21 +34,31 @@ type ChatToolChoice =
 
 type ChatBody = Record<string, unknown>;
 
-type ChatDialect = { sendsUsageOption: boolean };
+type ChatDialect = {
+  sendsUsageOption: boolean;
+  tokenLimitField: "max_tokens" | "max_completion_tokens";
+};
 
 const TOOL_ERROR_PREFIX = "Error: ";
 const TEXT_SEPARATOR = "\n\n";
 
 // why: NVIDIA's Ultra schema rejects unknown fields, stream_options included (docs/wire-contracts.md)
 const PRESETS_WITHOUT_USAGE_OPTION: ReadonlySet<string> = new Set(["nvidia-nim"]);
+// why: OpenAI deprecated max_tokens for max_completion_tokens, which its reasoning models require; Azure's v1 route follows OpenAI (developers.openai.com/api/reference)
+const PRESETS_WITH_COMPLETION_TOKENS: ReadonlySet<string> = new Set(["openai", "azure-openai"]);
 
 function buildChatBody(request: ConversationRequest, providerId: string): ChatBody {
-  const dialect: ChatDialect = { sendsUsageOption: !PRESETS_WITHOUT_USAGE_OPTION.has(providerId) };
+  const dialect: ChatDialect = {
+    sendsUsageOption: !PRESETS_WITHOUT_USAGE_OPTION.has(providerId),
+    tokenLimitField: PRESETS_WITH_COMPLETION_TOKENS.has(providerId)
+      ? "max_completion_tokens"
+      : "max_tokens",
+  };
   const body: ChatBody = {
     model: request.model,
     messages: buildChatMessages(request),
     stream: true,
-    ...optionalFields(request),
+    ...optionalFields(request, dialect),
   };
 
   if (dialect.sendsUsageOption) {
@@ -58,9 +68,9 @@ function buildChatBody(request: ConversationRequest, providerId: string): ChatBo
   return body;
 }
 
-function optionalFields(request: ConversationRequest): ChatBody {
+function optionalFields(request: ConversationRequest, dialect: ChatDialect): ChatBody {
   const candidates: ChatBody = {
-    max_tokens: request.maxOutputTokens,
+    [dialect.tokenLimitField]: request.maxOutputTokens,
     temperature: request.temperature,
     top_p: request.topP,
     stop: request.stopSequences,

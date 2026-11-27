@@ -17,13 +17,30 @@ type PreviousValue = { isSet: false } | { isSet: true; value: unknown; source?: 
 
 type ManagedValue = { previous: PreviousValue; written: unknown };
 
+// why: a list Connect adds rows to also holds rows of the user, so the record keeps only the rows Connect offered and whether the list existed before
+type ManagedList = { wasSet: boolean; offered: unknown[] };
+
 type HarnessRecord = {
   fileExisted: boolean;
   createdContainers: string[];
   values: Record<string, ManagedValue>;
+  lists?: Record<string, ManagedList>;
 };
 
 type HarnessMemory = Partial<Record<HarnessId, HarnessRecord>>;
+
+type ListWrite = {
+  keyPath: readonly string[];
+  offer: (ownRows: readonly unknown[]) => unknown[];
+};
+
+type ManagedChange = {
+  document: ValueDocument;
+  record: HarnessRecord | undefined;
+  writes: ReadonlyMap<string, unknown>;
+  lists: readonly ListWrite[];
+  fileExisted: boolean;
+};
 
 type ValueDocument = {
   read: (keyPath: readonly string[]) => PreviousValue;
@@ -230,12 +247,8 @@ async function saveMemory(
 }
 
 // why: Disconnect restores what existed before the first Connect, so a value's original is recorded only the first time it is written
-function applyManagedValues(
-  document: ValueDocument,
-  record: HarnessRecord | undefined,
-  writes: ReadonlyMap<string, unknown>,
-  fileExisted: boolean,
-): HarnessRecord {
+function applyManagedValues(change: ManagedChange): HarnessRecord {
+  const { document, record, writes, lists, fileExisted } = change;
   const next: HarnessRecord = {
     fileExisted: record?.fileExisted ?? fileExisted,
     createdContainers: [...(record?.createdContainers ?? [])],
@@ -262,7 +275,48 @@ function applyManagedValues(
     document.write(keyPath, value);
   }
 
-  return next;
+  const managedLists = applyManagedLists(document, record, lists, next.createdContainers);
+  const remembered: HarnessRecord =
+    Object.keys(managedLists).length === 0 ? next : { ...next, lists: managedLists };
+
+  return remembered;
+}
+
+// why: rows the user wrote, before or after Connect, stay where they are; Connect replaces only the rows it offered last time
+function applyManagedLists(
+  document: ValueDocument,
+  record: HarnessRecord | undefined,
+  lists: readonly ListWrite[],
+  createdContainers: string[],
+): Record<string, ManagedList> {
+  const managed: Record<string, ManagedList> = {};
+  const listed = new Set(lists.map((list) => joinPath(list.keyPath)));
+
+  for (const [joined, known] of Object.entries(record?.lists ?? {})) {
+    if (!listed.has(joined)) {
+      restoreList(document, splitPath(joined), known);
+    }
+  }
+
+  for (const list of lists) {
+    const joined = joinPath(list.keyPath);
+    const known = record?.lists?.[joined];
+    const ownRows = listOwnRows(document, list.keyPath, known);
+
+    if (ownRows === undefined) {
+      Object.assign(managed, known === undefined ? {} : { [joined]: known });
+      continue;
+    }
+
+    const offered = list.offer(ownRows);
+    const wasSet = known?.wasSet ?? document.read(list.keyPath).isSet;
+
+    createdContainers.push(...listMissingContainers(document, list.keyPath, createdContainers));
+    writeList(document, list.keyPath, [...ownRows, ...offered], wasSet);
+    managed[joined] = { wasSet, offered };
+  }
+
+  return managed;
 }
 
 function listMissingContainers(
@@ -283,6 +337,10 @@ function listMissingContainers(
 function restoreManagedValues(document: ValueDocument, record: HarnessRecord): void {
   for (const [joined, managed] of Object.entries(record.values)) {
     restoreIfUnchanged(document, joined, managed);
+  }
+
+  for (const [joined, known] of Object.entries(record.lists ?? {})) {
+    restoreList(document, splitPath(joined), known);
   }
 
   const deepestFirst = [...record.createdContainers].sort(
@@ -315,6 +373,76 @@ function restoreIfUnchanged(document: ValueDocument, joined: string, managed: Ma
   document.erase(keyPath);
 }
 
+// why: a list, or a parent of it, that is not the shape the harness documents belongs to the user, and Connect leaves it alone
+function listOwnRows(
+  document: ValueDocument,
+  keyPath: readonly string[],
+  known: ManagedList | undefined,
+): unknown[] | undefined {
+  const hasForeignParent = keyPath
+    .slice(0, -1)
+    .map((_, depth) => document.read(keyPath.slice(0, depth + 1)))
+    .some((found) => found.isSet && !isRecord(found.value));
+  const current = document.read(keyPath);
+
+  if (hasForeignParent || (current.isSet && !Array.isArray(current.value))) {
+    return undefined;
+  }
+
+  const rows: unknown[] = current.isSet && Array.isArray(current.value) ? current.value : [];
+  const ownRows = removeRows(rows, known?.offered ?? []);
+
+  return ownRows;
+}
+
+// why: each offered row removes one matching row, so a row the user copied from Connect's stays
+function removeRows(rows: readonly unknown[], removed: readonly unknown[]): unknown[] {
+  const pending = removed.map((row) => JSON.stringify(row));
+  const kept = rows.filter((row) => {
+    const index = pending.indexOf(JSON.stringify(row));
+
+    if (index === -1) {
+      return true;
+    }
+
+    pending.splice(index, 1);
+
+    return false;
+  });
+
+  return kept;
+}
+
+function writeList(
+  document: ValueDocument,
+  keyPath: readonly string[],
+  rows: readonly unknown[],
+  wasSet: boolean,
+): void {
+  if (rows.length > 0 || wasSet) {
+    document.write(keyPath, rows);
+    return;
+  }
+
+  if (document.read(keyPath).isSet) {
+    document.erase(keyPath);
+  }
+}
+
+function restoreList(
+  document: ValueDocument,
+  keyPath: readonly string[],
+  known: ManagedList,
+): void {
+  const ownRows = listOwnRows(document, keyPath, known);
+
+  if (ownRows === undefined) {
+    return;
+  }
+
+  writeList(document, keyPath, ownRows, known.wasSet);
+}
+
 function joinPath(keyPath: readonly string[]): string {
   const joined = keyPath.join(PATH_SEPARATOR);
 
@@ -337,6 +465,8 @@ export type {
   FileText,
   HarnessMemory,
   HarnessRecord,
+  ListWrite,
+  ManagedList,
   ManagedValue,
   PreviousValue,
   ShapedText,
@@ -349,6 +479,7 @@ export {
   BACKUP_SUFFIX,
   failFile,
   joinPath,
+  listOwnRows,
   readFileText,
   readMemory,
   readShape,

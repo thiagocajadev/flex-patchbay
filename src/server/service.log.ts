@@ -9,6 +9,7 @@ type ServiceLogEvent =
   | "service.restart"
   | "autostart.change"
   | "tray.failed"
+  | "harness.refresh"
   | "request.error";
 
 type ServiceLog = {

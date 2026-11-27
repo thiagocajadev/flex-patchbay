@@ -85,19 +85,33 @@ async function inspectCodex(files: CodexFiles, target: HarnessTarget): Promise<H
   const blockUrl = block === undefined ? undefined : BLOCK_BASE_URL.exec(block)?.[1];
   const isConnected = blockUrl === `${target.address}/v1` && profileText.startsWith(PROFILE_HEADER);
   const hasToken = block?.includes(composeHeaders(target.token)) ?? false;
+  const model = isConnected ? readTomlString(PROFILE_MODEL.exec(profileText)?.[1]) : undefined;
+  const isCurrent = !isConnected || isProfileCurrent(profileText);
+  const connectedState: HarnessView["state"] = isCurrent ? "connected" : "outdated-setup";
   const view: HarnessView = {
     ...base,
     state: isConnected
       ? hasToken
-        ? "connected"
+        ? connectedState
         : "outdated-token"
       : block === undefined
         ? "not-connected"
         : "other-address",
-    model: isConnected ? readTomlString(PROFILE_MODEL.exec(profileText)?.[1]) : undefined,
+    model,
   };
 
   return view;
+}
+
+// why: a profile written before 0.7.0 lacks web_search = "disabled", and every Codex turn fails until Apply again; the model line and lines the user added do not count
+function isProfileCurrent(profileText: string): boolean {
+  const lines = new Set(profileText.split("\n"));
+  const isCurrent = composeProfile("")
+    .split("\n")
+    .filter((line) => line !== "" && !PROFILE_MODEL.test(line))
+    .every((line) => lines.has(line));
+
+  return isCurrent;
 }
 
 function previewCodex(files: CodexFiles, request: HarnessRequest): HarnessFile[] {

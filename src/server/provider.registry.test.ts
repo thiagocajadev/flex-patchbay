@@ -19,7 +19,7 @@ const LOCAL_OLLAMA: Provider = {
 const CLOUDFLARE = PROVIDER_PRESETS.find((preset) => preset.id === "cloudflare") as Provider;
 
 describe("PROVIDER_PRESETS", () => {
-  it("ships the eight presets the backlog names, with unique ids", () => {
+  it("ships the twelve presets, with unique ids", () => {
     const expectedIds = [
       "nvidia-nim",
       "openrouter",
@@ -28,6 +28,10 @@ describe("PROVIDER_PRESETS", () => {
       "cerebras",
       "cloudflare",
       "google",
+      "zai",
+      "google-paid",
+      "openai",
+      "azure-openai",
       "anthropic",
     ];
     const actualIds = PROVIDER_PRESETS.map((preset) => preset.id);

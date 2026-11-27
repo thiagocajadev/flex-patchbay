@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button.tsx";
 import { Card } from "@/components/ui/card.tsx";
 import { Select } from "@/components/ui/select.tsx";
 import { useText } from "@/i18n/language.context.tsx";
+import { ProviderMark } from "@/providers/provider.mark.tsx";
 import { screenHref } from "@/shell/shell.navigation.ts";
 import {
   AUTOMATIC,
@@ -121,6 +122,7 @@ function PriorityRow({ routeKey, entry, position, count, viewModel }: PriorityRo
       >
         {number}
       </span>
+      <ProviderMark id={entry.provider} label={provider?.label ?? entry.provider} />
       <span className="min-w-0 flex-[1_1_8rem] truncate font-medium">
         <span className="sr-only">{text("routes.entryLabel", { position: number })}: </span>
         {provider?.label ?? entry.provider}

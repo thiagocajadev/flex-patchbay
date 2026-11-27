@@ -10,6 +10,7 @@ import type { TextKey } from "@/i18n/text.en.ts";
 import type { TextParams } from "@/i18n/text.format.ts";
 import { cn } from "@/lib/ui.classes.ts";
 import { ProblemAlert } from "@/shell/screen.frame.tsx";
+import { ProviderMark } from "./provider.mark.tsx";
 import type { KeyFieldView, ProviderRowView } from "./providers.view.ts";
 import { CHECK_TITLES, CHECK_TONES, MODEL_LABELS } from "./providers.view.ts";
 import { type KeyFeedback, useKeyFormVM, usePaidGuardVM } from "./providers.vm.ts";
@@ -32,6 +33,7 @@ function ProviderRow({ row, isOpen, onToggle, applyPage, overrides }: ProviderRo
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
         <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-0.5">
           <div className="flex flex-wrap items-center gap-2">
+            <ProviderMark id={row.id} label={row.label} />
             <span className="font-medium">{row.label}</span>
             <code className="font-mono text-xs text-muted-foreground">{row.id}</code>
           </div>

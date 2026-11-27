@@ -24,6 +24,12 @@ const TEXT_EN = {
   "providers.descriptionFile":
     "Paste a key, test it and save it. Saved keys are written to the .env file in {folder}, and at most their last four characters are shown again.",
   "providers.tierFree": "Free tier",
+  "providers.filterLabel": "Show providers",
+  "providers.filterFree": "Free",
+  "providers.filterPaid": "Paid",
+  "providers.filterAll": "All",
+  "providers.groupFree": "Free tier",
+  "providers.groupPaid": "Paid",
   "providers.tierPaid": "Paid",
   "providers.tierPaidAllowed": "Paid, allowed",
   "providers.keySet": "Key saved",
@@ -152,6 +158,9 @@ const TEXT_EN = {
   "harnesses.notConnected": "Not connected",
   "harnesses.otherAddress": "Points to another address",
   "harnesses.outdatedToken": "Old access token",
+  "harnesses.outdatedSetup": "Out of date",
+  "harnesses.outdatedSetupHelp":
+    "An older version, or other routes and keys, wrote this file. Click Apply again to bring it up to date.",
   "harnesses.tokenTitle": "Access token",
   "harnesses.tokenHelp":
     "Connect writes it for you. Paste it as the API key of any other harness you point at the proxy.",
@@ -163,7 +172,9 @@ const TEXT_EN = {
   "harnesses.unreadable": "File cannot be read",
   "harnesses.model": "Model",
   "harnesses.modelHelp":
-    "The model name the harness asks for. Pick auto to use the Any model list on Routes, or a named route.",
+    "The model name the harness asks for. Pick auto to use the Any model list on Routes, a named route, or one free model.",
+  "harnesses.modelRoutes": "Routes",
+  "harnesses.modelFree": "Free models",
   "harnesses.modelKeep": "Keep the harness's own choice",
   "harnesses.preview": "What Connect writes",
   "harnesses.connect": "Connect",
@@ -174,7 +185,8 @@ const TEXT_EN = {
   "harnesses.connectedDone": "{name} now points to the proxy. Restart it to pick up the change.",
   "harnesses.disconnectedDone": "{name} is back to its previous settings.",
   "harnesses.codexRun": "Start Codex with this profile:",
-  "harnesses.noRoutes": "Add a route first, so the harness asks for a model the proxy can answer.",
+  "harnesses.noRoutes":
+    "Add a route, or save a key for a free provider, so the harness asks for a model the proxy can answer.",
   "harnesses.claudeNote":
     "Anthropic does not support Claude Code on other models through a gateway, so this pairing is at your own risk.",
   "status.title": "Status",

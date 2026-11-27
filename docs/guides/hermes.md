@@ -12,7 +12,7 @@ The [Hermes with Claude example](../../examples/hermes-claude/README.md) is a re
 
 ## Connect
 
-On **Harnesses**, open the Hermes card, pick `auto` or a route name under **Model**, and click **Connect**. Connect adds a provider entry under `providers` in Hermes' `config.yaml` and selects it under `model`:
+On **Harnesses**, open the Hermes card, pick `auto`, a route name or a free model under **Model**, and click **Connect**. Connect adds a provider entry under `providers` in Hermes' `config.yaml` and selects it under `model`:
 
 | Key | Value |
 | :-- | :-- |
@@ -26,7 +26,7 @@ This is the Hermes form for a named custom provider, described under "Named Cust
 
 Connect changes only these lines. A value it replaces keeps its quotes, a key it adds goes at the end of its block with the indentation of its neighbours, and a new `providers` block goes at the end of the file; every other byte, comments and spacing included, stays as it was. Before its first change, Connect copies the file to `config.yaml.flex-patchbay.bak` beside it.
 
-To switch routes inside a Hermes session, name the provider and the route: `/model custom:flex-patchbay:nemotron`.
+To switch routes inside a Hermes session, name the provider and the route: `/model custom:flex-patchbay:nemotron`. The picker lists what the proxy offers on `/v1/models`: the route names, `auto`, and each model of a free provider whose key is saved, named `<provider>/<model>`.
 
 **Connected with 0.9.1 or earlier?** Those versions wrote `provider: custom` with `base_url` and `api_key` under `model`. The card then shows **Points to another address**: click **Connect** once. It moves the file to the form above and puts `model.base_url` and `model.api_key` back to what they were before your first Connect.
 

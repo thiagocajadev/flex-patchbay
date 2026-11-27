@@ -54,6 +54,7 @@ async function runService(options: ServiceRunOptions): Promise<RunningService> {
     port: options.port,
     service,
     log: options.log,
+    refreshesHarnessesOnStart: true,
   });
 
   if (!listening.isOk) {

@@ -22,7 +22,8 @@ Sources: `code.claude.com/docs/en/llm-gateway-connect.md`, `/llm-gateway-protoco
 - **Endpoints.**
   - `POST /v1/messages` is required, and arrives as `/v1/messages?beta=true`: route on the path, not the full URL.
   - `POST /v1/messages/count_tokens` is optional; without it Claude Code estimates from characters.
-  - `GET /v1/models?limit=1000` is called only when `CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1`. It has a 3-second timeout, fails on any redirect, sends both auth headers, and keeps only ids containing `claude` or `anthropic`.
+  - `GET /v1/models?limit=1000` is called only when `CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1`. It has a 3-second timeout, fails on any redirect, sends both auth headers, and keeps only ids containing `claude` or `anthropic`. Its rows map only `id`, `display_name` and `description`, so discovery cannot carry route names.
+  - `modelPicker` in user or managed settings (not project or local) adds `/model` rows: `{ options: [{ model, label?, description?, behavesAs? }], replaceBuiltInOptions? }` (2.1.242; `behavesAs` 2.1.257). `behavesAs` names a model the version knows and applies its capabilities and effort defaults; without it, 2.1.283 prints `"<id>" isn't described by this version's model catalog` for a name it does not know. Checked live on 2.1.283: a row with `behavesAs` silences it, a name with no row prints "Claude Code doesn't recognize the model".
   - `HEAD /api/hello` is a startup probe that can be refused safely.
 - **Headers.**
   - `anthropic-version` (currently `2023-06-01`) and `anthropic-beta` arrive. The beta values change between releases, so the proxy keeps no allowlist of them.
@@ -173,7 +174,10 @@ Sources:
 |---|---|---|
 | Groq, Mistral, Cerebras, Google, Anthropic, NVIDIA NIM, custom | `GET /models` (Anthropic: `/v1/models?limit=1000`) with the key, then the same GET without it; see below | the keyed response; Google ids lose a `models/` prefix; Mistral `aliases[]` count |
 | OpenRouter | `GET /key` | `GET /models` (public) |
-| Cloudflare | 1-token streaming completion on the first configured model | that model only; the others stay `unknown` |
+| Cloudflare, Z.ai | 1-token streaming completion on the first configured model | that model only; the others stay `unknown` |
+| OpenAI, Azure OpenAI, Google paid | as the first row | as the first row |
+
+OpenAI and Azure OpenAI receive the output limit as `max_completion_tokens`; every other OpenAI-compatible preset receives `max_tokens`.
 
 The check runs no model where a list exists (fix of 2026-11-25):
 

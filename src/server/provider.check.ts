@@ -44,9 +44,10 @@ const PROBE_OUTPUT_TOKENS = 1;
 const MISSING_ENDPOINT_STATUSES: ReadonlySet<number> = new Set([404, 405]);
 const MALFORMED_LIST_CODE = "MODELS_MALFORMED";
 
-// why: Cloudflare has no list, and OpenRouter has an endpoint made to check a key (docs/wire-contracts.md)
+// why: Cloudflare and Z.ai document no model list, and OpenRouter has an endpoint made to check a key (docs/wire-contracts.md)
 const CHECK_STRATEGIES: ReadonlyMap<string, CheckStrategy> = new Map<string, CheckStrategy>([
   ["cloudflare", "chat"],
+  ["zai", "chat"],
   ["openrouter", "key-endpoint"],
 ]);
 

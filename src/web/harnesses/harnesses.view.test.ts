@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { HarnessView } from "@/api/api.contract.ts";
-import { chooseInitialModel, listModelChoices, maskToken } from "./harnesses.view.ts";
+import type { HarnessView, OfferedModel } from "@/api/api.contract.ts";
+import { chooseInitialModel, groupModelChoices, maskToken } from "./harnesses.view.ts";
 
 const VIEW: HarnessView = {
   id: "codex",
@@ -10,32 +10,43 @@ const VIEW: HarnessView = {
   needsModel: true,
 };
 
+function offered(id: string, kind: OfferedModel["kind"]): OfferedModel {
+  const model: OfferedModel = { id, label: id, description: "", kind };
+
+  return model;
+}
+
 describe("harness model choices", () => {
-  it("offers exact route names, leaves out patterns and adds auto for the catch-all", () => {
-    const routes = [
-      { model: "fast", chain: [] },
-      { model: "claude-*", chain: [] },
-      { model: "*", chain: [] },
-      { model: "smart", chain: [] },
+  it("puts routes and auto under Routes, then free models under their own heading", () => {
+    const models = [
+      offered("fast", "route"),
+      offered("auto", "auto"),
+      offered("groq/openai/gpt-oss-20b", "free"),
     ];
 
-    const expected = ["fast", "smart", "auto"];
-    const actual = listModelChoices(routes);
+    const expected = [
+      { labelKey: "harnesses.modelRoutes", ids: ["fast", "auto"] },
+      { labelKey: "harnesses.modelFree", ids: ["groq/openai/gpt-oss-20b"] },
+    ];
+    const actual = groupModelChoices(models).map((group) => ({
+      labelKey: group.labelKey,
+      ids: group.models.map((model) => model.id),
+    }));
 
     expect(actual).toEqual(expected);
   });
 
-  it("offers no auto without a catch-all route", () => {
-    const routes = [{ model: "claude-*", chain: [] }];
+  it("leaves out a heading with no model", () => {
+    const models = [offered("groq/openai/gpt-oss-20b", "free")];
 
-    const expected: string[] = [];
-    const actual = listModelChoices(routes);
+    const expectedKeys = ["harnesses.modelFree"];
+    const actualKeys = groupModelChoices(models).map((group) => group.labelKey);
 
-    expect(actual).toEqual(expected);
+    expect(actualKeys).toEqual(expectedKeys);
   });
 
-  it("starts on the connected model, else the first route when a model is required", () => {
-    const choices = ["fast", "smart"];
+  it("starts on the connected model, else the first offered one when a model is required", () => {
+    const choices = [offered("fast", "route"), offered("smart", "route")];
 
     const expectedConnected = "smart";
     const expectedRequired = "fast";

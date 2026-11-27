@@ -42,8 +42,8 @@ You need Node.js 24.12 or later and an API key from at least one provider. The [
    It starts the proxy in the background on `http://127.0.0.1:4180`, opens the settings page in your browser and gives the terminal back. You can close the terminal and the browser: harnesses reach the proxy until you stop it or log off. See [Background service](#background-service).
 
 2. On **Providers**, paste a key, click **Test**, and save it.
-3. On **Routes**, put your providers in order under **Any model**. With no route yet, the page proposes every free provider with a key, plus the paid ones you allowed, each on **Automatic (best)**, and writes nothing until you click **Save routes**. Routes for one model name are under **Advanced routes**.
-4. On **Harnesses**, click **Connect** on your harness. Codex and Hermes ask for one model name: pick `auto`, which goes down the **Any model** list. Connect writes the proxy address and the access token into the harness's own settings file and keeps a copy of the file.
+3. On **Routes**, put your providers in order under **Any model**. With no route yet, the page proposes every free provider with a key, plus the paid ones you allowed, each on **Automatic (best)**, and writes nothing until you click **Save routes**. Saving the key of a free provider adds that provider to the end of the list on **Automatic (best)** when it is not there yet, and creates the list when there is no route yet. Routes for one model name are under **Advanced routes**.
+4. On **Harnesses**, click **Connect** on your harness. Codex and Hermes ask for one model name: pick `auto`, which goes down the **Any model** list, a route, or one free model. Connect writes the proxy address and the access token into the harness's own settings file and keeps a copy of the file. After that, the proxy keeps a connected harness up to date by itself when you save keys, providers or routes, and when it starts.
 5. Run the harness as usual. **Status** lists each request, the provider that answered it, and the providers resting after a failure.
 
 Each harness has a guide that shows what Connect writes and how to undo it:
@@ -136,7 +136,7 @@ The proxy speaks the three request formats harnesses use, on these paths:
 | `/v1/messages/count_tokens` | Anthropic token counting | Claude Code |
 | `/v1/chat/completions` | OpenAI Chat Completions | Hermes Agent and most other tools |
 | `/v1/responses` | OpenAI Responses | Codex |
-| `/v1/models` | Model list | Any harness that lists models |
+| `/v1/models` | Model list: the route names, `auto`, and each model of a free provider whose key is saved, as `<provider>/<model>` | Any harness that lists models |
 
 Upstream, it talks to any provider that speaks OpenAI Chat Completions or Anthropic Messages. To use another harness, set its base URL to `http://127.0.0.1:4180/v1` (or `http://127.0.0.1:4180` for Anthropic clients) and paste the access token from **Harnesses** as its API key.
 

@@ -32,7 +32,12 @@ afterEach(async () => {
 });
 
 function listenInMemory(options: ListenOptions): Promise<Listening> {
-  const listening = listenApp({ ...options, environment: {}, keychain: createMemoryKeychain() });
+  const listening = listenApp({
+    ...options,
+    environment: {},
+    homeDirectory: path.join(directory, "home"),
+    keychain: createMemoryKeychain(),
+  });
 
   return listening;
 }

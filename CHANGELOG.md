@@ -8,6 +8,18 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Fixed
 
+## [0.10.0] - 2026-11-26
+
+### Added
+
+- Harnesses see the proxy's models in their own pickers. `/v1/models` lists the route names, `auto`, and each model of a free provider whose key is saved, named `<provider>/<model>` (for example `groq/openai/gpt-oss-20b`). A request that names one goes to that provider and model first, then down the **Any model** list. On the **Harnesses** screen, the model choice is split into **Routes** and **Free models**. Checked live: `nvidia-nim/nvidia/nemotron-3-ultra-550b-a55b` asked from Codex was answered by that model.
+- Claude Code learns those names. Connect adds one `modelPicker` row per offered model to `~/.claude/settings.json`, each with `behavesAs: "claude-sonnet-4-6"`, so `/model` lists the routes and free models and Claude Code 2.1.283 no longer prints that a route "isn't described by this version's model catalog". Rows you wrote stay first, a row of yours for the same model wins, and Disconnect removes only the rows Connect added, including after rows you added by hand. Rows need Claude Code 2.1.257 or later.
+- Connected harnesses stay up to date by themselves. After every save of a key, a provider or the routes, and each time the proxy starts, the proxy rewrites a harness file that points to it with its token but was written for other routes or by an older version, and logs a `harness.refresh` line. A Codex profile written before 0.7.0, without `web_search = "disabled"`, is fixed the same way. The new **Out of date** state, with **Apply again**, shows only when that rewrite could not happen.
+- Saving the key of a free provider puts that provider at the end of the **Any model** list on **Automatic (best)** when it is not there yet, and creates the list when there is no route. Paid providers and providers you removed stay as you left them.
+- Z.ai as a free preset (`zai`): GLM-4.7-Flash, GLM-4.5-Flash and GLM-4.6V-Flash, with `ZAI_API_KEY`. A new account and key need no card. The provider notes give its terms, data use and the US Entity List listing of Zhipu AI. The exact model ids await a live run.
+- Three paid presets, off until you allow paid use: **Google AI Studio (paid)** (`google-paid`, Gemini 4 Neon, Carbon, Argon and 3.1 Pro on the same `GEMINI_API_KEY`), **OpenAI (ChatGPT)** (`openai`, `gpt-6.2-sol` and `gpt-6.2-astra` through the API, not a ChatGPT subscription) and **Microsoft Azure OpenAI** (`azure-openai`, your resource's v1 route, `AZURE_OPENAI_RESOURCE` next to the key). OpenAI and Azure receive the output limit as `max_completion_tokens`. None of the three has been run live yet.
+- The **Providers** screen filters by **Free**, **Paid** and **All**, with a count on each; **All** shows the free providers first and the paid ones below, each in alphabetical order. A small badge with the provider's initials and its own color stands before each name on **Providers** and on the **Any model** list, instead of a logo, which is a trademark. The **What Connect writes** preview scrolls inside a box of fixed height.
+
 ## [0.9.2] - 2026-11-26
 
 ### Fixed

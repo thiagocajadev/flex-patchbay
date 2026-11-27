@@ -18,6 +18,8 @@
 
 - 2026-11-26 Refusals missing from Status: Claude Code's 400 never showed on the Status screen, because `recordRefusal` skipped a body the parser refused (no model known yet) and the guard's 401 ran before any route. Pinned by: `src/server/proxy.routes.test.ts`, "records a body the parser refuses, with the model it names" and "records a body that is not JSON, with no model"; `src/server/app.server.test.ts`, "lists a wrong-token request on Status, but not one from another site".
 
+- 2026-11-26 Claude Code picker rows: the first version took "Connect's rows" as the last written array minus the rows before the first Connect, but the written array also held rows the user added between two Connects, so the third Connect deleted them and Disconnect left every Connect row behind after any hand edit. The fresh-context review found it with 540 green tests. Gotcha: when Connect writes into a list it shares with the user, record what Connect added, never the whole value. Pinned by: `src/server/harness.connectors.test.ts`, "keeps a row the user added after Connect through later Connects and Disconnect" and "removes its rows when no model is offered any more, and is not outdated then".
+
 ## Technical Debt & Risks
 
 - [topic]: [known limitation or fragile area]

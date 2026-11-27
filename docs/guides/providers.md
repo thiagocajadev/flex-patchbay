@@ -1,8 +1,8 @@
 # Provider notes
 
-This page lists the eight providers that flex-patchbay ships as presets: what each free tier allows and what each provider does with the prompts you send. It serves anyone choosing which provider to put first in a chain, and anyone about to send private code through a free tier.
+This page lists the twelve providers that flex-patchbay ships as presets: what each free tier allows and what each provider does with the prompts you send. It serves anyone choosing which provider to put first in a chain, and anyone about to send private code through a free tier.
 
-Every fact below was read on the provider's own pages on **2026-11-22**, and each one links to its source. Free tiers change within months, so check the source before you rely on a number. A fact no official page confirmed is marked **unverified**.
+Every fact below was read on the provider's own pages on **2026-11-22** (Z.ai, the paid Google models, OpenAI and Azure OpenAI on **2026-11-26**), and each one links to its source. Free tiers change within months, so check the source before you rely on a number. A fact no official page confirmed is marked **unverified**.
 
 ## Fundamental concepts
 
@@ -24,6 +24,10 @@ Every fact below was read on the provider's own pages on **2026-11-22**, and eac
 | `cerebras` | paid | No; 5 USD trial after adding a card | No |
 | `cloudflare` | free | 10,000 neurons a day | No |
 | `google` | free | Yes, limits shown in AI Studio | Yes on the free tier, outside the EEA, UK and Switzerland |
+| `zai` | free | Three GLM Flash models, no card; limits shown in the console | Not without your consent, by the API terms |
+| `google-paid` | paid | No; a project with billing and 5 USD prepaid | No, on paid use |
+| `openai` | paid | No | Unverified for this page |
+| `azure-openai` | paid | No | Unverified for this page |
 | `anthropic` | paid | No | No, by default |
 
 ## Sending private code
@@ -75,6 +79,26 @@ Two presets use what you send on their free tier to improve their models: NVIDIA
 **Free tier.** All four preset models are free of charge on the free tier ([pricing](https://aistudio.google.com/docs/pricing)). The numeric limits show only inside AI Studio, and they apply per project, not per key ([rate limits](https://aistudio.google.com/docs/rate-limits)).
 
 **Data use.** On the free tier, Google uses your content to improve its products, human reviewers may read it, and the terms offer no opt-out. Google asks you not to send sensitive, confidential or personal information. Paid use is not used to improve products. In the EEA, the UK and Switzerland, the paid terms apply to free use too ([terms](https://aistudio.google.com/docs/terms)).
+
+## Z.ai (`zai`)
+
+**Free tier.** GLM-4.7-Flash, GLM-4.5-Flash and GLM-4.6V-Flash are free on the API; GLM-5.3-Flash and GLM-4.7-FlashX are paid ([pricing](https://docs.z.ai/guides/overview/pricing)). A new account and key need no card (checked by hand on 2026-11-26). Whether "free" is permanent, the request limits and the exact model ids are unverified: the limits show only in the logged-in console. GLM-4.7-Flash offers a 200K context ([GLM-4.7](https://docs.z.ai/guides/llm/glm-4.7)); the API accepts only `tool_choice: "auto"` ([chat completion](https://docs.z.ai/api-reference/llm/chat-completion)).
+
+**Data use.** The API terms say Z.ai will not use your content to develop or improve its services unless you agree, and that it does not store API content beyond what serving the request needs; no retention period is given. Data is processed mainly in Singapore, the contracting company is Jingsheng Hengxing Technology Pte. Ltd. in Singapore, and the terms follow Singapore law ([privacy](https://docs.z.ai/legal-agreement/privacy-policy), [terms](https://docs.z.ai/legal-agreement/terms-of-use)).
+
+**Before you use it.** The terms forbid access "through unauthorized third-party software"; they do not define it, and Z.ai's own docs show its API in third-party coding tools. Z.ai is the international platform of Zhipu AI, which the US Department of Commerce added to its Entity List on 2025-01-16 (90 FR 4617), a restriction on US export to Zhipu, not on using its API from elsewhere; whether it covers the Singapore company is unverified. Read both before you send company code.
+
+## Google AI Studio, paid models (`google-paid`, paid)
+
+**What it adds.** Gemini 4 Neon, Gemini 4 Carbon, Gemini 4 Argon and Gemini 3.1 Pro Preview, which the free tier does not offer: "Gemini 4 Neon is not available on the Free tier" ([pricing](https://aistudio.google.com/docs/pricing)). The preset uses the same `GEMINI_API_KEY` as `google`, because a key follows the billing of its project ([billing](https://aistudio.google.com/docs/billing)). The project needs a linked billing account and at least 5 USD prepaid; with no balance, requests fail with 402. Whether these models answer through the OpenAI-compatible endpoint is unverified until a live check.
+
+## OpenAI (ChatGPT) (`openai`, paid)
+
+**What it adds.** `gpt-6.2-sol`, the everyday model (2 USD in, 10 USD out per million tokens), then `gpt-6.2-astra`, the most capable (8 and 40). Both support Chat Completions with function calling. `gpt-6.1-terra` and `gpt-6-luna` are left out: Terra's tool calls need the Responses API, and Luna calls tools on Chat Completions only with reasoning off ([models](https://developers.openai.com/api/docs/models)). The proxy names the output limit `max_completion_tokens` for this provider, as OpenAI asks. The API has no free tokens; the "Free" usage tier is a spending cap ([rate limits](https://developers.openai.com/api/docs/guides/rate-limits)). This is the OpenAI API with an API key, not a ChatGPT subscription.
+
+## Microsoft Azure OpenAI (`azure-openai`, paid)
+
+**What it adds.** OpenAI models deployed in your own Azure resource, through the v1 route `https://<resource>.openai.azure.com/openai/v1`, which needs no `api-version` and takes the key as a bearer token ([v1 API](https://learn.microsoft.com/en-us/azure/foundry/openai/api-version-lifecycle), [endpoints](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/endpoints)). Save the resource name as `AZURE_OPENAI_RESOURCE` next to the key. The model is your deployment name; the preset expects deployments named after the models, `gpt-6.2-sol` and `gpt-6.2-astra`, which is Azure's default. Other names go in a custom provider with the same address. Microsoft's own MAI models use another route that takes the key in an `api-key` header, which the proxy does not send, so they are not in the preset.
 
 ## Anthropic (`anthropic`, paid)
 

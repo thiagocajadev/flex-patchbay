@@ -7,6 +7,7 @@ import {
   type ProviderTier,
   resolveConnection,
 } from "./provider.registry.ts";
+import { findFreeModel } from "./route.free.ts";
 
 type ChainEntrySetting = { provider: string; model?: string };
 
@@ -47,7 +48,7 @@ type RouteRequest = {
 const WILDCARD = "*";
 
 function resolveRoute(request: RouteRequest): RouteResult {
-  const route = findRoute(request.routes, request.requestedModel);
+  const route = findRoute(request);
 
   if (route === undefined) {
     const noRoute = failRoute({
@@ -76,14 +77,19 @@ function resolveRoute(request: RouteRequest): RouteResult {
   return resolved;
 }
 
-function findRoute(
-  routes: readonly RouteSetting[],
-  requestedModel: string,
-): RouteSetting | undefined {
+// why: a route's own name wins, then a free model named by the harness, then the longest pattern, so a picked free model is not swallowed by the catch-all
+function findRoute(request: RouteRequest): RouteSetting | undefined {
+  const { routes, requestedModel } = request;
   const exactRoute = routes.find((route) => route.model === requestedModel);
 
   if (exactRoute !== undefined) {
     return exactRoute;
+  }
+
+  const freeRoute = composeFreeRoute(request);
+
+  if (freeRoute !== undefined) {
+    return freeRoute;
   }
 
   const matchingPatterns = routes
@@ -96,6 +102,26 @@ function findRoute(
   );
 
   return longestPattern;
+}
+
+// why: a free model that fails moves on down the Any model list, as every other request does (feat SPEC, Q4)
+function composeFreeRoute(request: RouteRequest): RouteSetting | undefined {
+  const freeModel = findFreeModel(request.registry, request.keys, request.requestedModel);
+
+  if (freeModel === undefined) {
+    return undefined;
+  }
+
+  const catchAll = request.routes.find((route) => route.model === WILDCARD);
+  const freeRoute: RouteSetting = {
+    model: request.requestedModel,
+    chain: [
+      { provider: freeModel.provider.id, model: freeModel.model },
+      ...(catchAll?.chain ?? []),
+    ],
+  };
+
+  return freeRoute;
 }
 
 function selectConfiguredEntries(route: RouteSetting, request: RouteRequest): ResolvedEntry[] {
@@ -213,7 +239,7 @@ function listSkippedEntries(
   request: RouteRequest,
   resolved: readonly ResolvedEntry[],
 ): SkippedEntry[] {
-  const route = findRoute(request.routes, request.requestedModel);
+  const route = findRoute(request);
   const tried = new Set(resolved.map((entry) => `${entry.provider}/${entry.model}`));
   const skipped = expandChain(route?.chain ?? [], request.registry)
     .filter((entry) => !tried.has(`${entry.provider}/${entry.model}`))

@@ -223,4 +223,55 @@ describe("resolveRoute", () => {
 
     expect(actualEntries).toEqual(expectedEntries);
   });
+
+  it("answers a free model id with that provider and model first, then the catch-all chain", () => {
+    const expectedEntries = ["google/gemini-3.5-flash-lite", "groq/openai/gpt-oss-20b"];
+    const resolved = resolveFor("google/gemini-3.5-flash-lite");
+    const actualEntries = resolved.isOk
+      ? resolved.value.map((entry) => `${entry.provider}/${entry.model}`)
+      : [];
+
+    expect(actualEntries).toEqual(expectedEntries);
+  });
+
+  it("keeps a route named like a free model ahead of the free model", () => {
+    const routes: RouteSetting[] = [
+      {
+        model: "google/gemini-3.8-flash",
+        chain: [{ provider: "groq", model: "openai/gpt-oss-120b" }],
+      },
+    ];
+
+    const expectedModel = "openai/gpt-oss-120b";
+    const resolved = resolveRoute({
+      requestedModel: "google/gemini-3.8-flash",
+      routes,
+      registry: presetRegistry(),
+      keys: KEYS,
+      cooldowns: createCooldownTracker(() => NOW),
+    });
+    const actualModel = resolved.isOk ? resolved.value[0]?.model : undefined;
+
+    expect(actualModel).toBe(expectedModel);
+  });
+
+  it.each([
+    ["a provider without a key", "nvidia-nim/nvidia/nemotron-3-ultra-550b-a55b", {}],
+    ["a paid provider", "mistral/mistral-large-4", { MISTRAL_API_KEY: "mis_example" }],
+    ["a model the provider does not list", "groq/llama-9", {}],
+  ])("sends %s to the patterns as before, never to that model", (_, requested, extraKeys) => {
+    const expectedEntries = ["groq/openai/gpt-oss-20b"];
+    const resolved = resolveRoute({
+      requestedModel: requested,
+      routes: ROUTES,
+      registry: presetRegistry(),
+      keys: { ...KEYS, ...extraKeys },
+      cooldowns: createCooldownTracker(() => NOW),
+    });
+    const actualEntries = resolved.isOk
+      ? resolved.value.map((entry) => `${entry.provider}/${entry.model}`)
+      : [];
+
+    expect(actualEntries).toEqual(expectedEntries);
+  });
 });

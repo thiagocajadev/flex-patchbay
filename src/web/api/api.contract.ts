@@ -104,11 +104,16 @@ type HarnessId = "claude-code" | "codex" | "hermes";
 type HarnessState =
   | "connected"
   | "outdated-token"
+  | "outdated-setup"
   | "not-connected"
   | "other-address"
   | "unreadable";
 
 type AccessSession = { token: string };
+
+type OfferedModelKind = "route" | "auto" | "free";
+
+type OfferedModel = { id: string; label: string; description: string; kind: OfferedModelKind };
 
 type HarnessView = {
   id: HarnessId;
@@ -153,6 +158,8 @@ export type {
   KeyStatus,
   KeyStorage,
   ModelStatus,
+  OfferedModel,
+  OfferedModelKind,
   Provider,
   ProviderCheck,
   ProviderSetting,

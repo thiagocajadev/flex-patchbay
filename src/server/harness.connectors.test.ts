@@ -5,11 +5,39 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createHarnessApi, createHarnessConnectors } from "./harness.api.ts";
 import type { HarnessConnector, HarnessId } from "./harness.contract.ts";
 import { saveMemory } from "./harness.files.ts";
+import { createHarnessRefresher, watchSettingsChanges } from "./harness.refresh.ts";
+import type { OfferedModel } from "./proxy.models.ts";
 import { createMemoryKeychain } from "./secret.fixtures.ts";
 import { createSecretVault, type SecretVault } from "./secret.vault.ts";
+import type { SettingsResult } from "./settings.contract.ts";
+import type { SettingsService } from "./settings.service.ts";
 
 const ADDRESS = "http://127.0.0.1:4180";
 const TOKEN = "test-access-token";
+const NO_MODELS: readonly OfferedModel[] = [];
+const ROUTE_MODEL: OfferedModel = {
+  id: "nemotron",
+  label: "nemotron",
+  description: "Route: nvidia-nim",
+  kind: "route",
+};
+const FREE_MODEL: OfferedModel = {
+  id: "groq/openai/gpt-oss-20b",
+  label: "openai/gpt-oss-20b · Groq",
+  description: "Free on Groq",
+  kind: "free",
+};
+
+function pickerRow(offered: OfferedModel): Record<string, string> {
+  const row = {
+    model: offered.id,
+    label: offered.label,
+    description: offered.description,
+    behavesAs: "claude-sonnet-4-6",
+  };
+
+  return row;
+}
 
 let root: string;
 let home: string;
@@ -74,10 +102,19 @@ describe("Claude Code connector", () => {
     );
     const connector = connectorFor("claude-code");
 
-    const connected = await connector.connect({ address: ADDRESS, token: TOKEN, model: undefined });
+    const connected = await connector.connect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: NO_MODELS,
+      model: undefined,
+    });
     const actualSettings = await readJson(file);
     const actualBackup = await readJson(`${file}.flex-patchbay.bak`);
-    const actualView = await connector.inspect({ address: ADDRESS, token: TOKEN });
+    const actualView = await connector.inspect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: NO_MODELS,
+    });
 
     const expectedSettings = {
       theme: "dark",
@@ -101,11 +138,20 @@ describe("Claude Code connector", () => {
     );
     const connector = connectorFor("claude-code");
 
-    await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
-    await connector.connect({ address: ADDRESS, token: TOKEN, model: undefined });
+    await connector.connect({ address: ADDRESS, token: TOKEN, models: NO_MODELS, model: "fast" });
+    await connector.connect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: NO_MODELS,
+      model: undefined,
+    });
     await connector.disconnect(ADDRESS);
     const actualSettings = await readJson(file);
-    const actualView = await connector.inspect({ address: ADDRESS, token: TOKEN });
+    const actualView = await connector.inspect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: NO_MODELS,
+    });
 
     const expectedSettings = { env: { ANTHROPIC_BASE_URL: "https://gateway.example", OTHER: "1" } };
 
@@ -117,7 +163,12 @@ describe("Claude Code connector", () => {
     const connector = connectorFor("claude-code", { CLAUDE_CONFIG_DIR: path.join(home, "custom") });
     const file = path.join(home, "custom", "settings.json");
 
-    await connector.connect({ address: ADDRESS, token: TOKEN, model: undefined });
+    await connector.connect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: NO_MODELS,
+      model: undefined,
+    });
     await connector.disconnect(ADDRESS);
     const actualExists = await fileSystem.access(file).then(
       () => true,
@@ -131,11 +182,21 @@ describe("Claude Code connector", () => {
     const created = await writeHomeFile(".claude/settings.json", '{\n  "theme": "dark"\n}\n');
     const connector = connectorFor("claude-code");
 
-    await connector.connect({ address: ADDRESS, token: TOKEN, model: undefined });
+    await connector.connect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: NO_MODELS,
+      model: undefined,
+    });
     await connector.disconnect(ADDRESS);
     const actualCreated = await readJson(created);
     await fileSystem.writeFile(created, '{\n  "env": {}\n}\n');
-    await connector.connect({ address: ADDRESS, token: TOKEN, model: undefined });
+    await connector.connect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: NO_MODELS,
+      model: undefined,
+    });
     await connector.disconnect(ADDRESS);
     const actualKept = await readJson(created);
 
@@ -152,8 +213,13 @@ describe("Claude Code connector", () => {
     const file = await writeHomeFile(".claude/settings.json", original);
     const connector = connectorFor("claude-code");
 
-    await connector.connect({ address: ADDRESS, token: TOKEN, model: undefined });
-    await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
+    await connector.connect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: NO_MODELS,
+      model: undefined,
+    });
+    await connector.connect({ address: ADDRESS, token: TOKEN, models: NO_MODELS, model: "fast" });
     await connector.disconnect(ADDRESS);
     const actualBackup = await fileSystem.readFile(`${file}.flex-patchbay.bak`, "utf8");
     const actualRestored = await fileSystem.readFile(file, "utf8");
@@ -167,7 +233,12 @@ describe("Claude Code connector", () => {
     const file = await writeHomeFile(".claude/settings.json", original);
     const connector = connectorFor("claude-code");
 
-    await connector.connect({ address: ADDRESS, token: TOKEN, model: undefined });
+    await connector.connect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: NO_MODELS,
+      model: undefined,
+    });
     const actualConnected = await fileSystem.readFile(file, "utf8");
     await connector.disconnect(ADDRESS);
     const actualRestored = await fileSystem.readFile(file, "utf8");
@@ -183,7 +254,12 @@ describe("Claude Code connector", () => {
     );
     const connector = connectorFor("claude-code");
 
-    await connector.connect({ address: ADDRESS, token: TOKEN, model: undefined });
+    await connector.connect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: NO_MODELS,
+      model: undefined,
+    });
     const connected = (await readJson(file)) as { env: Record<string, string> };
     connected.env.ANTHROPIC_BASE_URL = "https://new.example";
     await fileSystem.writeFile(file, JSON.stringify(connected));
@@ -202,11 +278,17 @@ describe("Claude Code connector", () => {
     );
     const connector = connectorFor("claude-code");
 
-    await connector.connect({ address: ADDRESS, token: TOKEN, model: undefined });
+    await connector.connect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: NO_MODELS,
+      model: undefined,
+    });
     await fileSystem.writeFile(path.join(settingsDirectory, "secrets.enc"), "{ trunc");
     const actualConnect = await connector.connect({
       address: ADDRESS,
       token: TOKEN,
+      models: NO_MODELS,
       model: "fast",
     });
     const actualDisconnect = await connector.disconnect(ADDRESS);
@@ -223,7 +305,12 @@ describe("Claude Code connector", () => {
     await fileSystem.writeFile(path.join(settingsDirectory, "harnesses.json"), "{ trunc");
     const connector = connectorFor("claude-code");
 
-    const actual = await connector.connect({ address: ADDRESS, token: TOKEN, model: undefined });
+    const actual = await connector.connect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: NO_MODELS,
+      model: undefined,
+    });
 
     expect(actual.isOk).toBe(false);
   });
@@ -250,7 +337,7 @@ describe("Claude Code connector", () => {
     await fileSystem.writeFile(legacy, JSON.stringify(record));
     const connector = connectorFor("claude-code");
 
-    await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
+    await connector.connect({ address: ADDRESS, token: TOKEN, models: NO_MODELS, model: "fast" });
     const hasLegacy = await fileSystem.stat(legacy).then(
       () => true,
       () => false,
@@ -279,19 +366,202 @@ describe("Claude Code connector", () => {
     await writeHomeFile(".claude/settings.json", "{}");
     const connector = connectorFor("claude-code");
 
-    await connector.connect({ address: "http://127.0.0.1:4300", token: TOKEN, model: undefined });
-    const actual = await connector.inspect({ address: ADDRESS, token: TOKEN });
+    await connector.connect({
+      address: "http://127.0.0.1:4300",
+      token: TOKEN,
+      models: NO_MODELS,
+      model: undefined,
+    });
+    const actual = await connector.inspect({ address: ADDRESS, token: TOKEN, models: NO_MODELS });
 
     expect(actual.state).toBe("other-address");
+  });
+
+  it("adds a picker row per offered model after the user's own rows, and Disconnect gives the file back byte for byte", async () => {
+    const ownRow = { model: "nemotron", label: "My Nemotron" };
+    const original = `${JSON.stringify({ modelPicker: { options: [ownRow] }, theme: "dark" }, null, 2)}\n`;
+    const file = await writeHomeFile(".claude/settings.json", original);
+    const connector = connectorFor("claude-code");
+    const models = [ROUTE_MODEL, FREE_MODEL];
+
+    await connector.connect({ address: ADDRESS, token: TOKEN, models, model: undefined });
+    const actualSettings = (await readJson(file)) as { modelPicker: unknown };
+    const actualView = await connector.inspect({ address: ADDRESS, token: TOKEN, models });
+    await connector.disconnect(ADDRESS);
+    const actualRestored = await fileSystem.readFile(file, "utf8");
+
+    const expectedPicker = { options: [ownRow, pickerRow(FREE_MODEL)] };
+
+    expect(actualSettings.modelPicker).toEqual(expectedPicker);
+    expect(actualView.state).toBe("connected");
+    expect(actualRestored).toBe(original);
+  });
+
+  it("marks rows written for other models as outdated, and Apply again replaces only its own rows", async () => {
+    const ownRow = { model: "my-gateway-model" };
+    const file = await writeHomeFile(
+      ".claude/settings.json",
+      JSON.stringify({ modelPicker: { options: [ownRow] } }),
+    );
+    const connector = connectorFor("claude-code");
+    const later = [FREE_MODEL];
+
+    await connector.connect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: [ROUTE_MODEL],
+      model: undefined,
+    });
+    const actualStale = await connector.inspect({ address: ADDRESS, token: TOKEN, models: later });
+    await connector.connect({ address: ADDRESS, token: TOKEN, models: later, model: undefined });
+    const actualCurrent = await connector.inspect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: later,
+    });
+    const actualSettings = (await readJson(file)) as { modelPicker: unknown };
+
+    const expectedPicker = { options: [ownRow, pickerRow(FREE_MODEL)] };
+
+    expect(actualStale.state).toBe("outdated-setup");
+    expect(actualCurrent.state).toBe("connected");
+    expect(actualSettings.modelPicker).toEqual(expectedPicker);
+  });
+
+  it("shows a file connected before the picker rows as outdated, and removes the rows it added on Disconnect", async () => {
+    const file = await writeHomeFile(".claude/settings.json", JSON.stringify({ theme: "dark" }));
+    const connector = connectorFor("claude-code");
+    const models = [ROUTE_MODEL];
+
+    await connector.connect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: NO_MODELS,
+      model: undefined,
+    });
+    const actualBefore = await connector.inspect({ address: ADDRESS, token: TOKEN, models });
+    await connector.connect({ address: ADDRESS, token: TOKEN, models, model: undefined });
+    const actualAfter = await connector.inspect({ address: ADDRESS, token: TOKEN, models });
+    await connector.disconnect(ADDRESS);
+    const actualSettings = await readJson(file);
+
+    const expectedSettings = { theme: "dark" };
+
+    expect(actualBefore.state).toBe("outdated-setup");
+    expect(actualAfter.state).toBe("connected");
+    expect(actualSettings).toEqual(expectedSettings);
+  });
+
+  it("keeps a row the user added after Connect through later Connects and Disconnect", async () => {
+    const firstRow = { model: "first" };
+    const addedRow = { model: "added-by-hand" };
+    const file = await writeHomeFile(
+      ".claude/settings.json",
+      JSON.stringify({ modelPicker: { options: [firstRow] } }),
+    );
+    const connector = connectorFor("claude-code");
+    const request = { address: ADDRESS, token: TOKEN, models: [ROUTE_MODEL], model: undefined };
+
+    await connector.connect(request);
+    const edited = (await readJson(file)) as { modelPicker: { options: unknown[] } };
+    edited.modelPicker.options.push(addedRow);
+    await fileSystem.writeFile(file, JSON.stringify(edited, null, 2));
+    await connector.connect(request);
+    await connector.connect(request);
+    const actualConnected = (await readJson(file)) as { modelPicker: unknown };
+    await connector.disconnect(ADDRESS);
+    const actualDisconnected = (await readJson(file)) as { modelPicker: unknown };
+
+    const expectedConnected = { options: [firstRow, addedRow, pickerRow(ROUTE_MODEL)] };
+    const expectedDisconnected = { options: [firstRow, addedRow] };
+
+    expect(actualConnected.modelPicker).toEqual(expectedConnected);
+    expect(actualDisconnected.modelPicker).toEqual(expectedDisconnected);
+  });
+
+  it("removes its rows when no model is offered any more, and is not outdated then", async () => {
+    const ownRow = { model: "mine" };
+    const file = await writeHomeFile(
+      ".claude/settings.json",
+      JSON.stringify({ modelPicker: { options: [ownRow] } }),
+    );
+    const connector = connectorFor("claude-code");
+
+    await connector.connect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: [ROUTE_MODEL],
+      model: undefined,
+    });
+    await connector.connect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: NO_MODELS,
+      model: undefined,
+    });
+    const actualSettings = (await readJson(file)) as { modelPicker: unknown };
+    const actualView = await connector.inspect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: NO_MODELS,
+    });
+
+    const expectedPicker = { options: [ownRow] };
+
+    expect(actualSettings.modelPicker).toEqual(expectedPicker);
+    expect(actualView.state).toBe("connected");
+  });
+
+  it.each([
+    ["a modelPicker that is not an object", { modelPicker: true }],
+    ["options that are not a list", { modelPicker: { options: { mine: 1 } } }],
+  ])("leaves %s alone, and Disconnect gives the file back byte for byte", async (_, settings) => {
+    const original = `${JSON.stringify(settings, null, 2)}\n`;
+    const file = await writeHomeFile(".claude/settings.json", original);
+    const connector = connectorFor("claude-code");
+    const target = { address: ADDRESS, token: TOKEN, models: [ROUTE_MODEL] };
+
+    await connector.connect({ ...target, model: undefined });
+    const actualView = await connector.inspect(target);
+    await connector.disconnect(ADDRESS);
+    const actualRestored = await fileSystem.readFile(file, "utf8");
+
+    expect(actualView.state).toBe("connected");
+    expect(actualRestored).toBe(original);
+  });
+
+  it("previews the picker rows next to the env block", () => {
+    const connector = connectorFor("claude-code");
+
+    const actualPreview = connector.preview({
+      address: ADDRESS,
+      token: "••••oken",
+      models: [ROUTE_MODEL],
+      model: undefined,
+    });
+    const actualText = JSON.parse(actualPreview[0]?.text ?? "{}") as { modelPicker: unknown };
+
+    const expectedPicker = { options: [pickerRow(ROUTE_MODEL)] };
+
+    expect(actualText.modelPicker).toEqual(expectedPicker);
   });
 
   it("refuses a settings file that is not valid JSON and leaves it untouched", async () => {
     const file = await writeHomeFile(".claude/settings.json", "{ broken");
     const connector = connectorFor("claude-code");
 
-    const connected = await connector.connect({ address: ADDRESS, token: TOKEN, model: undefined });
+    const connected = await connector.connect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: NO_MODELS,
+      model: undefined,
+    });
     const actualText = await fileSystem.readFile(file, "utf8");
-    const actualView = await connector.inspect({ address: ADDRESS, token: TOKEN });
+    const actualView = await connector.inspect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: NO_MODELS,
+    });
 
     const expectedText = "{ broken";
 
@@ -324,7 +594,7 @@ describe("Hermes connector", () => {
     const file = await writeHomeFile(".hermes/config.yaml", HERMES_LIKE_CONFIG);
     const connector = connectorFor("hermes");
 
-    await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
+    await connector.connect({ address: ADDRESS, token: TOKEN, models: NO_MODELS, model: "fast" });
     const actualConnected = await fileSystem.readFile(file, "utf8");
     await connector.disconnect(ADDRESS);
     const actualRestored = await fileSystem.readFile(file, "utf8");
@@ -362,9 +632,13 @@ describe("Hermes connector", () => {
     );
     const connector = connectorFor("hermes");
 
-    await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
+    await connector.connect({ address: ADDRESS, token: TOKEN, models: NO_MODELS, model: "fast" });
     const actualText = await fileSystem.readFile(file, "utf8");
-    const actualView = await connector.inspect({ address: ADDRESS, token: TOKEN });
+    const actualView = await connector.inspect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: NO_MODELS,
+    });
 
     expect(actualText).toContain("# my settings");
     expect(actualText).toContain("provider: custom:flex-patchbay");
@@ -382,7 +656,7 @@ describe("Hermes connector", () => {
     );
     const connector = connectorFor("hermes");
 
-    await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
+    await connector.connect({ address: ADDRESS, token: TOKEN, models: NO_MODELS, model: "fast" });
     await connector.disconnect(ADDRESS);
     const actualText = await fileSystem.readFile(file, "utf8");
 
@@ -396,7 +670,7 @@ describe("Hermes connector", () => {
     const file = await writeHomeFile(".hermes/config.yaml", original);
     const connector = connectorFor("hermes");
 
-    await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
+    await connector.connect({ address: ADDRESS, token: TOKEN, models: NO_MODELS, model: "fast" });
     const actualConnected = await fileSystem.readFile(file, "utf8");
     await connector.disconnect(ADDRESS);
     const actualRestored = await fileSystem.readFile(file, "utf8");
@@ -429,10 +703,18 @@ describe("Hermes connector", () => {
     });
     const connector = connectorFor("hermes");
 
-    const actualBefore = await connector.inspect({ address: ADDRESS, token: TOKEN });
-    await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
+    const actualBefore = await connector.inspect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: NO_MODELS,
+    });
+    await connector.connect({ address: ADDRESS, token: TOKEN, models: NO_MODELS, model: "fast" });
     const actualMigrated = await fileSystem.readFile(file, "utf8");
-    const actualAfter = await connector.inspect({ address: ADDRESS, token: TOKEN });
+    const actualAfter = await connector.inspect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: NO_MODELS,
+    });
     await connector.disconnect(ADDRESS);
     const actualRestored = await fileSystem.readFile(file, "utf8");
 
@@ -462,9 +744,14 @@ describe("Hermes connector", () => {
     const actualConnect = await connector.connect({
       address: ADDRESS,
       token: TOKEN,
+      models: NO_MODELS,
       model: "fast",
     });
-    const actualView = await connector.inspect({ address: ADDRESS, token: TOKEN });
+    const actualView = await connector.inspect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: NO_MODELS,
+    });
     await connector.disconnect(ADDRESS);
     const actualRestored = await fileSystem.readFile(file, "utf8");
 
@@ -479,10 +766,20 @@ describe("Hermes connector", () => {
     const connector = connectorFor("hermes");
 
     const aliasFile = await writeHomeFile(".hermes/config.yaml", aliased);
-    const actualAlias = await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
+    const actualAlias = await connector.connect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: NO_MODELS,
+      model: "fast",
+    });
     const actualAliasText = await fileSystem.readFile(aliasFile, "utf8");
     await writeHomeFile(".hermes/config.yaml", scalarEntry);
-    const actualScalar = await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
+    const actualScalar = await connector.connect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: NO_MODELS,
+      model: "fast",
+    });
 
     const expectedAliasHint = "alias";
     const expectedScalarHint = "not a mapping";
@@ -495,7 +792,12 @@ describe("Hermes connector", () => {
   it("requires a model", async () => {
     const connector = connectorFor("hermes");
 
-    const actual = await connector.connect({ address: ADDRESS, token: TOKEN, model: " " });
+    const actual = await connector.connect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: NO_MODELS,
+      model: " ",
+    });
 
     expect(actual.isOk).toBe(false);
   });
@@ -509,13 +811,17 @@ describe("Codex connector", () => {
     );
     const connector = connectorFor("codex");
 
-    await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
+    await connector.connect({ address: ADDRESS, token: TOKEN, models: NO_MODELS, model: "fast" });
     const actualConfig = await fileSystem.readFile(config, "utf8");
     const actualProfile = await fileSystem.readFile(
       path.join(home, ".codex", "flex-patchbay.config.toml"),
       "utf8",
     );
-    const actualView = await connector.inspect({ address: ADDRESS, token: TOKEN });
+    const actualView = await connector.inspect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: NO_MODELS,
+    });
 
     expect(
       actualConfig.startsWith('model = "gpt-5.5"\n\n[tui]\ntheme = "dark"\n\n# >>> flex-patchbay'),
@@ -533,7 +839,7 @@ describe("Codex connector", () => {
   it("turns off the hosted web search the proxy cannot run", async () => {
     const connector = connectorFor("codex");
 
-    await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
+    await connector.connect({ address: ADDRESS, token: TOKEN, models: NO_MODELS, model: "fast" });
 
     const expectedLine = 'web_search = "disabled"';
     const actualProfile = await fileSystem.readFile(
@@ -544,13 +850,50 @@ describe("Codex connector", () => {
     expect(actualProfile.split("\n")).toContain(expectedLine);
   });
 
+  it("shows a profile written before 0.7.0 as outdated, and Apply again brings it up to date", async () => {
+    const connector = connectorFor("codex");
+    const profile = path.join(home, ".codex", "flex-patchbay.config.toml");
+    const target = { address: ADDRESS, token: TOKEN, models: NO_MODELS };
+
+    await connector.connect({ ...target, model: "fast" });
+    const written = await fileSystem.readFile(profile, "utf8");
+    await fileSystem.writeFile(profile, written.replace('web_search = "disabled"\n', ""));
+    const actualOld = await connector.inspect(target);
+    await connector.connect({ ...target, model: "fast" });
+    const actualNew = await connector.inspect(target);
+
+    expect(actualOld.state).toBe("outdated-setup");
+    expect(actualNew.state).toBe("connected");
+  });
+
+  it("keeps a profile with a line the user added, or a model line they rewrote, as connected", async () => {
+    const connector = connectorFor("codex");
+    const profile = path.join(home, ".codex", "flex-patchbay.config.toml");
+    const target = { address: ADDRESS, token: TOKEN, models: NO_MODELS };
+
+    await connector.connect({ ...target, model: "fast" });
+    const written = await fileSystem.readFile(profile, "utf8");
+    await fileSystem.writeFile(
+      profile,
+      `${written.replace('model = "fast"', "model = 'fast' # mine")}model_reasoning_effort = "low"\n`,
+    );
+    const actualView = await connector.inspect(target);
+
+    expect(actualView.state).toBe("connected");
+  });
+
   it("removes the block and the profile on Disconnect, leaving the rest as it was", async () => {
     const original = 'model = "gpt-5.5"\n\n[tui]\ntheme = "dark"\n';
     const config = await writeHomeFile(".codex/config.toml", original);
     const connector = connectorFor("codex");
 
-    await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
-    await connector.connect({ address: "http://127.0.0.1:4300", token: TOKEN, model: "fast" });
+    await connector.connect({ address: ADDRESS, token: TOKEN, models: NO_MODELS, model: "fast" });
+    await connector.connect({
+      address: "http://127.0.0.1:4300",
+      token: TOKEN,
+      models: NO_MODELS,
+      model: "fast",
+    });
     await connector.disconnect(ADDRESS);
     const actualConfig = await fileSystem.readFile(config, "utf8");
     const actualProfileExists = await fileSystem
@@ -574,7 +917,12 @@ describe("Codex connector", () => {
       const config = await writeHomeFile(".codex/config.toml", text);
       const connector = connectorFor("codex");
 
-      const actual = await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
+      const actual = await connector.connect({
+        address: ADDRESS,
+        token: TOKEN,
+        models: NO_MODELS,
+        model: "fast",
+      });
       const actualText = await fileSystem.readFile(config, "utf8");
 
       expect(actual.isOk).toBe(false);
@@ -586,7 +934,12 @@ describe("Codex connector", () => {
     await writeHomeFile(".codex/config.toml", '[model_providers.ollama]\nbase_url = "x"\n');
     const connector = connectorFor("codex");
 
-    const actual = await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
+    const actual = await connector.connect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: NO_MODELS,
+      model: "fast",
+    });
 
     expect(actual.isOk).toBe(true);
   });
@@ -600,8 +953,10 @@ describe("Codex connector", () => {
 
     for (const original of [withoutNewline, windows]) {
       await writeHomeFile(".codex/config.toml", original);
-      await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
-      results.push((await connector.inspect({ address: ADDRESS, token: TOKEN })).state);
+      await connector.connect({ address: ADDRESS, token: TOKEN, models: NO_MODELS, model: "fast" });
+      results.push(
+        (await connector.inspect({ address: ADDRESS, token: TOKEN, models: NO_MODELS })).state,
+      );
       await connector.disconnect(ADDRESS);
       results.push(await fileSystem.readFile(config, "utf8"));
     }
@@ -615,7 +970,7 @@ describe("Codex connector", () => {
     const connector = connectorFor("codex");
     const config = path.join(home, ".codex", "config.toml");
 
-    await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
+    await connector.connect({ address: ADDRESS, token: TOKEN, models: NO_MODELS, model: "fast" });
     await connector.disconnect(ADDRESS);
     const actualConfigExists = await fileSystem.access(config).then(
       () => true,
@@ -625,6 +980,7 @@ describe("Codex connector", () => {
     const actualForeign = await connector.connect({
       address: ADDRESS,
       token: TOKEN,
+      models: NO_MODELS,
       model: "fast",
     });
 
@@ -636,8 +992,12 @@ describe("Codex connector", () => {
     const codexHome = path.join(root, "codex-home");
     const connector = connectorFor("codex", { CODEX_HOME: codexHome });
 
-    await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
-    const actualView = await connector.inspect({ address: ADDRESS, token: TOKEN });
+    await connector.connect({ address: ADDRESS, token: TOKEN, models: NO_MODELS, model: "fast" });
+    const actualView = await connector.inspect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: NO_MODELS,
+    });
 
     expect(actualView.files[0]).toBe(path.join(codexHome, "config.toml"));
     expect(actualView.state).toBe("connected");
@@ -649,6 +1009,7 @@ describe("harness API", () => {
     const api = createHarnessApi({
       address: ADDRESS,
       readToken: async () => ({ isOk: true as const, value: TOKEN }),
+      readOfferedModels: async () => [ROUTE_MODEL],
       connectors: createHarnessConnectors({
         homeDirectory: home,
         settingsDirectory,
@@ -661,6 +1022,7 @@ describe("harness API", () => {
     const listed = (await (await api.request("/api/harnesses")).json()) as {
       data: { id: string }[];
     };
+    const offered = (await (await api.request("/api/models")).json()) as { data: unknown };
     const connected = await api.request("/api/harnesses/hermes/connect", {
       method: "POST",
       body: JSON.stringify({ model: "fast" }),
@@ -674,8 +1036,10 @@ describe("harness API", () => {
 
     const expectedIds = ["claude-code", "codex", "hermes"];
     const actualIds = listed.data.map((harness) => harness.id);
+    const expectedOffered = [ROUTE_MODEL];
 
     expect(actualIds).toEqual(expectedIds);
+    expect(offered.data).toEqual(expectedOffered);
     expect(connectedBody.data.state).toBe("connected");
     expect(unknown.status).toBe(404);
     expect(multiline.status).toBe(400);
@@ -685,6 +1049,7 @@ describe("harness API", () => {
     const api = createHarnessApi({
       address: ADDRESS,
       readToken: async () => ({ isOk: true as const, value: TOKEN }),
+      readOfferedModels: async () => [],
       connectors: createHarnessConnectors({
         homeDirectory: home,
         settingsDirectory,
@@ -726,10 +1091,23 @@ describe("access token in harness files", () => {
     async (id) => {
       const connector = connectorFor(id);
 
-      await connector.connect({ address: ADDRESS, token: "old-token", model: "fast" });
-      const actualOld = await connector.inspect({ address: ADDRESS, token: TOKEN });
-      await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
-      const actualNew = await connector.inspect({ address: ADDRESS, token: TOKEN });
+      await connector.connect({
+        address: ADDRESS,
+        token: "old-token",
+        models: NO_MODELS,
+        model: "fast",
+      });
+      const actualOld = await connector.inspect({
+        address: ADDRESS,
+        token: TOKEN,
+        models: NO_MODELS,
+      });
+      await connector.connect({ address: ADDRESS, token: TOKEN, models: NO_MODELS, model: "fast" });
+      const actualNew = await connector.inspect({
+        address: ADDRESS,
+        token: TOKEN,
+        models: NO_MODELS,
+      });
 
       expect(actualOld.state).toBe("outdated-token");
       expect(actualNew.state).toBe("connected");
@@ -739,7 +1117,7 @@ describe("access token in harness files", () => {
   it("writes the token as a bearer header in the Codex provider block", async () => {
     const connector = connectorFor("codex");
 
-    await connector.connect({ address: ADDRESS, token: TOKEN, model: "fast" });
+    await connector.connect({ address: ADDRESS, token: TOKEN, models: NO_MODELS, model: "fast" });
     const actualConfig = await fileSystem.readFile(
       path.join(home, ".codex", "config.toml"),
       "utf8",
@@ -763,8 +1141,8 @@ describe("harness record in the vault", () => {
     const hermes = connectorFor("hermes");
 
     await Promise.all([
-      claude.connect({ address: ADDRESS, token: TOKEN, model: undefined }),
-      hermes.connect({ address: ADDRESS, token: TOKEN, model: "fast" }),
+      claude.connect({ address: ADDRESS, token: TOKEN, models: NO_MODELS, model: undefined }),
+      hermes.connect({ address: ADDRESS, token: TOKEN, models: NO_MODELS, model: "fast" }),
     ]);
     const disconnected = await hermes.disconnect(ADDRESS);
     const actualHermes = await fileSystem.readFile(hermesFile, "utf8");
@@ -772,5 +1150,71 @@ describe("harness record in the vault", () => {
     expect(disconnected.isOk).toBe(true);
     expect(actualHermes).toContain("api_key: orig-hermes-key");
     expect(actualHermes).not.toContain(TOKEN);
+  });
+});
+
+describe("harness refresh", () => {
+  it("rewrites an outdated harness with the model it had, and leaves the others alone", async () => {
+    const file = path.join(home, ".claude", "settings.json");
+    const claudeCode = connectorFor("claude-code");
+    const models = [ROUTE_MODEL];
+    const connectors = createHarnessConnectors({
+      homeDirectory: home,
+      settingsDirectory,
+      vault,
+      platform: "linux",
+      environment: {},
+    });
+
+    await claudeCode.connect({ address: ADDRESS, token: TOKEN, models: NO_MODELS, model: "fast" });
+    const refresher = createHarnessRefresher({
+      connectors,
+      readTarget: async () => ({ address: ADDRESS, token: TOKEN, models }),
+    });
+    const actualRefreshed = await refresher.refresh();
+    const actualSettings = (await readJson(file)) as {
+      env: Record<string, string>;
+      modelPicker: unknown;
+    };
+    const actualCodexExists = await fileSystem.access(path.join(home, ".codex")).then(
+      () => true,
+      () => false,
+    );
+
+    const expectedRefreshed = ["claude-code"];
+    const expectedPicker = { options: [pickerRow(ROUTE_MODEL)] };
+
+    expect(actualRefreshed).toEqual(expectedRefreshed);
+    expect(actualSettings.env.ANTHROPIC_MODEL).toBe("fast");
+    expect(actualSettings.modelPicker).toEqual(expectedPicker);
+    expect(actualCodexExists).toBe(false);
+  });
+
+  it("refreshes after a save that worked, and never after one that failed", async () => {
+    let refreshes = 0;
+    const failed: SettingsResult<undefined> = {
+      isOk: false,
+      error: { file: "x", reason: "y", fix: "z" },
+    };
+    const settings = watchSettingsChanges(
+      {
+        load: async () => failed,
+        read: async () => failed,
+        setKey: async () => ({ isOk: true, value: undefined }),
+        removeKey: async () => failed,
+        saveProviders: async () => failed,
+        saveRoutes: async () => failed,
+      } as unknown as SettingsService,
+      async () => {
+        refreshes += 1;
+      },
+    );
+
+    await settings.setKey("GROQ_API_KEY", "gsk");
+    await settings.removeKey("GROQ_API_KEY");
+
+    const expectedRefreshes = 1;
+
+    expect(refreshes).toBe(expectedRefreshes);
   });
 });

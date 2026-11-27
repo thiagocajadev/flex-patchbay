@@ -16,12 +16,14 @@ import type {
 } from "./harness.contract.ts";
 import { createHermesConnector } from "./harness.hermes.ts";
 import { isRecord } from "./inbound.contract.ts";
+import type { OfferedModel } from "./proxy.models.ts";
 import { maskSecret } from "./secret.redact.ts";
 
 type HarnessApiDependencies = {
   connectors: readonly HarnessConnector[];
   address: string;
   readToken: TokenReader;
+  readOfferedModels: () => Promise<OfferedModel[]>;
 };
 
 type TargetResult = { isOk: true; value: HarnessTarget } | { isOk: false; response: Response };
@@ -51,6 +53,7 @@ function createHarnessApi(dependencies: HarnessApiDependencies): Hono {
   const api = new Hono();
 
   api.get("/api/harnesses", (context) => listHarnesses(context, dependencies));
+  api.get("/api/models", () => listOffered(dependencies));
   api.post("/api/harnesses/:id/preview", (context) =>
     withConnector(context, dependencies, "harnesses.preview", async (connector, request) =>
       composeSuccess(
@@ -110,7 +113,15 @@ async function listHarnesses(
   return listed;
 }
 
-// why: Connect writes the access token into each harness, and inspect compares it to tell an outdated file
+// why: the page offers the same names the proxy lists on /v1/models, so a harness never asks for one the proxy cannot route
+async function listOffered(dependencies: HarnessApiDependencies): Promise<Response> {
+  const models = await dependencies.readOfferedModels();
+  const listed = composeSuccess("models.read", models);
+
+  return listed;
+}
+
+// why: Connect writes the access token and the offered models into each harness, and inspect compares both to tell an outdated file
 async function readTarget(
   context: Context,
   dependencies: HarnessApiDependencies,
@@ -132,7 +143,11 @@ async function readTarget(
 
   const target: TargetResult = {
     isOk: true,
-    value: { address: dependencies.address, token: token.value },
+    value: {
+      address: dependencies.address,
+      token: token.value,
+      models: await dependencies.readOfferedModels(),
+    },
   };
 
   return target;

@@ -116,6 +116,46 @@ const PROVIDER_PRESETS: readonly Provider[] = [
     models: ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen"],
     tier: "free",
   },
+  // why: only the Flash models are free on the API, and GLM-5.3-Flash is paid (docs.z.ai/guides/overview/pricing, 2026-11-26); the lowercase ids follow the paid models' pattern and await a live check
+  {
+    id: "zai",
+    label: "Z.ai",
+    protocol: "openai-chat",
+    baseUrl: "https://api.z.ai/api/paas/v4",
+    keyVariable: "ZAI_API_KEY",
+    models: ["glm-4.7-flash", "glm-4.5-flash", "glm-4.6v-flash"],
+    tier: "free",
+  },
+  // why: the paid Gemini models need a project with billing; the same key reaches them, so this preset shares GEMINI_API_KEY with the free one (aistudio.google.com/docs/pricing and /billing, 2026-11-26)
+  {
+    id: "google-paid",
+    label: "Google AI Studio (paid)",
+    protocol: "openai-chat",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+    keyVariable: "GEMINI_API_KEY",
+    models: ["gemini-4-neon", "gemini-4-carbon", "gemini-4-argon", "gemini-3.1-pro-preview"],
+    tier: "paid",
+  },
+  // why: the everyday model leads so a paid fallback costs less; gpt-6.1-terra and gpt-6-luna are left out because their tool calls need the Responses API or no reasoning (developers.openai.com/api/docs/models, 2026-11-26)
+  {
+    id: "openai",
+    label: "OpenAI (ChatGPT)",
+    protocol: "openai-chat",
+    baseUrl: "https://api.openai.com/v1",
+    keyVariable: "OPENAI_API_KEY",
+    models: ["gpt-6.2-sol", "gpt-6.2-astra"],
+    tier: "paid",
+  },
+  // why: the v1 route needs no api-version and takes the key as a bearer token; the model is a deployment name, which Azure defaults to the model name (learn.microsoft.com/en-us/azure/foundry/openai/api-version-lifecycle)
+  {
+    id: "azure-openai",
+    label: "Microsoft Azure OpenAI",
+    protocol: "openai-chat",
+    baseUrl: "https://{AZURE_OPENAI_RESOURCE}.openai.azure.com/openai/v1",
+    keyVariable: "AZURE_OPENAI_API_KEY",
+    models: ["gpt-6.2-sol", "gpt-6.2-astra"],
+    tier: "paid",
+  },
   {
     id: "anthropic",
     label: "Anthropic",

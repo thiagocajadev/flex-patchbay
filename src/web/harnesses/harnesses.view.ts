@@ -1,15 +1,13 @@
-import type { HarnessState, HarnessView, RouteSetting } from "@/api/api.contract.ts";
+import type { HarnessState, HarnessView, OfferedModel } from "@/api/api.contract.ts";
 import type { BadgeProps } from "@/components/ui/badge.tsx";
 import type { TextKey } from "@/i18n/text.en.ts";
 
-const WILDCARD_SUFFIX = "*";
-const CATCH_ALL = "*";
-// why: the proxy lists this name when a catch-all route exists, and any name reaches that route (Routes screen SPEC)
-const AUTO_MODEL = "auto";
+type ModelGroup = { labelKey: TextKey; models: OfferedModel[] };
 
 const STATE_LABELS: Readonly<Record<HarnessState, TextKey>> = {
   connected: "harnesses.connected",
   "outdated-token": "harnesses.outdatedToken",
+  "outdated-setup": "harnesses.outdatedSetup",
   "not-connected": "harnesses.notConnected",
   "other-address": "harnesses.otherAddress",
   unreadable: "harnesses.unreadable",
@@ -18,25 +16,27 @@ const STATE_LABELS: Readonly<Record<HarnessState, TextKey>> = {
 const STATE_TONES: Readonly<Record<HarnessState, NonNullable<BadgeProps["tone"]>>> = {
   connected: "success",
   "outdated-token": "warning",
+  "outdated-setup": "warning",
   "not-connected": "neutral",
   "other-address": "warning",
   unreadable: "destructive",
 };
 
-// why: a harness must ask for a name the proxy can route, so the choices are the exact route names, plus auto for the catch-all
-function listModelChoices(routes: readonly RouteSetting[]): string[] {
-  const names = routes.map((route) => route.model);
-  const autoNames = names.includes(CATCH_ALL) ? [AUTO_MODEL] : [];
-  const choices = [
-    ...new Set([...names.filter((model) => !model.endsWith(WILDCARD_SUFFIX)), ...autoNames]),
+// why: the server offers the names it can route, routes first, so the page shows them under two headings and never builds its own list
+function groupModelChoices(models: readonly OfferedModel[]): ModelGroup[] {
+  const groups: ModelGroup[] = [
+    { labelKey: "harnesses.modelRoutes", models: models.filter((model) => model.kind !== "free") },
+    { labelKey: "harnesses.modelFree", models: models.filter((model) => model.kind === "free") },
   ];
+  const filled = groups.filter((group) => group.models.length > 0);
 
-  return choices;
+  return filled;
 }
 
-function chooseInitialModel(view: HarnessView, choices: readonly string[]): string {
-  const current = view.model !== undefined && choices.includes(view.model) ? view.model : undefined;
-  const initial = current ?? (view.needsModel ? (choices[0] ?? "") : "");
+function chooseInitialModel(view: HarnessView, choices: readonly OfferedModel[]): string {
+  const ids = choices.map((choice) => choice.id);
+  const current = view.model !== undefined && ids.includes(view.model) ? view.model : undefined;
+  const initial = current ?? (view.needsModel ? (ids[0] ?? "") : "");
 
   return initial;
 }
@@ -50,4 +50,5 @@ function maskToken(token: string): string {
   return masked;
 }
 
-export { chooseInitialModel, listModelChoices, maskToken, STATE_LABELS, STATE_TONES };
+export type { ModelGroup };
+export { chooseInitialModel, groupModelChoices, maskToken, STATE_LABELS, STATE_TONES };

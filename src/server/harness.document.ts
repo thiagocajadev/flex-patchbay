@@ -11,7 +11,9 @@ import {
   applyShape,
   failFile,
   type HarnessMemory,
+  type HarnessRecord,
   joinPath,
+  type ListWrite,
   readFileText,
   readMemory,
   readShape,
@@ -31,6 +33,15 @@ type ParseResult = { isOk: true; value: ParsedDocument } | { isOk: false; reason
 
 type LoadedDocument = { document: ParsedDocument; shape: TextShape; existed: boolean };
 
+type WriteBase = { values: ValueDocument; record: HarnessRecord | undefined };
+
+type DocumentState = {
+  isConnected: boolean;
+  hasToken: boolean;
+  hasRecord: boolean;
+  isOutdated: boolean;
+};
+
 type DocumentHarness = {
   id: HarnessId;
   name: string;
@@ -40,6 +51,8 @@ type DocumentHarness = {
   vault: SecretVault;
   parse: (text: string | undefined) => ParseResult;
   writesFor: (request: HarnessRequest) => ReadonlyArray<readonly [readonly string[], unknown]>;
+  listsFor?: (request: HarnessRequest) => readonly ListWrite[];
+  isOutdated?: (base: WriteBase, target: HarnessTarget) => boolean;
   previewText: (request: HarnessRequest) => string;
   addressPath: readonly string[];
   modelPath: readonly string[];
@@ -83,31 +96,36 @@ async function inspectDocument(spec: DocumentHarness, target: HarnessTarget): Pr
   }
 
   const memory = await readMemory(spec.settingsDirectory, spec.vault);
-  const hasRecord = memory.isOk && memory.value[spec.id] !== undefined;
+  const record = memory.isOk ? memory.value[spec.id] : undefined;
   const values = loaded.value.document.values;
   const current = values.read(spec.addressPath);
   const model = values.read(spec.modelPath);
   const token = values.read(spec.tokenPath);
   const isConnected = current.isSet && current.value === spec.addressFor(target.address);
   const hasToken = token.isSet && token.value === target.token;
+  const isOutdated =
+    isConnected && hasToken && (spec.isOutdated?.({ values, record }, target) ?? false);
   const view: HarnessView = {
     ...base,
-    state: describeDocumentState(isConnected, hasToken, hasRecord),
+    state: describeDocumentState({
+      isConnected,
+      hasToken,
+      hasRecord: record !== undefined,
+      isOutdated,
+    }),
     model: isConnected && model.isSet && typeof model.value === "string" ? model.value : undefined,
   };
 
   return view;
 }
 
-// why: a file Connect wrote before Epic 6 points here with the old placeholder, which the access guard now refuses
-function describeDocumentState(
-  isConnected: boolean,
-  hasToken: boolean,
-  hasRecord: boolean,
-): HarnessView["state"] {
+// why: a file Connect wrote before Epic 6 points here with the old placeholder, which the access guard now refuses; one written for older routes or by an older Connect needs Apply again
+function describeDocumentState(document: DocumentState): HarnessView["state"] {
+  const { isConnected, hasToken, hasRecord, isOutdated } = document;
+  const connectedState: HarnessView["state"] = isOutdated ? "outdated-setup" : "connected";
   const state: HarnessView["state"] = isConnected
     ? hasToken
-      ? "connected"
+      ? connectedState
       : "outdated-token"
     : hasRecord
       ? "other-address"
@@ -147,7 +165,13 @@ async function connectDocument(
   const writes = new Map(
     spec.writesFor(request).map(([keyPath, value]) => [joinPath(keyPath), value]),
   );
-  const remembered = applyManagedValues(loaded.document.values, record, writes, loaded.existed);
+  const remembered = applyManagedValues({
+    document: loaded.document.values,
+    record,
+    writes,
+    lists: spec.listsFor?.(request) ?? [],
+    fileExisted: loaded.existed,
+  });
   const written = await writeHarnessFile(
     spec.file,
     applyShape(loaded.document.serialize(), loaded.shape),
@@ -261,5 +285,5 @@ async function loadDocument(spec: DocumentHarness): Promise<SettingsResult<Loade
   return loaded;
 }
 
-export type { DocumentHarness, ParsedDocument, ParseResult };
+export type { DocumentHarness, ParsedDocument, ParseResult, WriteBase };
 export { createDocumentConnector };

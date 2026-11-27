@@ -48,6 +48,8 @@
   --warning-line: oklch(88% 0.08 75);
   --info-ink: oklch(40% 0.12 250);
   --info-line: oklch(90% 0.06 250);
+  --mark-fill: 93% 0.04;
+  --mark-ink: 40% 0.12;
 
   --radius: 0.5rem;
   color-scheme: light;
@@ -83,6 +85,8 @@
   --warning-line: oklch(38% 0.07 75);
   --info-ink: oklch(82% 0.08 250);
   --info-line: oklch(38% 0.07 250);
+  --mark-fill: 28% 0.05;
+  --mark-ink: 84% 0.09;
   color-scheme: dark;
 }
 
@@ -151,5 +155,12 @@
   :focus-visible {
     outline: 2px solid var(--color-ring);
     outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .provider-mark {
+    background-color: oklch(var(--mark-fill) var(--mark-hue));
+    color: oklch(var(--mark-ink) var(--mark-hue));
   }
 }
