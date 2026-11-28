@@ -3,7 +3,6 @@ import type { ApiProblem, ServerFacts } from "@/api/api.contract.ts";
 import { useAction, useApi } from "@/api/api.hooks.ts";
 import { settingsApi } from "@/api/settings.service.ts";
 import { Badge } from "@/components/ui/badge.tsx";
-import { Button } from "@/components/ui/button.tsx";
 import { Card } from "@/components/ui/card.tsx";
 import { Switch } from "@/components/ui/switch.tsx";
 import { useText } from "@/i18n/language.context.tsx";
@@ -19,13 +18,11 @@ import {
 const REFRESH_MS = 2000;
 // why: the tray and the CLI can change the autostart entry too; reading it every few seconds would run the registry query as often
 const SERVICE_REFRESH_MS = 10_000;
-const PAGE_SIZE = 25;
 const ROW_GRID = "md:grid md:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1.4fr)_6rem_4.5rem] md:gap-4";
 
 function StatusScreen() {
   const { text, language } = useText();
   const status = useApi(settingsApi.fetchStatus, REFRESH_MS);
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const requests = buildRequestRows(status.data?.requests ?? [], language);
   const cooldowns = buildCooldownRows(status.data?.cooldowns ?? [], language);
   const body =
@@ -38,26 +35,6 @@ function StatusScreen() {
         {status.error === undefined ? null : (
           <ProblemAlert problem={status.error} title={text("state.loadFailed")} />
         )}
-        <section aria-labelledby="cooldowns-title" className="flex flex-col gap-3">
-          <h2 id="cooldowns-title" className="text-base font-semibold">
-            {text("status.cooldowns")}
-          </h2>
-          {cooldowns.length === 0 ? (
-            <p className="text-muted-foreground">{text("status.cooldownsEmpty")}</p>
-          ) : (
-            <ul className="flex flex-wrap gap-2">
-              {cooldowns.map((cooldown) => (
-                <li key={cooldown.key}>
-                  <Badge tone="warning" className="gap-1.5 py-1">
-                    <span className="font-mono">{cooldown.provider}</span>
-                    <span>{cooldown.model ?? text("status.wholeProvider")}</span>
-                    <span>{text("status.until", { time: cooldown.until })}</span>
-                  </Badge>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
         <section aria-labelledby="requests-title" className="flex flex-col gap-3">
           <h2 id="requests-title" className="text-base font-semibold">
             {text("status.requests")}
@@ -78,29 +55,43 @@ function StatusScreen() {
                 <span>{text("status.result")}</span>
                 <span className="text-right">{text("status.duration")}</span>
               </div>
-              <ul className="flex flex-col divide-y divide-border">
-                {requests.slice(0, visibleCount).map((row) => (
+              <ul
+                aria-labelledby="requests-title"
+                className="flex max-h-[32rem] flex-col divide-y divide-border overflow-y-auto"
+              >
+                {requests.map((row) => (
                   <RequestItem key={row.id} row={row} />
                 ))}
               </ul>
             </Card>
           )}
-          {requests.length > visibleCount ? (
-            <div>
-              <Button onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}>
-                {text("status.showMore", {
-                  count: Math.min(PAGE_SIZE, requests.length - visibleCount),
-                })}
-              </Button>
-            </div>
-          ) : null}
+        </section>
+        <section aria-labelledby="cooldowns-title" className="flex flex-col gap-3">
+          <h2 id="cooldowns-title" className="text-base font-semibold">
+            {text("status.cooldowns")}
+          </h2>
+          {cooldowns.length === 0 ? (
+            <p className="text-muted-foreground">{text("status.cooldownsEmpty")}</p>
+          ) : (
+            <ul className="flex flex-wrap gap-2">
+              {cooldowns.map((cooldown) => (
+                <li key={cooldown.key}>
+                  <Badge tone="warning" className="gap-1.5 py-1">
+                    <span className="font-mono">{cooldown.provider}</span>
+                    <span>{cooldown.model ?? text("status.wholeProvider")}</span>
+                    <span>{text("status.until", { time: cooldown.until })}</span>
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       </>
     );
   const view = (
     <ScreenFrame title={text("status.title")} description={text("status.description")}>
-      <ServiceSection />
       {body}
+      <ServiceSection />
     </ScreenFrame>
   );
 

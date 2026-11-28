@@ -54,6 +54,77 @@ describe("failureFromResponse", () => {
     expect(actual.failure).toEqual(expected);
   });
 
+  it.each([
+    [
+      "OpenAI's 429 with no credits left, as seen on 2026-11-28",
+      429,
+      {
+        error: {
+          message:
+            "You have no credits remaining. Add credits to continue using the API at https://platform.openai.com/settings/organization/billing/.",
+        },
+      },
+    ],
+    [
+      "OpenAI's 429 insufficient_quota code",
+      429,
+      {
+        error: {
+          message: "You exceeded your current quota, please check your plan and billing details.",
+          type: "insufficient_quota",
+          code: "insufficient_quota",
+        },
+      },
+    ],
+    [
+      "Anthropic's 400 with a credit balance too low, as seen on 2026-11-28",
+      400,
+      {
+        type: "error",
+        error: {
+          type: "invalid_request_error",
+          message:
+            "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.",
+        },
+      },
+    ],
+  ])("reads %s as 402, an account out of credit", async (_, status, body) => {
+    const response = jsonResponse(status, body);
+
+    const expected = { kind: "http", status: 402 };
+    const actual = await failureFromResponse(response, CONTEXT);
+
+    expect(actual.failure).toEqual(expected);
+  });
+
+  it.each([
+    [
+      "Gemini's free-tier 429, worded like a quota",
+      429,
+      {
+        error: {
+          code: 429,
+          message:
+            "You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits.",
+          status: "RESOURCE_EXHAUSTED",
+        },
+      },
+    ],
+    [
+      "an ordinary 400",
+      400,
+      { type: "error", error: { type: "invalid_request_error", message: "max_tokens: too large" } },
+    ],
+  ])("keeps %s at its own status", async (_, status, body) => {
+    const response = jsonResponse(status, body);
+
+    const expectedStatus = status;
+    const actual = await failureFromResponse(response, CONTEXT);
+    const actualStatus = actual.failure.kind === "http" ? actual.failure.status : undefined;
+
+    expect(actualStatus).toBe(expectedStatus);
+  });
+
   it("leaves another provider's per-model daily limit to the model", async () => {
     const response = jsonResponse(429, {
       error: {

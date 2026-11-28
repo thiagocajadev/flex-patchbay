@@ -34,7 +34,7 @@ function createFakeClock(start: number): { clock: () => number; advance: (ms: nu
 describe("classifyFailure", () => {
   it.each([
     [{ kind: "http", status: 429 }, "rate_limited"],
-    [{ kind: "http", status: 402 }, "auth"],
+    [{ kind: "http", status: 402 }, "billing"],
     [{ kind: "http", status: 401 }, "auth"],
     [{ kind: "http", status: 403 }, "auth"],
     [{ kind: "http", status: 404 }, "model_not_found"],

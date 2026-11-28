@@ -149,6 +149,7 @@ Sources:
 - **Output limit:** `max_tokens` on every preset. It is the one name NVIDIA and Mistral accept, and OpenRouter, Cerebras and Cloudflare GLM take it as an alias. Google's choice is **unverified**.
 - **Usage:** `stream_options: {include_usage: true}` on every preset except NVIDIA NIM, whose Ultra schema rejects unknown fields. Without usage the canonical counts are zero.
 - **Reasoning:** a canonical `effort` becomes top-level `reasoning_effort`, which every preset documents or accepts. `budgetTokens` has no portable field and is dropped.
+  - **OpenAI refuses tools on Chat Completions for both preset models** (seen 2026-11-28 through the proxy). `gpt-6.2-sol` and `gpt-6.2-astra` answer 400 "Function tools with reasoning_effort are not supported for <model> in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'." with an effort sent and with none sent, since the model's default effort counts. Sending `"none"` answers 400 "'reasoning_effort' does not support 'none' with this model. Supported values are: 'low', 'medium', 'high', and 'xhigh'." A request without tools answers. Agent turns on these models need the Responses API.
 - **Reasoning in the stream:** the client reads `delta.reasoning_content`, `delta.reasoning`, and Mistral's `thinking` chunks inside an array `delta.content`.
 - **Tools:**
   - `tool_choice` is `auto`, `none`, `required` or `{type:"function", function:{name}}`; every documented preset accepts these.
@@ -166,6 +167,7 @@ Sources:
   - Google's 400 "Please pass a valid API key" becomes 401.
   - Cloudflare's codes 5007 (no such model), 5028 (deprecated) and 5035 (paid plan required) become 404, so only that entry cools down, not the whole provider.
   - NVIDIA's 202 ("poll for the result") and any other 2xx except 200 become 503.
+  - An account out of credit becomes 402, which rests the whole provider as `billing`: any 4xx whose code is `insufficient_quota` or whose message says "no credits remaining" or "credit balance is too low". The message "exceeded your current quota" stays out: Gemini words an ordinary rate limit (429 `RESOURCE_EXHAUSTED`) that way. Seen on 2026-11-28: OpenAI answered 429 "You have no credits remaining. Add credits to continue using the API…", and Anthropic answered 400 `invalid_request_error` "Your credit balance is too low to access the Anthropic API…", not the 402 `billing_error` its docs list. **Unverified:** the `code` OpenAI sends with the first message; `insufficient_quota` is the documented one.
 - **Error bodies the summary reads:**
   - `{error:{message}}` (OpenAI form)
   - `[{error:{...}}]` (Google on a stream)

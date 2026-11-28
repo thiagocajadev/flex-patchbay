@@ -49,6 +49,7 @@ const UNKNOWN_AUTOSTART: AutostartView = { kind: "unknown" };
 const SINCE_FORMAT: Intl.DateTimeFormatOptions = { dateStyle: "short", timeStyle: "short" };
 const REASON_LABELS: Readonly<Record<FailureClass, TextKey>> = {
   rate_limited: "status.reasonRateLimited",
+  billing: "status.reasonBilling",
   auth: "status.reasonAuth",
   model_not_found: "status.reasonModelNotFound",
   server: "status.reasonServer",

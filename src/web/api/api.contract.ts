@@ -67,6 +67,7 @@ type ProviderCheck = {
 type FailureClass =
   | "rate_limited"
   | "auth"
+  | "billing"
   | "model_not_found"
   | "server"
   | "network"

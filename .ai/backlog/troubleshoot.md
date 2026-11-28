@@ -24,6 +24,8 @@
 
 - 2026-11-28 Flaky CLI test on Linux: ubuntu-latest / Node 26 failed with ENOTEMPTY on `rmSync` of the test's settings folder, while Node 24 passed on the same commit. The test removed the folder right after `child.kill()`, which on Linux only sends SIGTERM, so the server could still write files into it. Gotcha: a test that spawns a process awaits its `exit` event before removing anything that process writes to. Pinned by: `src/server/cli.start.test.ts`, "starts the server in the foreground and prints its loopback address".
 
+- 2026-11-28 Out of credit read as a rate limit: OpenAI answered 429 "You have no credits remaining" and Anthropic 400 "Your credit balance is too low" (not the 402 `billing_error` its docs list), so the proxy rested OpenAI's model for 1 minute and never rested Anthropic, and Status said "rate limited" and "request refused". Gotchas: classify by message as well as by status; "You exceeded your current quota" is also Gemini's ordinary 429 wording, so it must not mean out of credit; Status keeps each attempt's `detail` in `/api/status` even where the page shows only the reason, which is where the real bodies came from. Pinned by: `src/server/upstream.failure.test.ts`, "reads %s as 402, an account out of credit" (three cases) and "keeps %s at its own status" (Gemini's 429, an ordinary 400); `src/server/fallback.policy.test.ts`, "classifies {"kind":"http","status":402} as billing".
+
 ## Technical Debt & Risks
 
 - [topic]: [known limitation or fragile area]

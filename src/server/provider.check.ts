@@ -1,5 +1,5 @@
 import type { ConversationRequest, UpstreamProtocol } from "./conversation.contract.ts";
-import { classifyFailure } from "./fallback.policy.ts";
+import { classifyFailure, type FailureClass } from "./fallback.policy.ts";
 import { readPath, readString } from "./json.read.ts";
 import { mergeFreeModels, readFreeToolModels } from "./provider.freelist.ts";
 import { type KeyProof, proveKeyBeyondList } from "./provider.keycheck.ts";
@@ -46,6 +46,8 @@ type ModelList =
   | { isOk: true; ids: ReadonlySet<string>; entries: readonly unknown[] }
   | ({ isOk: false } & UpstreamError);
 
+// why: a key on an account out of credit cannot answer either, and the detail names the credit (fix SPEC, decision 1)
+const REJECTED_KEY_CLASSES: ReadonlySet<FailureClass> = new Set(["auth", "billing"]);
 const OPENAI_MODELS_PATH = "/models";
 const ANTHROPIC_MODELS_PATH = "/v1/models?limit=1000";
 const OPENROUTER_KEY_PATH = "/key";
@@ -381,7 +383,7 @@ function reportFailure(provider: Provider, error: UpstreamError): ProviderCheck 
     return slow;
   }
 
-  const isRejected = classifyFailure(error.failure) === "auth";
+  const isRejected = REJECTED_KEY_CLASSES.has(classifyFailure(error.failure));
   const failed: ProviderCheck = {
     provider: provider.id,
     key: isRejected ? "rejected" : "unreachable",

@@ -8,6 +8,13 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Fixed
 
+## [0.14.1] - 2026-11-28
+
+### Fixed
+
+- A provider out of credit now reads "no credit" on **Status**, and the whole provider rests 5 minutes. Before, OpenAI's 429 "You have no credits remaining" read as a rate limit and rested only that model for 1 minute, and Anthropic's 400 "Your credit balance is too low" read as a refused request and rested nothing, so each request tried them again. A 402 no longer reads as a rejected key. When every provider of a route fails and one was out of credit, the harness now gets 502 instead of a 429 that invited it to retry. Gemini's ordinary 429, worded "You exceeded your current quota", stays a rate limit.
+- **Status** shows the recent requests first, above the providers cooling down and the proxy card, and the request list scrolls inside its own box instead of growing the page with **Show more**.
+
 ## [0.14.0] - 2026-11-28
 
 ### Added

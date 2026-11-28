@@ -24,9 +24,14 @@ const EARLIEST_EPOCH_MS = 1_000_000_000_000;
 const STATUS_OK = 200;
 const STATUS_BAD_REQUEST = 400;
 const STATUS_UNAUTHORIZED = 401;
+const STATUS_PAYMENT_REQUIRED = 402;
 const STATUS_NOT_FOUND = 404;
+const STATUS_SERVER_ERROR = 500;
 const STATUS_UNAVAILABLE = 503;
 const GEMINI_INVALID_KEY = /valid API key/i;
+// why: OpenAI says it under a 429 and Anthropic under a 400 (Status, 2026-11-28); "exceeded your current quota" stays out because Gemini words an ordinary rate limit that way
+const OUT_OF_CREDIT_MESSAGE = /no credits remaining|credit balance is too low/i;
+const OUT_OF_CREDIT_CODE = "insufficient_quota";
 const CLOUDFLARE_MODEL_UNAVAILABLE_CODES: ReadonlySet<string> = new Set(["5007", "5028", "5035"]);
 
 // why: providers report a rejected key or a missing model under a generic status (docs/wire-contracts.md)
@@ -37,6 +42,12 @@ const STATUS_REMAPS: readonly StatusRemap[] = [
       : undefined,
   (_status, summary) =>
     CLOUDFLARE_MODEL_UNAVAILABLE_CODES.has(summary.code ?? "") ? STATUS_NOT_FOUND : undefined,
+  (status, summary) =>
+    status >= STATUS_BAD_REQUEST &&
+    status < STATUS_SERVER_ERROR &&
+    (summary.code === OUT_OF_CREDIT_CODE || OUT_OF_CREDIT_MESSAGE.test(summary.message))
+      ? STATUS_PAYMENT_REQUIRED
+      : undefined,
   (status) => (status > STATUS_OK && status < 300 ? STATUS_UNAVAILABLE : undefined),
 ];
 

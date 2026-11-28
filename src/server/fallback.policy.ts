@@ -10,6 +10,7 @@ type UpstreamFailure =
 type FailureClass =
   | "rate_limited"
   | "auth"
+  | "billing"
   | "model_not_found"
   | "server"
   | "network"
@@ -53,6 +54,8 @@ const RETRY_DELAY_MS = 500;
 const RATE_LIMIT_COOLDOWN_MS = MINUTE_MS;
 const MAX_COOLDOWN_MS = DAY_MS;
 const AUTH_COOLDOWN_MS = 5 * MINUTE_MS;
+// why: an account out of credit fails in under a second, so a short rest brings it back soon after credit is added
+const BILLING_COOLDOWN_MS = 5 * MINUTE_MS;
 const MODEL_NOT_FOUND_COOLDOWN_MS = 5 * MINUTE_MS;
 const TRANSIENT_COOLDOWN_MS = 30 * SECOND_MS;
 const TIMEOUT_COOLDOWN_MS = 5 * MINUTE_MS;
@@ -64,7 +67,7 @@ const RETRY_AFTER_HTTP_DATE = /^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\
 
 const HTTP_STATUS_CLASSES: ReadonlyMap<number, FailureClass> = new Map([
   [401, "auth"],
-  [402, "auth"],
+  [402, "billing"],
   [403, "auth"],
   [404, "model_not_found"],
   [408, "network"],
@@ -74,6 +77,7 @@ const HTTP_STATUS_CLASSES: ReadonlyMap<number, FailureClass> = new Map([
 
 const FIXED_COOLDOWNS: ReadonlyMap<FailureClass, Cooldown> = new Map<FailureClass, Cooldown>([
   ["auth", { scope: "provider", durationMs: AUTH_COOLDOWN_MS }],
+  ["billing", { scope: "provider", durationMs: BILLING_COOLDOWN_MS }],
   ["model_not_found", { scope: "entry", durationMs: MODEL_NOT_FOUND_COOLDOWN_MS }],
   ["server", { scope: "entry", durationMs: TRANSIENT_COOLDOWN_MS }],
   ["network", { scope: "entry", durationMs: TRANSIENT_COOLDOWN_MS }],

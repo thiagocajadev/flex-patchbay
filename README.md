@@ -174,7 +174,8 @@ The proxy tries the entries of the matching route in order.
 | Account quota used up (429 with no requests left until a reset more than 2 minutes away, or a per-day limit, such as OpenRouter's free daily cap) | Every entry of that provider rests until the reset, or 1 hour when none is given, up to one day |
 | Server error or network failure | The proxy tries the same entry once more, then that entry rests 30 seconds |
 | No answer in time | The request moves on at once, and that entry rests 5 minutes |
-| Rejected key (401, 402, 403) | Every entry of that provider rests 5 minutes |
+| Rejected key (401, 403) | Every entry of that provider rests 5 minutes |
+| No credit (402, or a provider's out-of-credit message under a 429 or 400, such as OpenAI's and Anthropic's) | Every entry of that provider rests 5 minutes, and **Status** says "no credit" |
 | Unknown model (404) | That entry rests 5 minutes |
 
 The proxy waits 60 seconds for the first byte (600 for a local provider such as Ollama) and 120 seconds between bytes before it moves on.

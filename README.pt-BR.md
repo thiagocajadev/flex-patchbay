@@ -178,7 +178,8 @@ O proxy tenta as entradas da rota correspondente em ordem.
 | Cota da conta esgotada (429 sem requisições restantes até um reset a mais de 2 minutos, ou um limite por dia, como o limite diário gratuito do OpenRouter) | Todas as entradas daquele provedor descansam até o reset, ou 1 hora quando nenhum é informado, até um dia |
 | Erro de servidor ou de rede | O proxy tenta a mesma entrada mais uma vez; depois ela descansa 30 segundos |
 | Sem resposta a tempo | A requisição passa adiante na hora, e a entrada descansa 5 minutos |
-| Chave recusada (401, 402, 403) | Todas as entradas daquele provedor descansam 5 minutos |
+| Chave recusada (401, 403) | Todas as entradas daquele provedor descansam 5 minutos |
+| Sem crédito (402, ou a mensagem de falta de crédito de um provedor num 429 ou 400, como a da OpenAI e a da Anthropic) | Todas as entradas daquele provedor descansam 5 minutos, e a **Status** mostra "sem crédito" |
 | Modelo desconhecido (404) | A entrada descansa 5 minutos |
 
 O proxy espera 60 segundos pelo primeiro byte (600 para um provedor local como o Ollama) e 120 segundos entre bytes antes de passar adiante.
