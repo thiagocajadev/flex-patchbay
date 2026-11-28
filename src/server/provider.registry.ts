@@ -7,11 +7,12 @@ type Provider = {
   label: string;
   protocol: UpstreamProtocol;
   baseUrl: string;
-  keyVariable: string;
+  keyVariable?: string;
   models: string[];
   tier: ProviderTier;
   allowPaid?: boolean;
   dailyRequestCap?: number;
+  enabled?: boolean;
 };
 
 type ProviderSetting = Partial<Omit<Provider, "id">> & { id: string };
@@ -26,16 +27,17 @@ type RegistryResult =
 
 type Connection = { baseUrl: string; apiKey: string };
 
+type InactiveReason = "off" | "no-models";
+
 type ConnectionResult =
   | { isOk: true; value: Connection }
-  | { isOk: false; missingVariables: string[] };
+  | { isOk: false; missingVariables: string[]; inactive?: InactiveReason };
 
 const PROVIDER_FIELDS: readonly (keyof Provider)[] = [
   "id",
   "label",
   "protocol",
   "baseUrl",
-  "keyVariable",
   "models",
   "tier",
 ];
@@ -44,6 +46,7 @@ const PAID_GUARD_FIELDS: readonly (keyof Provider)[] = ["allowPaid", "dailyReque
 const BASE_URL_VARIABLE = /\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
 
 // why: a base URL follows its protocol's SDK, so Anthropic's has no "/v1" (sources: learned.md)
+// why: a free model stays only if it answers an agent-sized request with a tool call; on 2026-11-27 NIM z-ai/glm-5.3-flash sent no headers for 128 s or more, OpenRouter google/gemma-4-31b-it:free and Z.ai glm-4.6v-flash answered 429 every time, gemini-3.8-flash failed 5 of 7 tries with 503 or no answer in 150 s, and Cloudflare granite-4.0-h-micro sent its tool arguments as a JSON string inside a string at agent size (docs/wire-contracts.md)
 const PROVIDER_PRESETS: readonly Provider[] = [
   {
     id: "nvidia-nim",
@@ -51,11 +54,7 @@ const PROVIDER_PRESETS: readonly Provider[] = [
     protocol: "openai-chat",
     baseUrl: "https://integrate.api.nvidia.com/v1",
     keyVariable: "NVIDIA_API_KEY",
-    models: [
-      "nvidia/nemotron-3-ultra-550b-a55b",
-      "nvidia/nemotron-3.5-bolt-e4b",
-      "z-ai/glm-5.3-flash",
-    ],
+    models: ["nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3.5-bolt-e4b"],
     tier: "free",
   },
   {
@@ -64,20 +63,7 @@ const PROVIDER_PRESETS: readonly Provider[] = [
     protocol: "openai-chat",
     baseUrl: "https://openrouter.ai/api/v1",
     keyVariable: "OPENROUTER_API_KEY",
-    models: [
-      "nvidia/nemotron-3-ultra-550b-a55b:free",
-      "nvidia/nemotron-3.5-super-vl:free",
-      "google/gemma-4-31b-it:free",
-    ],
-    tier: "free",
-  },
-  {
-    id: "groq",
-    label: "Groq",
-    protocol: "openai-chat",
-    baseUrl: "https://api.groq.com/openai/v1",
-    keyVariable: "GROQ_API_KEY",
-    models: ["openai/gpt-oss-120b", "openai/gpt-oss-20b"],
+    models: ["nvidia/nemotron-3-ultra-550b-a55b:free", "nvidia/nemotron-3.5-super-vl:free"],
     tier: "free",
   },
   {
@@ -104,7 +90,7 @@ const PROVIDER_PRESETS: readonly Provider[] = [
     protocol: "openai-chat",
     baseUrl: "https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai/v1",
     keyVariable: "CLOUDFLARE_API_KEY",
-    models: ["@cf/zai-org/glm-4.7-flash", "@cf/ibm-granite/granite-4.0-h-micro"],
+    models: ["@cf/zai-org/glm-4.7-flash"],
     tier: "free",
   },
   {
@@ -113,7 +99,7 @@ const PROVIDER_PRESETS: readonly Provider[] = [
     protocol: "openai-chat",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
     keyVariable: "GEMINI_API_KEY",
-    models: ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen"],
+    models: ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen"],
     tier: "free",
   },
   // why: only the Flash models are free on the API, and GLM-5.3-Flash is paid (docs.z.ai/guides/overview/pricing, 2026-11-26); the lowercase ids follow the paid models' pattern and await a live check
@@ -123,7 +109,7 @@ const PROVIDER_PRESETS: readonly Provider[] = [
     protocol: "openai-chat",
     baseUrl: "https://api.z.ai/api/paas/v4",
     keyVariable: "ZAI_API_KEY",
-    models: ["glm-4.7-flash", "glm-4.5-flash", "glm-4.6v-flash"],
+    models: ["glm-4.7-flash", "glm-4.5-flash"],
     tier: "free",
   },
   // why: the paid Gemini models need a project with billing; the same key reaches them, so this preset shares GEMINI_API_KEY with the free one (aistudio.google.com/docs/pricing and /billing, 2026-11-26)
@@ -155,6 +141,15 @@ const PROVIDER_PRESETS: readonly Provider[] = [
     keyVariable: "AZURE_OPENAI_API_KEY",
     models: ["gpt-6.2-sol", "gpt-6.2-astra"],
     tier: "paid",
+  },
+  // why: a local runtime needs no key; it answers once the user activates it and its installed models are read (developer, 2026-11-26)
+  {
+    id: "ollama",
+    label: "Ollama (local)",
+    protocol: "openai-chat",
+    baseUrl: "http://127.0.0.1:11434/v1",
+    models: [],
+    tier: "free",
   },
   {
     id: "anthropic",
@@ -205,7 +200,12 @@ function resolveConnection(
   const placeholders = [...provider.baseUrl.matchAll(BASE_URL_VARIABLE)].map(
     (match) => match[1] ?? "",
   );
-  const neededVariables = [...new Set([provider.keyVariable, ...placeholders])];
+  const neededVariables = [
+    ...new Set([
+      ...(provider.keyVariable === undefined ? [] : [provider.keyVariable]),
+      ...placeholders,
+    ]),
+  ];
   const missingVariables = neededVariables.filter((variable) => !hasValue(keys, variable));
 
   if (missingVariables.length > 0) {
@@ -214,15 +214,53 @@ function resolveConnection(
     return missing;
   }
 
+  const inactive = describeInactive(provider);
+
+  if (inactive !== undefined) {
+    const off: ConnectionResult = { isOk: false, missingVariables: [], inactive };
+
+    return off;
+  }
+
   const baseUrl = provider.baseUrl.replace(BASE_URL_VARIABLE, (_, variable: string) =>
     encodeURIComponent(keys[variable] ?? ""),
   );
   const connection: ConnectionResult = {
     isOk: true,
-    value: { baseUrl, apiKey: keys[provider.keyVariable] ?? "" },
+    value: {
+      baseUrl,
+      apiKey: provider.keyVariable === undefined ? "" : (keys[provider.keyVariable] ?? ""),
+    },
   };
 
   return connection;
+}
+
+// why: a provider without a key is ready only after the user activates it and its models are known, so it never shows up where nothing answers
+function describeInactive(provider: Provider): InactiveReason | undefined {
+  if (provider.keyVariable !== undefined) {
+    return undefined;
+  }
+
+  const inactive: InactiveReason | undefined =
+    provider.enabled !== true ? "off" : provider.models.length === 0 ? "no-models" : undefined;
+
+  return inactive;
+}
+
+// why: a provider is not ready either for a missing variable or, without a key, for being off or having no models, and each needs its own fix
+function describeNotReady(
+  provider: Provider,
+  connection: Extract<ConnectionResult, { isOk: false }>,
+): string {
+  const described =
+    connection.inactive === "off"
+      ? `${provider.label} is off; activate it on Providers`
+      : connection.inactive === "no-models"
+        ? `${provider.label} has no models; click Update models on Providers`
+        : `${connection.missingVariables.join(" and ")} is not set`;
+
+  return described;
 }
 
 function hasValue(keys: Readonly<Record<string, string>>, variable: string): boolean {
@@ -235,6 +273,7 @@ function hasValue(keys: Readonly<Record<string, string>>, variable: string): boo
 export type {
   Connection,
   ConnectionResult,
+  InactiveReason,
   IncompleteProvider,
   Provider,
   ProviderRegistry,
@@ -245,6 +284,7 @@ export type {
 export {
   BASE_URL_VARIABLE,
   buildProviderRegistry,
+  describeNotReady,
   PAID_GUARD_FIELDS,
   PROVIDER_FIELDS,
   PROVIDER_PRESETS,

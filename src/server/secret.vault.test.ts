@@ -8,7 +8,7 @@ import { createBrokenKeychain, createMemoryKeychain } from "./secret.fixtures.ts
 import { createSecretVault } from "./secret.vault.ts";
 import { createKeyStore } from "./settings.key-store.ts";
 
-const GROQ_KEY = "gsk_live_0123456789abcdef";
+const SAMPLE_KEY = "gsk_live_0123456789abcdef";
 const runFile = promisify(execFile);
 
 let directory: string;
@@ -33,21 +33,21 @@ describe("secret vault", () => {
     const keychain = createMemoryKeychain();
     const vault = createSecretVault({ directory, keychain });
 
-    await vault.change((contents) => ({ ...contents, keys: { GROQ_API_KEY: GROQ_KEY } }));
+    await vault.change((contents) => ({ ...contents, keys: { ZAI_API_KEY: SAMPLE_KEY } }));
     const sealedText = await fileSystem.readFile(path.join(directory, "secrets.enc"), "utf8");
     const reopened = await createSecretVault({ directory, keychain }).read();
-    const expectedContents = { isOk: true, value: { keys: { GROQ_API_KEY: GROQ_KEY } } };
+    const expectedContents = { isOk: true, value: { keys: { ZAI_API_KEY: SAMPLE_KEY } } };
 
     expect(vault.storage).toBe("keychain");
     expect(keychain.entries.size).toBe(1);
-    expect(sealedText).not.toContain(GROQ_KEY);
+    expect(sealedText).not.toContain(SAMPLE_KEY);
     expect(reopened).toEqual(expectedContents);
   });
 
   it("refuses to read an encrypted file whose key left the keychain", async () => {
     await createSecretVault({ directory, keychain: createMemoryKeychain() }).change((contents) => ({
       ...contents,
-      keys: { GROQ_API_KEY: GROQ_KEY },
+      keys: { ZAI_API_KEY: SAMPLE_KEY },
     }));
 
     const actual = await createSecretVault({ directory, keychain: createMemoryKeychain() }).read();
@@ -63,7 +63,7 @@ describe("secret vault", () => {
     const file = path.join(directory, "secrets.enc");
     await createSecretVault({ directory, keychain }).change((contents) => ({
       ...contents,
-      keys: { GROQ_API_KEY: GROQ_KEY },
+      keys: { ZAI_API_KEY: SAMPLE_KEY },
     }));
     const sealed = JSON.parse(await fileSystem.readFile(file, "utf8"));
     await fileSystem.writeFile(
@@ -93,7 +93,7 @@ describe("secret vault", () => {
   it("stops the plain fallback when an encrypted file is left behind", async () => {
     await createSecretVault({ directory, keychain: createMemoryKeychain() }).change((contents) => ({
       ...contents,
-      keys: { GROQ_API_KEY: GROQ_KEY },
+      keys: { ZAI_API_KEY: SAMPLE_KEY },
     }));
 
     const actual = await createSecretVault({ directory, keychain: createBrokenKeychain() }).read();
@@ -120,18 +120,18 @@ describe("secret vault", () => {
 describe("key store over the vault", () => {
   it("moves a saved key out of .env and into the vault", async () => {
     const envFile = path.join(directory, ".env");
-    await fileSystem.writeFile(envFile, "# keys\nGROQ_API_KEY='old'\nMISTRAL_API_KEY='keep'\n");
+    await fileSystem.writeFile(envFile, "# keys\nZAI_API_KEY='old'\nMISTRAL_API_KEY='keep'\n");
     const vault = createSecretVault({ directory, keychain: createMemoryKeychain() });
     const store = createKeyStore(directory, {}, vault);
 
-    const saved = await store.set("GROQ_API_KEY", GROQ_KEY);
+    const saved = await store.set("ZAI_API_KEY", SAMPLE_KEY);
     const actualEnv = await fileSystem.readFile(envFile, "utf8");
-    const actualKey = await store.find("GROQ_API_KEY");
+    const actualKey = await store.find("ZAI_API_KEY");
     const actualKept = await store.find("MISTRAL_API_KEY");
 
     expect(saved.isOk).toBe(true);
     expect(actualEnv).toBe("# keys\nMISTRAL_API_KEY='keep'\n");
-    expect(actualKey).toEqual({ isOk: true, value: { value: GROQ_KEY, source: "vault" } });
+    expect(actualKey).toEqual({ isOk: true, value: { value: SAMPLE_KEY, source: "vault" } });
     expect(actualKept).toEqual({ isOk: true, value: { value: "keep", source: "env-file" } });
   });
 
@@ -139,7 +139,7 @@ describe("key store over the vault", () => {
     const vault = createSecretVault({ directory, keychain: createMemoryKeychain() });
     const store = createKeyStore(directory, {}, vault);
 
-    await store.set("GROQ_API_KEY", GROQ_KEY);
+    await store.set("ZAI_API_KEY", SAMPLE_KEY);
     const hasEnvFile = await fileSystem.stat(path.join(directory, ".env")).then(
       () => true,
       () => false,
@@ -150,22 +150,22 @@ describe("key store over the vault", () => {
 
   it("lets a process variable win over the vault", async () => {
     const vault = createSecretVault({ directory, keychain: createMemoryKeychain() });
-    const store = createKeyStore(directory, { GROQ_API_KEY: "process-key" }, vault);
-    await store.set("GROQ_API_KEY", GROQ_KEY);
+    const store = createKeyStore(directory, { ZAI_API_KEY: "process-key" }, vault);
+    await store.set("ZAI_API_KEY", SAMPLE_KEY);
 
-    const actual = await store.find("GROQ_API_KEY");
+    const actual = await store.find("ZAI_API_KEY");
 
     expect(actual).toEqual({ isOk: true, value: { value: "process-key", source: "environment" } });
   });
 
   it("removes a key from the vault and from .env", async () => {
-    await fileSystem.writeFile(path.join(directory, ".env"), "GROQ_API_KEY='file-key'\n");
+    await fileSystem.writeFile(path.join(directory, ".env"), "ZAI_API_KEY='file-key'\n");
     const vault = createSecretVault({ directory, keychain: createMemoryKeychain() });
     const store = createKeyStore(directory, {}, vault);
-    await vault.change((contents) => ({ ...contents, keys: { GROQ_API_KEY: GROQ_KEY } }));
+    await vault.change((contents) => ({ ...contents, keys: { ZAI_API_KEY: SAMPLE_KEY } }));
 
-    const removed = await store.remove("GROQ_API_KEY");
-    const actual = await store.find("GROQ_API_KEY");
+    const removed = await store.remove("ZAI_API_KEY");
+    const actual = await store.find("ZAI_API_KEY");
 
     expect(removed.isOk).toBe(true);
     expect(actual).toEqual({ isOk: true, value: undefined });
@@ -176,11 +176,11 @@ describe("key store over the vault", () => {
     const store = createKeyStore(directory, {}, vault);
     const envFile = path.join(directory, ".env");
 
-    await store.set("GROQ_API_KEY", GROQ_KEY);
+    await store.set("ZAI_API_KEY", SAMPLE_KEY);
     const actualEnv = await fileSystem.readFile(envFile, "utf8");
     const actualAccess = await describeAccess(envFile);
 
-    expect(actualEnv).toBe(`GROQ_API_KEY='${GROQ_KEY}'\n`);
+    expect(actualEnv).toBe(`ZAI_API_KEY='${SAMPLE_KEY}'\n`);
     expect(actualAccess.isOwnerOnly).toBe(true);
   });
 });
@@ -212,7 +212,7 @@ describe("secret vault across keychain changes", () => {
     const vault = createSecretVault({ directory, keychain: createMemoryKeychain() });
 
     const recovered = await vault.read();
-    await vault.change((contents) => ({ ...contents, keys: { GROQ_API_KEY: GROQ_KEY } }));
+    await vault.change((contents) => ({ ...contents, keys: { ZAI_API_KEY: SAMPLE_KEY } }));
     const hasPlain = await fileSystem.stat(path.join(directory, "secrets.json")).then(
       () => true,
       () => false,
@@ -223,7 +223,7 @@ describe("secret vault across keychain changes", () => {
     expect(hasPlain).toBe(false);
     expect(sealed).toMatchObject({
       isOk: true,
-      value: { accessToken: "token-from-plain", keys: { GROQ_API_KEY: GROQ_KEY } },
+      value: { accessToken: "token-from-plain", keys: { ZAI_API_KEY: SAMPLE_KEY } },
     });
   });
 });

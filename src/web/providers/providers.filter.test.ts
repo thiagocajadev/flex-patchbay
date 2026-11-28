@@ -11,6 +11,8 @@ function row(label: string, isPaid: boolean): ProviderRowView {
     modelCount: 1,
     variables: [],
     isReady: false,
+    isLocal: false,
+    isEnabled: false,
     isCustom: false,
     isPaid,
     allowPaid: false,
@@ -23,14 +25,14 @@ function row(label: string, isPaid: boolean): ProviderRowView {
 const ROWS = [
   row("OpenRouter", false),
   row("Anthropic", true),
-  row("Groq", false),
+  row("Z.ai", false),
   row("cerebras", true),
 ];
 
 describe("groupProviderRows", () => {
   it("lists free providers first and paid ones below, each in alphabetical order", () => {
     const expected = [
-      { key: "free", labels: ["Groq", "OpenRouter"] },
+      { key: "free", labels: ["OpenRouter", "Z.ai"] },
       { key: "paid", labels: ["Anthropic", "cerebras"] },
     ];
 

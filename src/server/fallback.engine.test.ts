@@ -14,7 +14,7 @@ const REQUEST: ConversationRequest = {
 };
 const ENTRIES: ResolvedEntry[] = [
   {
-    provider: "groq",
+    provider: "zai",
     model: "first",
     protocol: "openai-chat",
     baseUrl: "https://first.example/v1",
@@ -22,7 +22,7 @@ const ENTRIES: ResolvedEntry[] = [
     tier: "free",
   },
   {
-    provider: "groq",
+    provider: "zai",
     model: "second",
     protocol: "openai-chat",
     baseUrl: "https://first.example/v1",
@@ -145,13 +145,13 @@ describe("startFallback", () => {
 
     const expected = [
       {
-        provider: "groq",
+        provider: "zai",
         model: "first",
         isAnswered: false,
         failure: { kind: "http", status: 429 },
         detail: "limit",
       },
-      { provider: "groq", model: "second", isAnswered: true },
+      { provider: "zai", model: "second", isAnswered: true },
     ];
     const actual = outcomes;
 

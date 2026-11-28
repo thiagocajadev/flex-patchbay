@@ -21,12 +21,12 @@ describe("harness model choices", () => {
     const models = [
       offered("fast", "route"),
       offered("auto", "auto"),
-      offered("groq/openai/gpt-oss-20b", "free"),
+      offered("zai/glm-4.5-flash", "free"),
     ];
 
     const expected = [
       { labelKey: "harnesses.modelRoutes", ids: ["fast", "auto"] },
-      { labelKey: "harnesses.modelFree", ids: ["groq/openai/gpt-oss-20b"] },
+      { labelKey: "harnesses.modelFree", ids: ["zai/glm-4.5-flash"] },
     ];
     const actual = groupModelChoices(models).map((group) => ({
       labelKey: group.labelKey,
@@ -37,7 +37,7 @@ describe("harness model choices", () => {
   });
 
   it("leaves out a heading with no model", () => {
-    const models = [offered("groq/openai/gpt-oss-20b", "free")];
+    const models = [offered("zai/glm-4.5-flash", "free")];
 
     const expectedKeys = ["harnesses.modelFree"];
     const actualKeys = groupModelChoices(models).map((group) => group.labelKey);

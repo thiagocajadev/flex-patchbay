@@ -6,6 +6,7 @@ import { groupProviderRows, listFilterOptions, type ProviderFilter } from "./pro
 import {
   addProviderSetting,
   buildCustomProvider,
+  buildLocalSetting,
   buildPaidSetting,
   buildProviderRows,
   type CustomProviderForm,
@@ -224,6 +225,45 @@ function usePaidGuardVM(
   return viewModel;
 }
 
+type LocalAction = "read" | "deactivate";
+
+type LocalFeedback = { kind: "problem"; action: LocalAction; problem: ApiProblem };
+
+// why: Activate and Update models read the installed models on the server, and Deactivate only switches the setting off
+function useLocalProviderVM(
+  row: ProviderRowView,
+  overrides: SettingsPage["overrides"],
+  applyPage: (page: SettingsPage) => void,
+) {
+  const [feedback, setFeedback] = useState<LocalFeedback | undefined>(undefined);
+  const detecting = useAction(settingsApi.detectProvider);
+  const saving = useAction(settingsApi.saveProviders);
+  const finish = (
+    action: LocalAction,
+    result: Awaited<ReturnType<typeof settingsApi.saveProviders>>,
+  ) => {
+    if (!result.isOk) {
+      setFeedback({ kind: "problem", action, problem: result.problem });
+      return;
+    }
+
+    setFeedback(undefined);
+    applyPage(result.value);
+  };
+  const viewModel = {
+    feedback,
+    isReading: detecting.isRunning,
+    isBusy: detecting.isRunning || saving.isRunning,
+    activate: async () => finish("read", await detecting.start(row.id)),
+    deactivate: async () =>
+      finish("deactivate", await saving.start(buildLocalSetting(overrides, row.id, false))),
+  };
+
+  return viewModel;
+}
+
+type LocalProviderViewModel = ReturnType<typeof useLocalProviderVM>;
+
 function useCustomProviderVM(
   overrides: SettingsPage["overrides"],
   takenIds: readonly string[],
@@ -300,5 +340,5 @@ function useCustomProviderVM(
   return viewModel;
 }
 
-export type { CustomFeedback, KeyFeedback, PaidFeedback };
-export { useCustomProviderVM, useKeyFormVM, usePaidGuardVM, useProvidersVM };
+export type { CustomFeedback, KeyFeedback, LocalProviderViewModel, PaidFeedback };
+export { useCustomProviderVM, useKeyFormVM, useLocalProviderVM, usePaidGuardVM, useProvidersVM };

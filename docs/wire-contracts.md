@@ -116,30 +116,28 @@ Sources, all under `platform.claude.com/docs/en/`: `api/overview`, `api/versioni
 
 ## Upstream: OpenAI-compatible presets
 
-Every preset takes `Authorization: Bearer`. The table holds the differences the client must absorb.
+Every preset with a key takes `Authorization: Bearer`; Ollama, which has no key, gets no auth header. The table holds the differences the client must absorb.
 
 | Preset | Output limit | Usage in stream | Reasoning request / stream field | Invalid key | `/models` validates the key |
 |---|---|---|---|---|---|
-| NVIDIA NIM | `max_tokens` only | `stream_options` documented for Bolt only; Ultra's schema has `additionalProperties:false` | `reasoning_effort` (Ultra `none/medium/high`, GLM `low/high/max`) / `delta.reasoning_content` | 403 `application/problem+json` (probe) | no: public list (probe) |
+| NVIDIA NIM | `max_tokens` only | `stream_options` documented for Bolt only; Ultra's schema has `additionalProperties:false` | `reasoning_effort` (Ultra `none/medium/high`) / `delta.reasoning_content` | 403 `application/problem+json` (probe) | no: public list (probe) |
 | OpenRouter | both | always sent in an extra final chunk; `include_usage` has no effect | `reasoning {effort}` or `reasoning_effort` / `delta.reasoning`, `delta.reasoning_details` | 401 `{"error":{"message":"User not found."}}` (probe) | no: public list (probe); `GET /key` validates |
-| Groq | `max_completion_tokens` (`max_tokens` deprecated) | **unverified** | `reasoning_effort` (gpt-oss) / **unverified** field | 401 `invalid_api_key` (probe) | yes (probe) |
 | Mistral | `max_tokens` only | must set `stream_options.include_usage` | `reasoning_effort` / `delta.content` turns into an array of `thinking` chunks | 401 `{"detail":"Invalid API Key"}` (probe) | yes (probe) |
 | Cerebras | both (aliases, never both at once) | example shows `usage` on a chunk | `reasoning_effort` / `delta.reasoning` | 401 top-level `{"message":"Wrong API Key"}` (probe) | yes (probe) |
-| Cloudflare | both on GLM; Granite native default is 256 | **unverified** | **unverified** | 401 v4 envelope `errors[].code 10000` (probe) | no `/models`: 405 (probe) |
+| Cloudflare | both on GLM | **unverified** | **unverified** | 401 v4 envelope `errors[].code 10000` (probe) | no `/models`: 405 (probe) |
 | Google AI Studio | **unverified** | `stream_options.include_usage` (doc example) | `reasoning_effort` maps to thinking levels / **unverified** field | **400** `INVALID_ARGUMENT` "Please pass a valid API key" (probe) | yes, status 400 (probe) |
 
 Sources:
-- NVIDIA: `docs.api.nvidia.com/nim/reference/nvidia-nemotron-3-ultra-550b-a55b-infer`, `/nvidia-nemotron-3_5-bolt-e4b-infer`, `/z-ai-glm-5-3-flash-infer`, `/z-ai-glm-5-3-flash`.
+- NVIDIA: `docs.api.nvidia.com/nim/reference/nvidia-nemotron-3-ultra-550b-a55b-infer`, `/nvidia-nemotron-3_5-bolt-e4b-infer`.
 - OpenRouter: `openrouter.ai/docs/api-reference/overview`, `/parameters`, `/chat-completion`, `/streaming`, `/errors`, `/limits`, and `/docs/guides/best-practices/reasoning-tokens`.
-- Groq: `console.groq.com/docs/api-reference`, `/reasoning`, `/errors`, `/rate-limits`, `/tool-use`, `/vision`, `/deprecations`.
 - Mistral: `docs.mistral.ai/openapi.yaml`, `/api/`, `/capabilities/reasoning/`, `/capabilities/function_calling/`, `/capabilities/vision/`, `/resources/known-limitations`, `/resources/error-glossary`.
 - Cerebras: `inference-docs.cerebras.ai/api-reference/chat-completions`, `/api-reference/models/list-models`, `/support/error`, `/support/rate-limits`.
-- Cloudflare: `developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/`, `/workers-ai/platform/errors/`, `/workers-ai/platform/limits/`, `/workers-ai/models/glm-4.7-flash/`, `/workers-ai/models/granite-4.0-h-micro/`, `/fundamentals/api/get-started/create-token/`.
+- Cloudflare: `developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/`, `/workers-ai/platform/errors/`, `/workers-ai/platform/limits/`, `/workers-ai/models/glm-4.7-flash/`, `/fundamentals/api/get-started/create-token/`.
 - Google: `aistudio.google.com/docs/openai`, `/docs/thinking`, `/docs/troubleshooting`, `/docs/rate-limits`.
 
 ### Request rules the client follows
 
-- **Output limit:** `max_tokens` on every preset. It is the one name NVIDIA and Mistral accept, Groq still accepts it, and OpenRouter, Cerebras and Cloudflare GLM take it as an alias. Google's choice is **unverified**.
+- **Output limit:** `max_tokens` on every preset. It is the one name NVIDIA and Mistral accept, and OpenRouter, Cerebras and Cloudflare GLM take it as an alias. Google's choice is **unverified**.
 - **Usage:** `stream_options: {include_usage: true}` on every preset except NVIDIA NIM, whose Ultra schema rejects unknown fields. Without usage the canonical counts are zero.
 - **Reasoning:** a canonical `effort` becomes top-level `reasoning_effort`, which every preset documents or accepts. `budgetTokens` has no portable field and is dropped.
 - **Reasoning in the stream:** the client reads `delta.reasoning_content`, `delta.reasoning`, and Mistral's `thinking` chunks inside an array `delta.content`.
@@ -147,7 +145,7 @@ Sources:
   - `tool_choice` is `auto`, `none`, `required` or `{type:"function", function:{name}}`; every documented preset accepts these.
   - Stream deltas carry `tool_calls[].index`, OpenRouter's only required field. The client keys tool calls by `index`, and invents an id when none arrives.
 - **Tool results:** a `role: "tool"` message with string content. Images in a tool result go into a user message right after the tool messages, since tool content is text-only on most presets.
-- **Images:** `{type:"image_url", image_url:{url}}` with a data URL or an http URL. Cerebras refuses http URLs, and none of the Groq presets accepts images: the provider's 400 then moves the chain on.
+- **Images:** `{type:"image_url", image_url:{url}}` with a data URL or an http URL. Cerebras refuses http URLs; a provider that refuses an image answers 400, which moves the chain on.
 - **Reasoning parts in history:** dropped. No preset defines a portable way to replay them.
 
 ### Stream end and errors
@@ -157,7 +155,6 @@ Sources:
 - **Keep-alives:** OpenRouter sends SSE comments such as `: OPENROUTER PROCESSING`, which the parser skips.
 - **Status remaps** (`upstream.failure.ts`, `STATUS_REMAPS`):
   - Google's 400 "Please pass a valid API key" becomes 401.
-  - Groq's 498 (flex capacity) becomes 429.
   - Cloudflare's codes 5007 (no such model), 5028 (deprecated) and 5035 (paid plan required) become 404, so only that entry cools down, not the whole provider.
   - NVIDIA's 202 ("poll for the result") and any other 2xx except 200 become 503.
 - **Error bodies the summary reads:**
@@ -172,7 +169,7 @@ Sources:
 
 | Preset | Key check | Model list |
 |---|---|---|
-| Groq, Mistral, Cerebras, Google, Anthropic, NVIDIA NIM, custom | `GET /models` (Anthropic: `/v1/models?limit=1000`) with the key, then the same GET without it; see below | the keyed response; Google ids lose a `models/` prefix; Mistral `aliases[]` count |
+| Mistral, Cerebras, Google, Anthropic, NVIDIA NIM, custom | `GET /models` (Anthropic: `/v1/models?limit=1000`) with the key, then the same GET without it; see below | the keyed response; Google ids lose a `models/` prefix; Mistral `aliases[]` count |
 | OpenRouter | `GET /key` | `GET /models` (public) |
 | Cloudflare, Z.ai | 1-token streaming completion on the first configured model | that model only; the others stay `unknown` |
 | OpenAI, Azure OpenAI, Google paid | as the first row | as the first row |
@@ -190,12 +187,31 @@ Measured on NVIDIA on 2026-11-25: an unknown model gets 404 with or without a ke
 
 A custom provider whose `/models` answers 404 or 405 falls back to the 1-token completion.
 
+## Ollama (local preset)
+
+Measured live on 2026-11-26 with Ollama 0.40.18 and `qwen3.5:4b-q4_K_M` on a CPU (`size_vram: 0`):
+
+- `GET /v1/models` lists pulled models as `{ id, object: "model", owned_by: "library" }`, most recent first.
+- `POST /v1/chat/completions` streams tool calls with `tool_choice` `auto` or `required`, ends with `finish_reason: "tool_calls"`, honors `stream_options.include_usage`, and ends with `data: [DONE]`. Deltas carry `reasoning`.
+- Any bearer value is accepted; the proxy sends none for a provider without a key.
+- The loaded context is 4,096 tokens by default (`/api/ps`), whatever the model allows (`/api/show`, 262,144 here). A longer prompt gets 400 at once: "the prompt is longer than the context length currently available to the model; shorten the prompt, adjust the context length in settings, or use a m...". The OpenAI endpoint takes no `num_ctx`.
+- Headers arrive only after the whole prompt is read: 3,703 prompt tokens took 35 s on a Ryzen 5 8600G, about 105 tokens a second. The proxy's first-byte wait is 600 s for a provider without a key.
+
+## Free models measured with an agent-sized request
+
+Measured on 2026-11-27 through `sendOpenAiChat`, each model asked to call a `read_file` tool, once with a short prompt and once with a system prompt of about 14,000 tokens, the size of a Claude Code turn:
+
+- **Answer with a tool call in under 10 s at both sizes:** NIM `nvidia/nemotron-3-ultra-550b-a55b` and `nvidia/nemotron-3.5-bolt-e4b`, OpenRouter `nvidia/nemotron-3-ultra-550b-a55b:free` and `nvidia/nemotron-3.5-super-vl:free`, Google `gemini-3.6-flash`, `gemini-3.5-flash-lite` and `gemini-4-hydrogen`, Z.ai `glm-4.5-flash`, and Cloudflare `@cf/zai-org/glm-4.7-flash`, the fastest of all (first byte in 1.1 s at agent size, checked with a token limited to Workers AI on one account).
+- **Z.ai `glm-4.7-flash`:** answered in 4 to 11 s, and one try in three got 429 code 1305 "temporarily overloaded". Kept; a 429 moves on at once.
+- **Groq, every chat model** (`openai/gpt-oss-120b`, `openai/gpt-oss-20b`, `qwen/qwen3.8-27b`): 0.5 s at the short size, and 413 at the agent size, because the free organization allows 8,000 tokens a minute per model (`x-ratelimit-limit-tokens: 8000`). A 413 moved on at once, but Groq never helped an agent, so the developer removed the preset on 2026-11-27; a settings file that still names `groq` loads without it (`settings.retired.ts`), unless it defines `groq` in full as a custom provider.
+- **Removed from the presets:** NIM `z-ai/glm-5.3-flash` sent no headers for 128 s or more on every try; OpenRouter `google/gemma-4-31b-it:free` got 429 on every try (`limit_source: upstream_provider_shared_pool`); Z.ai `glm-4.6v-flash` got 429 code 1305 on every try; Google `gemini-3.8-flash` failed 5 of 7 tries with 503 "high demand", sent after 15 to 60 s, or with no answer in 150 s; Cloudflare `@cf/ibm-granite/granite-4.0-h-micro` called the tool at both sizes, but at agent size its arguments arrived as a JSON string inside a string, which a harness reads as text instead of an object.
+- A model that answers sends its headers within 10 s, so the first-byte wait for a provider with a key is 60 s, and an entry that times out rests 5 minutes.
+
 ## Facts that touch the presets
 
 These facts were checked against the presets during Epic 3:
 
 - **Mistral:** the model page names `mistral-large-4-0`, while the official Studio Agents quickstart uses the preset's `mistral-large-4` alias (`docs.mistral.ai/studio/agents/getting-started/quickstart`). The preset needs no change.
-- **Groq:** `/docs/deprecations` shut down `llama-3.3-70b-versatile` and `llama-3.1-8b-instant` for free and developer tiers on 2026-08-16. The developer chose to remove them from the default preset on 2026-11-21. The preset keeps `openai/gpt-oss-120b` and `openai/gpt-oss-20b`, the documented replacements. Enterprise users can still add the Llama IDs in settings.
 - **Google:** a 200 from `/models` proves the key exists, not that inference is enabled (troubleshooting page).
 
 ## Inbound translation rules (Epic 4)

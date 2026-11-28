@@ -20,7 +20,7 @@ The [Codex with Mistral example](../../examples/codex-mistral/README.md) is a re
 
 ## Connect
 
-On **Harnesses**, open the Codex card, pick `auto`, a route name or a free model under **Model**, and click **Connect**. A free model is named `<provider>/<model>`, such as `groq/openai/gpt-oss-20b`; the proxy sends it to that provider first and then down the **Any model** list. Connect writes two things into the Codex folder, which is `~/.codex`, or the folder that `CODEX_HOME` names.
+On **Harnesses**, open the Codex card, pick `auto`, a route name or a free model under **Model**, and click **Connect**. A free model is named `<provider>/<model>`, such as `zai/glm-4.5-flash`; the proxy sends it to that provider first and then down the **Any model** list. Connect writes two things into the Codex folder, which is `~/.codex`, or the folder that `CODEX_HOME` names.
 
 <details>
 <summary>The provider block, appended to <code>config.toml</code></summary>

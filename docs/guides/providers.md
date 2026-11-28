@@ -19,12 +19,12 @@ Every fact below was read on the provider's own pages on **2026-11-22** (Z.ai, t
 | :-- | :-- | :-- | :-- |
 | `nvidia-nim` | free | Trial credits, amount not stated | Yes by section 3.3 of the trial terms, though section 2.3 says otherwise; no opt-out |
 | `openrouter` | free | `:free` models, 50 requests a day | Not by OpenRouter; the upstream provider is unverified |
-| `groq` | free | Yes, limits shown in the console | No |
 | `mistral` | paid | No, by the current docs | Free mode may train, with an opt-out; the docs give Free mode no API access |
 | `cerebras` | paid | No; 5 USD trial after adding a card | No |
 | `cloudflare` | free | 10,000 neurons a day | No |
 | `google` | free | Yes, limits shown in AI Studio | Yes on the free tier, outside the EEA, UK and Switzerland |
 | `zai` | free | Three GLM Flash models, no card; limits shown in the console | Not without your consent, by the API terms |
+| `ollama` | free | Runs on your computer, no key and no quota | Nothing leaves your computer |
 | `google-paid` | paid | No; a project with billing and 5 USD prepaid | No, on paid use |
 | `openai` | paid | No | Unverified for this page |
 | `azure-openai` | paid | No | Unverified for this page |
@@ -32,7 +32,7 @@ Every fact below was read on the provider's own pages on **2026-11-22** (Z.ai, t
 
 ## Sending private code
 
-Two presets use what you send on their free tier to improve their models: NVIDIA NIM and Google AI Studio. Mistral may train on Free mode use unless you opt out, though its docs give Free mode no API access. On OpenRouter it depends on the upstream provider. Keep confidential code on a provider that does not train, such as Groq, Cloudflare or Cerebras, or on a paid tier.
+Two presets use what you send on their free tier to improve their models: NVIDIA NIM and Google AI Studio. Mistral may train on Free mode use unless you opt out, though its docs give Free mode no API access. On OpenRouter it depends on the upstream provider. Keep confidential code on a provider that does not train, such as Cloudflare or Cerebras, or on a paid tier.
 
 ## NVIDIA NIM (`nvidia-nim`)
 
@@ -46,13 +46,7 @@ Two presets use what you send on their free tier to improve their models: NVIDIA
 
 **Free tier.** Models whose id ends in `:free` allow 20 requests per minute and 50 per day, or 1,000 per day after you have bought at least 10 credits. The limits belong to the account: more keys or accounts do not raise them ([limits](https://openrouter.ai/docs/api-reference/limits), [FAQ](https://openrouter.ai/docs/faq)). Whether the per-minute limit counts each model apart, and whether a card is needed, is unverified.
 
-**Data use.** OpenRouter does not log prompts or completions unless you opt in ([FAQ](https://openrouter.ai/docs/faq)). A privacy setting stops OpenRouter from routing to providers that train on your data ([provider logging](https://openrouter.ai/docs/guides/privacy/provider-logging)). The preset's free models run on NVIDIA (the two Nemotron models) and Google AI Studio (Gemma). Whether those free endpoints train on what you send is unverified.
-
-## Groq (`groq`)
-
-**Free tier.** A free tier exists; a payment method is needed only to move to the Developer tier ([billing FAQ](https://console.groq.com/docs/billing-faqs)). The free limits show only in the logged-in console. The public table gives the Developer limits for both GPT-OSS models (30 requests per minute, 1,000 per day), and the free limits are lower. Limits apply to the whole organization, per model ([rate limits](https://console.groq.com/docs/rate-limits)).
-
-**Data use.** Groq may not use inputs or outputs to train any model without your permission ([services agreement](https://console.groq.com/docs/legal/services-agreement), section 4.2). Groq keeps no inference data by default, except logs for reliability and abuse kept up to 30 days, and you can turn on zero data retention ([your data](https://console.groq.com/docs/your-data)).
+**Data use.** OpenRouter does not log prompts or completions unless you opt in ([FAQ](https://openrouter.ai/docs/faq)). A privacy setting stops OpenRouter from routing to providers that train on your data ([provider logging](https://openrouter.ai/docs/guides/privacy/provider-logging)). The preset's two free models are NVIDIA Nemotron models. Whether those free endpoints train on what you send is unverified.
 
 ## Mistral (`mistral`, paid)
 
@@ -68,15 +62,15 @@ Two presets use what you send on their free tier to improve their models: NVIDIA
 
 ## Cloudflare Workers AI (`cloudflare`)
 
-**Free tier.** 10,000 neurons per day in total for the account, reset at 00:00 UTC ([pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/)). A neuron is Cloudflare's unit of compute: one million input tokens cost 5,500 neurons on `glm-4.7-flash` and 1,542 on `granite-4.0-h-micro`. Free text models allow 300 requests per minute ([limits](https://developers.cloudflare.com/workers-ai/platform/limits/)). Whether a card is needed is unverified.
+**Free tier.** 10,000 neurons per day in total for the account, reset at 00:00 UTC ([pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/)). A neuron is Cloudflare's unit of compute: one million input tokens cost 5,500 neurons on `glm-4.7-flash`, so the free allowance covers about 1.8 million input tokens a day, around 120 short Claude Code turns and fewer as a conversation grows. Free text models allow 300 requests per minute ([limits](https://developers.cloudflare.com/workers-ai/platform/limits/)). Whether a card is needed is unverified.
 
 **Data use.** Cloudflare does not use Workers AI content to train models and does not keep inputs and outputs once the request is served ([data usage](https://developers.cloudflare.com/workers-ai/platform/data-usage/)).
 
-**Setup.** The base URL carries your account id, so save `CLOUDFLARE_ACCOUNT_ID` next to the key. The key is a Cloudflare API token ([OpenAI compatibility](https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/)).
+**Setup.** The base URL carries your account id, so save `CLOUDFLARE_ACCOUNT_ID` next to the key. The key is a Cloudflare API token. Under **My Profile** → **API Tokens** → **Create token**, the **Workers AI** template grants Workers AI Read and Edit; change its account from **All accounts** to yours and add no Zone policy, so the token cannot touch your sites ([OpenAI compatibility](https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/)).
 
 ## Google AI Studio (`google`)
 
-**Free tier.** All four preset models are free of charge on the free tier ([pricing](https://aistudio.google.com/docs/pricing)). The numeric limits show only inside AI Studio, and they apply per project, not per key ([rate limits](https://aistudio.google.com/docs/rate-limits)).
+**Free tier.** All three preset models are free of charge on the free tier ([pricing](https://aistudio.google.com/docs/pricing)). The numeric limits show only inside AI Studio, and they apply per project, not per key ([rate limits](https://aistudio.google.com/docs/rate-limits)).
 
 **Data use.** On the free tier, Google uses your content to improve its products, human reviewers may read it, and the terms offer no opt-out. Google asks you not to send sensitive, confidential or personal information. Paid use is not used to improve products. In the EEA, the UK and Switzerland, the paid terms apply to free use too ([terms](https://aistudio.google.com/docs/terms)).
 
@@ -105,6 +99,18 @@ Two presets use what you send on their free tier to improve their models: NVIDIA
 **Free tier.** The rate-limit page lists paid usage tiers only, and new organizations may start in a lower Evaluation tier ([rate limits](https://platform.claude.com/docs/en/api/rate-limits)). No free API credits appear there; the pricing page was not read, so the absence is unverified.
 
 **Data use.** Anthropic does not train on API inputs or outputs by default ([training](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training)) and deletes them within 30 days, with exceptions such as zero data retention agreements and policy enforcement ([retention](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data)).
+
+## Ollama (`ollama`, local)
+
+**What it is.** Ollama runs models on your own computer, so it needs no key, has no quota, and nothing you send leaves the machine. The preset talks to `http://127.0.0.1:11434/v1`, Ollama's OpenAI-compatible endpoint.
+
+**Turn it on.** Install Ollama, pull a model (`ollama pull qwen3.5:4b-q4_K_M` is a light one for coding), and keep Ollama open. On **Providers**, click **Activate** on the Ollama row: the proxy reads the installed models, puts Ollama at the end of the **Any model** list, and adds its models to the harness pickers as `ollama/<model>`. After you pull another model, click **Update models**. **Deactivate** takes its models out of the pickers; Ollama stays in the list and is skipped.
+
+**Context length.** Ollama loads a model with a 4,096-token context by default, and a coding agent's prompt is larger: Claude Code's alone is about 15,000 to 20,000 tokens. Past the limit, Ollama answers 400 with "the prompt is longer than the context length", which the **Status** screen shows, and the proxy moves on to the next provider. Raise **Context length** in Ollama's settings to 32k or more, or set `OLLAMA_CONTEXT_LENGTH=32768` for your user, then restart Ollama. A larger context uses more memory.
+
+**Speed.** Without a supported GPU, Ollama runs on the CPU. On a Ryzen 5 8600G it read about 105 prompt tokens a second and sent nothing until the whole prompt was read, so an agent's first turn can take minutes. The proxy waits up to 600 seconds for the first byte of a provider without a key, instead of 60. Claude Code gives up on a request after 300 seconds, so on a CPU it may close the request before Ollama answers.
+
+**Another address.** Ollama on another port or machine goes in `settings.json` as `{ "id": "ollama", "baseUrl": "http://<host>:<port>/v1" }`.
 
 ## A provider that is not here
 

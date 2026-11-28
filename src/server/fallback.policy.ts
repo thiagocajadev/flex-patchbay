@@ -52,6 +52,7 @@ const MAX_COOLDOWN_MS = DAY_MS;
 const AUTH_COOLDOWN_MS = 5 * MINUTE_MS;
 const MODEL_NOT_FOUND_COOLDOWN_MS = 5 * MINUTE_MS;
 const TRANSIENT_COOLDOWN_MS = 30 * SECOND_MS;
+const TIMEOUT_COOLDOWN_MS = 5 * MINUTE_MS;
 const RETRY_AFTER_SECONDS = /^\d+(?:\.\d+)?$/;
 const RETRY_AFTER_HTTP_DATE = /^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/;
 
@@ -81,7 +82,7 @@ function decideNextStep(failed: FailedAttempt): FallbackStep {
     return stop;
   }
 
-  // why: a timeout already waited the full 120 s, so it moves on instead of waiting that long again (Epic 6 review)
+  // why: a timeout already waited the full first-byte wait, so it moves on instead of waiting that long again (Epic 6 review)
   const isTransient =
     (failureClass === "server" || failureClass === "network") && failed.failure.kind !== "timeout";
 
@@ -117,6 +118,13 @@ function classifyFailure(failure: UpstreamFailure): FailureClass {
 }
 
 function deriveCooldown(failureClass: FailureClass, failed: FailedAttempt): Cooldown | undefined {
+  // why: a model that hung once tends to hang again, and each try costs the whole wait, so it rests longer than a quick server error (measured 2026-11-27)
+  if (failed.failure.kind === "timeout") {
+    const timeoutCooldown: Cooldown = { scope: "entry", durationMs: TIMEOUT_COOLDOWN_MS };
+
+    return timeoutCooldown;
+  }
+
   if (failureClass === "rate_limited") {
     const rateLimitCooldown: Cooldown = {
       scope: "entry",

@@ -38,7 +38,7 @@ describe("loadSettings", () => {
   it("reads keys from .env and the version from settings.json", async () => {
     await writeSettingsFile(
       ".env",
-      "# keys\nGROQ_API_KEY=gsk_example\nexport MISTRAL_API_KEY='ms-key'\n",
+      "# keys\nZAI_API_KEY=gsk_example\nexport MISTRAL_API_KEY='ms-key'\n",
     );
     await writeSettingsFile("settings.json", '{ "version": 1 }\n');
 
@@ -46,7 +46,7 @@ describe("loadSettings", () => {
       isOk: true,
       value: {
         directory: settingsDirectory,
-        keys: { GROQ_API_KEY: "gsk_example", MISTRAL_API_KEY: "ms-key" },
+        keys: { ZAI_API_KEY: "gsk_example", MISTRAL_API_KEY: "ms-key" },
         settings: { version: 1, providers: [], routes: [] },
       },
     };
@@ -96,7 +96,7 @@ describe("loadSettings", () => {
   });
 
   it("names the file and line of a .env line that is not an assignment", async () => {
-    const file = await writeSettingsFile(".env", "GROQ_API_KEY=gsk_example\ngsk_pasted_alone\n");
+    const file = await writeSettingsFile(".env", "ZAI_API_KEY=gsk_example\ngsk_pasted_alone\n");
 
     const expectedError = { file, line: 2 };
     const actual = await loadSettings(settingsDirectory);
@@ -106,7 +106,7 @@ describe("loadSettings", () => {
   });
 
   it("reports the opening line of a quoted .env value that never closes", async () => {
-    const file = await writeSettingsFile(".env", 'GROQ_API_KEY=gsk_example\nCERT="abc\ngarbage\n');
+    const file = await writeSettingsFile(".env", 'ZAI_API_KEY=gsk_example\nCERT="abc\ngarbage\n');
 
     const expectedError = { file, line: 2, fix: 'end the value with "' };
     const actual = await loadSettings(settingsDirectory);
@@ -126,10 +126,10 @@ describe("loadSettings", () => {
   });
 
   it("ignores a UTF-8 byte order mark in both files", async () => {
-    await writeSettingsFile(".env", "\uFEFFGROQ_API_KEY=gsk_example\n");
+    await writeSettingsFile(".env", "\uFEFFZAI_API_KEY=gsk_example\n");
     await writeSettingsFile("settings.json", '\uFEFF{ "version": 1 }');
 
-    const expectedKeys = { GROQ_API_KEY: "gsk_example" };
+    const expectedKeys = { ZAI_API_KEY: "gsk_example" };
     const actual = await loadSettings(settingsDirectory);
     const actualKeys = actual.isOk ? actual.value.keys : undefined;
 
@@ -197,18 +197,18 @@ describe("loadSettings", () => {
 
 describe("loadSettings with providers and routes", () => {
   it("loads a route from disk that resolves to the providers with a key in .env", async () => {
-    await writeSettingsFile(".env", "GROQ_API_KEY=gsk_example\n");
+    await writeSettingsFile(".env", "ZAI_API_KEY=gsk_example\n");
     await writeSettingsFile(
       "settings.json",
       JSON.stringify({
         version: 1,
-        providers: [{ id: "groq", models: ["openai/gpt-oss-120b"] }],
+        providers: [{ id: "zai", models: ["glm-4.7-flash"] }],
         routes: [
           {
             model: "claude-*",
             chain: [
               { provider: "google", model: "gemini-3.8-flash" },
-              { provider: "groq", model: "openai/gpt-oss-120b" },
+              { provider: "zai", model: "glm-4.7-flash" },
             ],
           },
         ],
@@ -224,10 +224,10 @@ describe("loadSettings with providers and routes", () => {
       isOk: true,
       value: [
         {
-          provider: "groq",
-          model: "openai/gpt-oss-120b",
+          provider: "zai",
+          model: "glm-4.7-flash",
           protocol: "openai-chat",
-          baseUrl: "https://api.groq.com/openai/v1",
+          baseUrl: "https://api.z.ai/api/paas/v4",
           apiKey: "gsk_example",
           tier: "free",
         },
@@ -250,7 +250,7 @@ describe("loadSettings with providers and routes", () => {
   it("returns the validation error with the file and the key path", async () => {
     const file = await writeSettingsFile(
       "settings.json",
-      '{ "version": 1, "routes": [{ "model": "*", "chain": [{ "provider": "groqq", "model": "x" }] }] }\n',
+      '{ "version": 1, "routes": [{ "model": "*", "chain": [{ "provider": "zaii", "model": "x" }] }] }\n',
     );
 
     const expectedFile = file;

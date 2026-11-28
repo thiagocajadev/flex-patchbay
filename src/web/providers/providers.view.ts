@@ -18,6 +18,8 @@ type ProviderRowView = {
   modelCount: number;
   variables: KeyFieldView[];
   isReady: boolean;
+  isLocal: boolean;
+  isEnabled: boolean;
   isCustom: boolean;
   isPaid: boolean;
   allowPaid: boolean;
@@ -97,7 +99,11 @@ function buildProviderRows(page: SettingsPage): ProviderRowView[] {
       protocolLabel: PROTOCOL_LABELS[provider.protocol],
       modelCount: provider.models.length,
       variables,
-      isReady: variables.every((variable) => variable.isSet),
+      isReady: isLocalProvider(provider)
+        ? isProviderEnabled(provider)
+        : variables.every((variable) => variable.isSet),
+      isLocal: isLocalProvider(provider),
+      isEnabled: isProviderEnabled(provider),
       isCustom: !page.presetIds.includes(provider.id),
       isPaid: provider.tier === "paid",
       allowPaid: provider.allowPaid === true,
@@ -143,9 +149,35 @@ function describeTier(provider: Provider): TextKey {
 // why: a base URL may carry {VARIABLE} parts, such as Cloudflare's account id, that live in .env next to the key
 function listProviderVariables(provider: Provider): string[] {
   const fromUrl = [...provider.baseUrl.matchAll(BASE_URL_VARIABLE)].map((match) => match[1] ?? "");
-  const names = [...new Set([provider.keyVariable, ...fromUrl])];
+  const fromKey = provider.keyVariable === undefined ? [] : [provider.keyVariable];
+  const names = [...new Set([...fromKey, ...fromUrl])];
 
   return names;
+}
+
+// why: a provider without a key runs on this machine, and it answers only once activated with models (Ollama SPEC)
+function isLocalProvider(provider: Provider): boolean {
+  const isLocal = provider.keyVariable === undefined;
+
+  return isLocal;
+}
+
+function isProviderEnabled(provider: Provider): boolean {
+  const isEnabled =
+    isLocalProvider(provider) && provider.enabled === true && provider.models.length > 0;
+
+  return isEnabled;
+}
+
+function buildLocalSetting(
+  overrides: readonly ProviderSetting[],
+  providerId: string,
+  isEnabled: boolean,
+): ProviderSetting[] {
+  const current = overrides.find((entry) => entry.id === providerId) ?? { id: providerId };
+  const settings = addProviderSetting(overrides, { ...current, enabled: isEnabled });
+
+  return settings;
 }
 
 // why: a custom id equal to a preset or another provider would silently merge over it in the registry
@@ -253,6 +285,7 @@ export type {
 export {
   addProviderSetting,
   buildCustomProvider,
+  buildLocalSetting,
   buildPaidSetting,
   buildProviderRows,
   CHECK_TITLES,

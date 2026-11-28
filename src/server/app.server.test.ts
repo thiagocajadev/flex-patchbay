@@ -421,7 +421,7 @@ describe("cancellation", () => {
         JSON.stringify({
           version: 1,
           providers: [],
-          routes: [{ model: "fast", chain: [{ provider: "groq", model: "llama" }] }],
+          routes: [{ model: "fast", chain: [{ provider: "zai", model: "llama" }] }],
         }),
       );
       let markStarted: () => void = () => undefined;
@@ -442,7 +442,7 @@ describe("cancellation", () => {
           settingsDirectory: directory,
           version: "0.4.0",
           port: ANY_FREE_PORT,
-          environment: { GROQ_API_KEY: "test-groq-key" },
+          environment: { ZAI_API_KEY: "test-zai-key" },
           keychain: createMemoryKeychain(),
           transport,
         }).then(async (listening) => {

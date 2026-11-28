@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { maskSecret, redactSecrets } from "./secret.redact.ts";
 
-const GROQ_KEY = "gsk_9fKq2LmZx81RtYbV0wPd";
+const SAMPLE_KEY = "gsk_9fKq2LmZx81RtYbV0wPd";
 
 describe("redactSecrets", () => {
   it("removes a full key", () => {
-    const text = `Invalid API Key: ${GROQ_KEY}.`;
+    const text = `Invalid API Key: ${SAMPLE_KEY}.`;
 
     const expected = "Invalid API Key: [redacted].";
-    const actual = redactSecrets(text, [GROQ_KEY]);
+    const actual = redactSecrets(text, [SAMPLE_KEY]);
 
     expect(actual).toBe(expected);
   });
@@ -17,7 +17,7 @@ describe("redactSecrets", () => {
     const text = "Incorrect API key provided: gsk_9fKq2L*********0wPd";
 
     const expected = "Incorrect API key provided: [redacted]*********0wPd";
-    const actual = redactSecrets(text, [GROQ_KEY]);
+    const actual = redactSecrets(text, [SAMPLE_KEY]);
 
     expect(actual).toBe(expected);
   });
@@ -26,17 +26,17 @@ describe("redactSecrets", () => {
     const text = "key ending 0wPd was rejected";
 
     const expected = text;
-    const actual = redactSecrets(text, [GROQ_KEY]);
+    const actual = redactSecrets(text, [SAMPLE_KEY]);
 
     expect(actual).toBe(expected);
   });
 
   it("removes every secret given, an account id included", () => {
     const accountId = "a1b2c3d4e5f60718";
-    const text = `account ${accountId} token ${GROQ_KEY}`;
+    const text = `account ${accountId} token ${SAMPLE_KEY}`;
 
     const expected = "account [redacted] token [redacted]";
-    const actual = redactSecrets(text, [GROQ_KEY, accountId]);
+    const actual = redactSecrets(text, [SAMPLE_KEY, accountId]);
 
     expect(actual).toBe(expected);
   });
@@ -51,10 +51,10 @@ describe("redactSecrets", () => {
   });
 
   it("keeps characters outside the basic plane intact", () => {
-    const text = `🔑 ${GROQ_KEY} 🔑`;
+    const text = `🔑 ${SAMPLE_KEY} 🔑`;
 
     const expected = "🔑 [redacted] 🔑";
-    const actual = redactSecrets(text, [GROQ_KEY]);
+    const actual = redactSecrets(text, [SAMPLE_KEY]);
 
     expect(actual).toBe(expected);
   });
@@ -63,7 +63,7 @@ describe("redactSecrets", () => {
 describe("maskSecret", () => {
   it("shows only the last 4 characters of a long key", () => {
     const expected = "••••0wPd";
-    const actual = maskSecret(GROQ_KEY);
+    const actual = maskSecret(SAMPLE_KEY);
 
     expect(actual).toBe(expected);
   });

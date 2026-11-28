@@ -302,4 +302,21 @@ describe("sendAnthropicMessages", () => {
     expect(actualHeaders).toEqual(expectedHeaders);
     expect(actualBody).toEqual(expectedBody);
   });
+
+  it("sends no x-api-key when the provider has no key", async () => {
+    const transport = createFakeTransport(() =>
+      streamResponse(...namedEvents(MESSAGE_START, messageDelta("end_turn", 1), MESSAGE_STOP)),
+    );
+    const call = {
+      ...createCall(ANTHROPIC),
+      connection: { baseUrl: ANTHROPIC.baseUrl, apiKey: "" },
+    };
+
+    await sendAnthropicMessages(call, transport);
+
+    const actualHeaders = transport.requests[0]?.init.headers as Record<string, string>;
+
+    expect(actualHeaders).not.toHaveProperty("x-api-key");
+    expect(actualHeaders).not.toHaveProperty("authorization");
+  });
 });

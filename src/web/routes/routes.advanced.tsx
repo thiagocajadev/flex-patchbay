@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label.tsx";
 import { Select } from "@/components/ui/select.tsx";
 import { useText } from "@/i18n/language.context.tsx";
 import { EntryActions } from "./routes.priority.tsx";
-import { AUTOMATIC, type EntryDraft, type RouteDraft } from "./routes.view.ts";
+import { AUTOMATIC, describeNotReady, type EntryDraft, type RouteDraft } from "./routes.view.ts";
 import type { RoutesViewModel } from "./routes.vm.ts";
 
 function AdvancedRoutes({ viewModel }: { viewModel: RoutesViewModel }) {
@@ -117,6 +117,9 @@ function EntryRow({ routeKey, entry, position, count, viewModel }: EntryRowProps
   const providerId = `${entry.key}-provider`;
   const modelId = `${entry.key}-model`;
   const isReady = viewModel.readyIds.has(entry.provider);
+  const notReady = describeNotReady(
+    viewModel.providers.find((candidate) => candidate.id === entry.provider),
+  );
   const view = (
     <li className="flex flex-wrap items-center gap-2 rounded-md border border-border px-3 py-2">
       <span
@@ -166,9 +169,9 @@ function EntryRow({ routeKey, entry, position, count, viewModel }: EntryRowProps
         className="min-w-0 flex-[1_1_8rem] font-mono"
       />
       {isReady ? null : (
-        <Badge tone="warning" title={text("routes.noKeyHelp")}>
-          {text("routes.noKey")}
-          <span className="sr-only">{text("routes.noKeyHelp")}</span>
+        <Badge tone="warning" title={text(notReady.help)}>
+          {text(notReady.badge)}
+          <span className="sr-only">{text(notReady.help)}</span>
         </Badge>
       )}
       <EntryActions

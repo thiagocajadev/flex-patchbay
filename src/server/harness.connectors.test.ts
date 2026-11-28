@@ -22,9 +22,9 @@ const ROUTE_MODEL: OfferedModel = {
   kind: "route",
 };
 const FREE_MODEL: OfferedModel = {
-  id: "groq/openai/gpt-oss-20b",
-  label: "openai/gpt-oss-20b · Groq",
-  description: "Free on Groq",
+  id: "zai/glm-4.5-flash",
+  label: "glm-4.5-flash · Z.ai",
+  description: "Free on Z.ai",
   kind: "free",
 };
 
@@ -1210,8 +1210,8 @@ describe("harness refresh", () => {
       },
     );
 
-    await settings.setKey("GROQ_API_KEY", "gsk");
-    await settings.removeKey("GROQ_API_KEY");
+    await settings.setKey("ZAI_API_KEY", "gsk");
+    await settings.removeKey("ZAI_API_KEY");
 
     const expectedRefreshes = 1;
 

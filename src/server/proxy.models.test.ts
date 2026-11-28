@@ -5,8 +5,8 @@ import type { RouteSetting } from "./route.resolve.ts";
 
 const ROUTES: RouteSetting[] = [
   { model: "nemotron", chain: [{ provider: "nvidia-nim" }, { provider: "openrouter" }] },
-  { model: "claude-*", chain: [{ provider: "groq" }] },
-  { model: "*", chain: [{ provider: "groq" }] },
+  { model: "claude-*", chain: [{ provider: "zai" }] },
+  { model: "*", chain: [{ provider: "zai" }] },
 ];
 
 function presetRegistry(): ProviderRegistry {
@@ -30,15 +30,15 @@ describe("listOfferedModels", () => {
       },
       { id: "auto", label: "auto", description: "The Any model list, in order", kind: "auto" },
       {
-        id: "groq/openai/gpt-oss-120b",
-        label: "openai/gpt-oss-120b · Groq",
-        description: "Free on Groq",
+        id: "zai/glm-4.7-flash",
+        label: "glm-4.7-flash · Z.ai",
+        description: "Free on Z.ai",
         kind: "free",
       },
       {
-        id: "groq/openai/gpt-oss-20b",
-        label: "openai/gpt-oss-20b · Groq",
-        description: "Free on Groq",
+        id: "zai/glm-4.5-flash",
+        label: "glm-4.5-flash · Z.ai",
+        description: "Free on Z.ai",
         kind: "free",
       },
     ];
@@ -46,7 +46,7 @@ describe("listOfferedModels", () => {
     const actual = listOfferedModels({
       routes: ROUTES,
       registry: presetRegistry(),
-      keys: { GROQ_API_KEY: "gsk_example", MISTRAL_API_KEY: "mis_example" },
+      keys: { ZAI_API_KEY: "gsk_example", MISTRAL_API_KEY: "mis_example" },
     });
 
     expect(actual).toEqual(expected);
@@ -67,18 +67,18 @@ describe("listOfferedModels", () => {
 
   it("keeps a name taken by a route as the route, once", () => {
     const routes: RouteSetting[] = [
-      { model: "groq/openai/gpt-oss-20b", chain: [{ provider: "google" }] },
-      { model: "groq/openai/gpt-oss-20b", chain: [{ provider: "groq" }] },
+      { model: "zai/glm-4.5-flash", chain: [{ provider: "google" }] },
+      { model: "zai/glm-4.5-flash", chain: [{ provider: "zai" }] },
     ];
 
     const expectedKinds = [
-      ["groq/openai/gpt-oss-20b", "route"],
-      ["groq/openai/gpt-oss-120b", "free"],
+      ["zai/glm-4.5-flash", "route"],
+      ["zai/glm-4.7-flash", "free"],
     ];
     const actual = listOfferedModels({
       routes,
       registry: presetRegistry(),
-      keys: { GROQ_API_KEY: "gsk_example" },
+      keys: { ZAI_API_KEY: "gsk_example" },
     });
     const actualKinds = actual.map((offered) => [offered.id, offered.kind]);
 

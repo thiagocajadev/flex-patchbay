@@ -200,10 +200,10 @@ async function checkOne(provider: Provider, route: Route, keys: Record<string, s
 
 describe("checkProviders", () => {
   it("reports a missing key without sending any request", async () => {
-    const { check, transport } = await checkOne(presetOf("groq"), () => new Response(), {});
+    const { check, transport } = await checkOne(presetOf("zai"), () => new Response(), {});
 
     const expectedKey = "missing";
-    const expectedDetail = "GROQ_API_KEY not set in .env";
+    const expectedDetail = "ZAI_API_KEY not set in .env";
     const expectedRequests = 0;
 
     expect(check.key).toBe(expectedKey);
@@ -212,21 +212,21 @@ describe("checkProviders", () => {
   });
 
   it("reads which configured models a validating /models lists", async () => {
-    const groq = presetOf("groq");
+    const nim = presetOf("nvidia-nim");
     const { check, transport } = await checkOne(
-      groq,
-      keyedList({ object: "list", data: [{ id: "openai/gpt-oss-120b" }] }),
-      { GROQ_API_KEY: TEST_KEY },
+      nim,
+      keyedList({ object: "list", data: [{ id: "nvidia/nemotron-3-ultra-550b-a55b" }] }),
+      { NVIDIA_API_KEY: TEST_KEY },
     );
 
     const expectedUrls = [
-      "https://api.groq.com/openai/v1/models",
-      "https://api.groq.com/openai/v1/models",
+      "https://integrate.api.nvidia.com/v1/models",
+      "https://integrate.api.nvidia.com/v1/models",
     ];
     const expectedKey = "ok";
-    const expectedModels = groq.models.map((id) => ({
+    const expectedModels = nim.models.map((id) => ({
       id,
-      status: id === "openai/gpt-oss-120b" ? "listed" : "absent",
+      status: id === "nvidia/nemotron-3-ultra-550b-a55b" ? "listed" : "absent",
     }));
 
     expect(transport.urls).toEqual(expectedUrls);
@@ -236,9 +236,9 @@ describe("checkProviders", () => {
 
   it("reports a refused key as rejected, with no key in the detail", async () => {
     const { check } = await checkOne(
-      presetOf("groq"),
+      presetOf("zai"),
       () => jsonResponse(401, { error: { message: `Invalid API Key ${TEST_KEY}` } }),
-      { GROQ_API_KEY: TEST_KEY },
+      { ZAI_API_KEY: TEST_KEY },
     );
 
     const expectedKey = "rejected";
@@ -252,7 +252,7 @@ describe("checkProviders", () => {
     const google = presetOf("google");
     const listed = await checkOne(
       google,
-      keyedList({ data: [{ id: "models/gemini-3.8-flash" }] }),
+      keyedList({ data: [{ id: "models/gemini-3.6-flash" }] }),
       { GEMINI_API_KEY: TEST_KEY },
     );
     const refused = await checkOne(
@@ -264,7 +264,7 @@ describe("checkProviders", () => {
       { GEMINI_API_KEY: TEST_KEY },
     );
 
-    const expectedListed = { id: "gemini-3.8-flash", status: "listed" };
+    const expectedListed = { id: "gemini-3.6-flash", status: "listed" };
     const expectedRefused = "rejected";
     const expectedListRequests = 2;
 
@@ -273,17 +273,17 @@ describe("checkProviders", () => {
     expect(refused.check.key).toBe(expectedRefused);
   });
 
-  it.each([{ error: "list unavailable" }, { data: [{ name: "openai/gpt-oss-120b" }] }])(
+  it.each([{ error: "list unavailable" }, { data: [{ name: "glm-4.7-flash" }] }])(
     "reports an unreachable provider when /models returns a malformed list",
     async (body) => {
-      const groq = presetOf("groq");
+      const zai = presetOf("zai");
 
-      const { check } = await checkOne(groq, () => jsonResponse(200, body), {
-        GROQ_API_KEY: TEST_KEY,
+      const { check } = await checkOne(zai, () => jsonResponse(200, body), {
+        ZAI_API_KEY: TEST_KEY,
       });
 
       const expectedKey = "unreachable";
-      const expectedModels = groq.models.map((id) => ({ id, status: "unknown" }));
+      const expectedModels = zai.models.map((id) => ({ id, status: "unknown" }));
 
       expect(check.key).toBe(expectedKey);
       expect(check.models).toEqual(expectedModels);
@@ -491,14 +491,14 @@ describe("checkProviders", () => {
     };
 
     const [check] = await checkProviders(
-      registryOf(presetOf("groq")),
-      { GROQ_API_KEY: TEST_KEY },
+      registryOf(presetOf("zai")),
+      { ZAI_API_KEY: TEST_KEY },
       { transport: waitForAbort, signal: AbortSignal.timeout(10) },
     );
 
     const expectedKey = "timeout";
     const expectedDetail =
-      "Groq did not answer in time, so the key was not checked. Test again in a moment.";
+      "Z.ai did not answer in time, so the key was not checked. Test again in a moment.";
 
     expect(check?.key).toBe(expectedKey);
     expect(check?.detail).toBe(expectedDetail);
@@ -534,5 +534,26 @@ describe("checkProviders", () => {
     expect(transport.urls).toEqual(expectedUrls);
     expect(sentHeaders).toEqual(expectedHeaders);
     expect(check?.models[0]).toEqual(expectedFirst);
+  });
+
+  it("reads an active local provider's models from its list, with no auth header and no key proof", async () => {
+    const ollama = { ...presetOf("ollama"), enabled: true, models: ["qwen3.5:4b", "gone:1b"] };
+    const { check, transport } = await checkOne(
+      ollama,
+      () => Response.json({ object: "list", data: [{ id: "qwen3.5:4b" }] }),
+      {},
+    );
+
+    const expectedUrls = ["http://127.0.0.1:11434/v1/models"];
+    const expectedModels = [
+      { id: "qwen3.5:4b", status: "listed" },
+      { id: "gone:1b", status: "absent" },
+    ];
+    const actualAuth = new Headers(transport.inits[0]?.headers).has("authorization");
+
+    expect(transport.urls).toEqual(expectedUrls);
+    expect(check.key).toBe("ok");
+    expect(check.models).toEqual(expectedModels);
+    expect(actualAuth).toBe(false);
   });
 });

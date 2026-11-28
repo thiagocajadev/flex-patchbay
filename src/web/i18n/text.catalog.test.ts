@@ -26,10 +26,10 @@ describe("text catalogs", () => {
   });
 
   it("fills placeholders and leaves an unknown one visible", () => {
-    const expectedFilled = "Remover a chave salva GROQ_API_KEY? Clique de novo para confirmar.";
+    const expectedFilled = "Remover a chave salva ZAI_API_KEY? Clique de novo para confirmar.";
     const expectedUnfilled = "{count} models";
     const actualFilled = formatText("pt-BR", "providers.removeKeyConfirm", {
-      name: "GROQ_API_KEY",
+      name: "ZAI_API_KEY",
     });
     const actualUnfilled = formatText("en", "providers.models");
 

@@ -2,6 +2,7 @@ import type { UpstreamProtocol } from "./conversation.contract.ts";
 import type { ChainEntry, CooldownTracker } from "./fallback.policy.ts";
 import {
   type Connection,
+  describeNotReady,
   type Provider,
   type ProviderRegistry,
   type ProviderTier,
@@ -66,7 +67,7 @@ function resolveRoute(request: RouteRequest): RouteResult {
     const noProvider = failRoute({
       kind: "not_set_up",
       reason: `no provider of the route "${route.model}" is set up in .env, so the model "${request.requestedModel}" has no answer`,
-      fix: `in .env, set ${describeMissingSetup(route, request)}`,
+      fix: describeMissingSetup(route, request),
     });
 
     return noProvider;
@@ -218,18 +219,29 @@ function describeCooling(coolingEntries: readonly CoolingEntry[]): string {
   return description;
 }
 
+// why: providers that miss a variable are fixed in .env, and a provider without a key is switched on from the Providers screen
 function describeMissingSetup(route: RouteSetting, request: RouteRequest): string {
   const providerIds = [...new Set(route.chain.map((entry) => entry.provider))];
-  const descriptions = providerIds.map((providerId) => {
+  const missingParts: string[] = [];
+  const inactiveIds: string[] = [];
+
+  for (const providerId of providerIds) {
     const provider = request.registry.get(providerId);
     const connection =
       provider === undefined ? undefined : resolveConnection(provider, request.keys);
-    const missing = connection?.isOk === false ? connection.missingVariables.join(" and ") : "";
-    const described = `${missing} for ${providerId}`;
 
-    return described;
-  });
-  const listed = descriptions.join(", or ");
+    if (connection?.isOk === false && connection.inactive !== undefined) {
+      inactiveIds.push(providerId);
+    } else if (connection?.isOk === false) {
+      missingParts.push(`${connection.missingVariables.join(" and ")} for ${providerId}`);
+    }
+  }
+
+  const fixes = [
+    ...(missingParts.length === 0 ? [] : [`in .env, set ${missingParts.join(", or ")}`]),
+    ...(inactiveIds.length === 0 ? [] : [`on Providers, activate ${inactiveIds.join(" or ")}`]),
+  ];
+  const listed = fixes.join(", or ");
 
   return listed;
 }
@@ -262,7 +274,7 @@ function describeSkip(entry: ChainEntry, request: RouteRequest): string {
   const connection = resolveConnection(provider, request.keys);
 
   if (!connection.isOk) {
-    const missing = `skipped: ${connection.missingVariables.join(" and ")} is not set`;
+    const missing = `skipped: ${describeNotReady(provider, connection)}`;
 
     return missing;
   }

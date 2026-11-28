@@ -54,7 +54,7 @@ describe("createApiClient", () => {
     const fetchApi = fakeFetch(() => Response.json({ ok: true, data: null }));
     const client = createApiClient(fetchApi);
 
-    await client("PUT", "/api/keys/GROQ_API_KEY", { value: "secret" });
+    await client("PUT", "/api/keys/ZAI_API_KEY", { value: "secret" });
     await client("GET", "/api/settings");
 
     const expectedBody = '{"value":"secret"}';

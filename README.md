@@ -60,7 +60,7 @@ Each example is a `settings.json` with a short README. Copy it into your [settin
 | :-- | :-- | :-- |
 | [Hermes with Claude](examples/hermes-claude/README.md) | Hermes Agent | Claude Sonnet, then Claude Haiku, then free Nemotron on OpenRouter |
 | [Claude Code with Nemotron](examples/claude-code-nemotron/README.md) | Claude Code | Nemotron on NVIDIA NIM, then on OpenRouter, then Nemotron Bolt |
-| [Codex with Mistral](examples/codex-mistral/README.md) | Codex | Mistral Large, then Mistral Small, then GPT-OSS on Groq |
+| [Codex with Mistral](examples/codex-mistral/README.md) | Codex | Mistral Large, then Mistral Small, then Nemotron on NVIDIA NIM |
 
 ## Background service
 
@@ -116,15 +116,18 @@ The proxy tries the entries of the matching route in order. An automatic entry c
 | Failure | Cooldown |
 | :-- | :-- |
 | Rate limit (429) | That entry rests 1 minute, or for the provider's `retry-after` up to one day |
-| Server error or network failure | The proxy tries the same entry once more, then that entry rests 30 seconds. A 120-second timeout moves on at once |
+| Server error or network failure | The proxy tries the same entry once more, then that entry rests 30 seconds |
+| No answer in time | The request moves on at once, and that entry rests 5 minutes |
 | Rejected key (401, 402, 403) | Every entry of that provider rests 5 minutes |
 | Unknown model (404) | That entry rests 5 minutes |
 
-The proxy waits 120 seconds for the first byte and 120 seconds between bytes before it moves on. Once the first byte of an answer has reached the harness, the proxy stays with that provider, because the harness has already started reading.
+The proxy waits 60 seconds for the first byte (600 for a local provider such as Ollama) and 120 seconds between bytes before it moves on. Once the first byte of an answer has reached the harness, the proxy stays with that provider, because the harness has already started reading.
 
 When every entry fails, the error names each entry and why it failed. When every entry is cooling down, the proxy answers 429 with `retry-after`.
 
 **Paid providers.** Presets marked paid (Anthropic, Mistral, Cerebras) take part in a chain only after you allow paid use on the **Providers** screen, where you can also set a daily request cap. Past the cap, the provider's entries are skipped until local midnight. A free provider takes a cap too, through `dailyRequestCap` in `settings.json`.
+
+**Ollama on your computer.** The Ollama preset needs no key: install Ollama, pull a model, and click **Activate** on its row. Its installed models join the end of the **Any model** list and the harness pickers. Coding agents need Ollama's context length raised to 32k or more; the [provider notes](docs/guides/providers.md) say how.
 
 ## Protocols
 

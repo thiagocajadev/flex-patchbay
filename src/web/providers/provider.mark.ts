@@ -4,7 +4,6 @@ type ProviderMarkView = { initials: string; hue: number };
 const PRESET_MARKS: Readonly<Record<string, ProviderMarkView>> = {
   "nvidia-nim": { initials: "NV", hue: 140 },
   openrouter: { initials: "OR", hue: 275 },
-  groq: { initials: "GQ", hue: 30 },
   mistral: { initials: "MI", hue: 60 },
   cerebras: { initials: "CB", hue: 15 },
   cloudflare: { initials: "CF", hue: 50 },
@@ -13,6 +12,7 @@ const PRESET_MARKS: Readonly<Record<string, ProviderMarkView>> = {
   "google-paid": { initials: "GP", hue: 245 },
   openai: { initials: "OA", hue: 165 },
   "azure-openai": { initials: "AZ", hue: 220 },
+  ollama: { initials: "OL", hue: 0 },
   anthropic: { initials: "AN", hue: 35 },
 };
 const MAX_INITIALS = 2;

@@ -23,7 +23,7 @@ function presetOf(id: string): Provider {
   return preset;
 }
 
-const GROQ = presetOf("groq");
+const ZAI = presetOf("zai");
 const OPENROUTER = presetOf("openrouter");
 const MISTRAL = presetOf("mistral");
 const NVIDIA = presetOf("nvidia-nim");
@@ -31,7 +31,7 @@ const NVIDIA = presetOf("nvidia-nim");
 function chunk(delta: Record<string, unknown>, finishReason: string | null = null): object {
   const payload = {
     id: "chatcmpl-1",
-    model: "openai/gpt-oss-120b",
+    model: "glm-4.7-flash",
     choices: [{ index: 0, delta, finish_reason: finishReason }],
   };
 
@@ -50,7 +50,7 @@ async function sendAndCollect(provider: Provider, ...lines: string[]) {
 describe("sendOpenAiChat", () => {
   it("streams reasoning, text and usage into a response the collector accepts", async () => {
     const { entries } = await sendAndCollect(
-      GROQ,
+      ZAI,
       ...dataLines(
         chunk({ role: "assistant", reasoning: "Think" }),
         chunk({ reasoning: "ing." }),
@@ -74,7 +74,7 @@ describe("sendOpenAiChat", () => {
       isOk: true,
       value: {
         id: "chatcmpl-1",
-        model: "openai/gpt-oss-120b",
+        model: "glm-4.7-flash",
         content: [
           { type: "reasoning", text: "Thinking.", signature: undefined, origin: "openai-chat" },
           { type: "text", text: "Hello there" },
@@ -90,7 +90,7 @@ describe("sendOpenAiChat", () => {
 
   it("keys interleaved parallel tool calls by their index", async () => {
     const { entries } = await sendAndCollect(
-      GROQ,
+      ZAI,
       ...dataLines(
         chunk({ content: "Checking." }),
         chunk({
@@ -185,7 +185,7 @@ describe("sendOpenAiChat", () => {
   });
 
   it("ends with a truncation failure when the body closes before a finish reason", async () => {
-    const { entries } = await sendAndCollect(GROQ, ...dataLines(chunk({ content: "Par" })));
+    const { entries } = await sendAndCollect(ZAI, ...dataLines(chunk({ content: "Par" })));
 
     const expected = { kind: "network", code: "STREAM_TRUNCATED" };
     const lastEntry = entries.at(-1);
@@ -202,7 +202,7 @@ describe("sendOpenAiChat", () => {
     );
 
     const expected = { kind: "http", status: 401 };
-    const actual = await sendOpenAiChat(createCall(GROQ), transport);
+    const actual = await sendOpenAiChat(createCall(ZAI), transport);
     const actualFailure = actual.isOk ? undefined : actual.failure;
     const actualLeak = actual.isOk ? true : actual.detail.includes(TEST_KEY.slice(4, 16));
 
@@ -222,9 +222,9 @@ describe("sendOpenAiChat", () => {
 
     const expectedRefused = { kind: "network", code: "ECONNREFUSED" };
     const expectedAborted = { kind: "cancelled" };
-    const refusedResult = await sendOpenAiChat(createCall(GROQ), refused);
+    const refusedResult = await sendOpenAiChat(createCall(ZAI), refused);
     const abortedResult = await sendOpenAiChat(
-      { ...createCall(GROQ), signal: controller.signal },
+      { ...createCall(ZAI), signal: controller.signal },
       aborted,
     );
     const actualRefused = refusedResult.isOk ? undefined : refusedResult.failure;
@@ -238,7 +238,7 @@ describe("sendOpenAiChat", () => {
     const transport = createFakeTransport(() =>
       streamResponse(...dataLines(chunk({ content: "ok" }, "stop"), "[DONE]")),
     );
-    const call = createCall(GROQ, {
+    const call = createCall(ZAI, {
       system: "Be brief.",
       maxOutputTokens: 256,
       reasoning: { effort: "low" },
@@ -273,10 +273,10 @@ describe("sendOpenAiChat", () => {
 
     await sendOpenAiChat(call, transport);
 
-    const expectedUrl = "https://api.groq.com/openai/v1/chat/completions";
+    const expectedUrl = "https://api.z.ai/api/paas/v4/chat/completions";
     const expectedAuthorization = `Bearer ${TEST_KEY}`;
     const expectedBody = {
-      model: GROQ.models[0],
+      model: ZAI.models[0],
       stream: true,
       stream_options: { include_usage: true },
       max_tokens: 256,
@@ -321,6 +321,22 @@ describe("sendOpenAiChat", () => {
     expect(actualBody).toEqual(expectedBody);
   });
 
+  it("sends no Authorization header to a provider without a key", async () => {
+    const transport = createFakeTransport(() =>
+      streamResponse(...dataLines(chunk({ content: "ok" }, "stop"), "[DONE]")),
+    );
+    const ollama = presetOf("ollama");
+
+    await sendOpenAiChat(
+      { ...createCall(ollama), connection: { baseUrl: ollama.baseUrl, apiKey: "" } },
+      transport,
+    );
+
+    const actual = "authorization" in sentHeaders(transport);
+
+    expect(actual).toBe(false);
+  });
+
   it("leaves stream_options out for NVIDIA NIM", async () => {
     const transport = createFakeTransport(() =>
       streamResponse(...dataLines(chunk({ content: "ok" }, "stop"), "[DONE]")),
@@ -358,7 +374,7 @@ describe("buildChatBody", () => {
   it.each([
     ["openai", "max_completion_tokens", "max_tokens"],
     ["azure-openai", "max_completion_tokens", "max_tokens"],
-    ["groq", "max_tokens", "max_completion_tokens"],
+    ["zai", "max_tokens", "max_completion_tokens"],
   ])("names the output limit the way %s expects", (providerId, expectedField, absentField) => {
     const turn: Message[] = [{ role: "user", content: [{ type: "text", text: "Hi" }] }];
 

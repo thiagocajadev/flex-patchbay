@@ -6,8 +6,8 @@ import {
   failureFromTransport,
 } from "./upstream.failure.ts";
 
-const GROQ_KEY = "gsk_9fKq2LmZx81RtYbV0wPd";
-const CONTEXT: FailureContext = { providerLabel: "Groq", secrets: [GROQ_KEY] };
+const SAMPLE_KEY = "gsk_9fKq2LmZx81RtYbV0wPd";
+const CONTEXT: FailureContext = { providerLabel: "Z.ai", secrets: [SAMPLE_KEY] };
 
 function jsonResponse(
   status: number,
@@ -41,7 +41,7 @@ describe("failureFromResponse", () => {
       error: { message: "Invalid API Key", type: "invalid_request_error", code: "invalid_api_key" },
     });
 
-    const expected = "Groq: HTTP 401: Invalid API Key";
+    const expected = "Z.ai: HTTP 401: Invalid API Key";
     const actual = await failureFromResponse(response, CONTEXT);
 
     expect(actual.detail).toBe(expected);
@@ -49,11 +49,11 @@ describe("failureFromResponse", () => {
 
   it("redacts a key the provider echoed", async () => {
     const response = jsonResponse(401, {
-      error: { message: `Incorrect API key provided: ${GROQ_KEY.slice(0, 10)}****` },
+      error: { message: `Incorrect API key provided: ${SAMPLE_KEY.slice(0, 10)}****` },
     });
 
     const actual = await failureFromResponse(response, CONTEXT);
-    const actualLeak = actual.detail.includes(GROQ_KEY.slice(0, 10));
+    const actualLeak = actual.detail.includes(SAMPLE_KEY.slice(0, 10));
 
     expect(actualLeak).toBe(false);
   });
@@ -82,15 +82,6 @@ describe("failureFromResponse", () => {
     expect(actual.failure).toEqual(expected);
   });
 
-  it("reads Groq's flex capacity 498 as a rate limit", async () => {
-    const response = jsonResponse(498, { error: { message: "Flex tier capacity exceeded" } });
-
-    const expected = { kind: "http", status: 429 };
-    const actual = await failureFromResponse(response, CONTEXT);
-
-    expect(actual.failure).toEqual(expected);
-  });
-
   it("reads NVIDIA's 202 poll answer as unavailable", async () => {
     const response = new Response("", { status: 202 });
 
@@ -104,8 +95,8 @@ describe("failureFromResponse", () => {
     const mistral = jsonResponse(401, { detail: "Invalid API Key" });
     const gateway = new Response("<html>Bad Gateway</html>", { status: 502 });
 
-    const expectedMistral = "Groq: HTTP 401: Invalid API Key";
-    const expectedGateway = "Groq: HTTP 502: <html>Bad Gateway</html>";
+    const expectedMistral = "Z.ai: HTTP 401: Invalid API Key";
+    const expectedGateway = "Z.ai: HTTP 502: <html>Bad Gateway</html>";
     const actualMistral = (await failureFromResponse(mistral, CONTEXT)).detail;
     const actualGateway = (await failureFromResponse(gateway, CONTEXT)).detail;
 

@@ -4,20 +4,20 @@ import { buildProviderRegistry, type ProviderRegistry } from "./provider.registr
 import { type RouteSetting, resolveRoute } from "./route.resolve.ts";
 
 const NOW = Date.parse("2026-11-21T12:00:00Z");
-const KEYS = { GROQ_API_KEY: "gsk_example", GEMINI_API_KEY: "gem_example" };
+const KEYS = { ZAI_API_KEY: "gsk_example", GEMINI_API_KEY: "gem_example" };
 
 const ROUTES: RouteSetting[] = [
   {
     model: "claude-sonnet-5-5",
     chain: [
       { provider: "nvidia-nim", model: "nvidia/nemotron-3-ultra-550b-a55b" },
-      { provider: "groq", model: "openai/gpt-oss-120b" },
+      { provider: "zai", model: "glm-4.7-flash" },
       { provider: "google", model: "gemini-3.8-flash" },
     ],
   },
   { model: "claude-*", chain: [{ provider: "google", model: "gemini-3.6-flash" }] },
-  { model: "claude-haiku-*", chain: [{ provider: "groq", model: "llama-3.1-8b-instant" }] },
-  { model: "*", chain: [{ provider: "groq", model: "openai/gpt-oss-20b" }] },
+  { model: "claude-haiku-*", chain: [{ provider: "zai", model: "llama-3.1-8b-instant" }] },
+  { model: "*", chain: [{ provider: "zai", model: "glm-4.5-flash" }] },
 ];
 
 function presetRegistry(): ProviderRegistry {
@@ -64,10 +64,10 @@ describe("resolveRoute", () => {
       isOk: true,
       value: [
         {
-          provider: "groq",
-          model: "openai/gpt-oss-120b",
+          provider: "zai",
+          model: "glm-4.7-flash",
           protocol: "openai-chat",
-          baseUrl: "https://api.groq.com/openai/v1",
+          baseUrl: "https://api.z.ai/api/paas/v4",
           apiKey: "gsk_example",
           tier: "free",
         },
@@ -89,7 +89,7 @@ describe("resolveRoute", () => {
   it.each([
     ["claude-haiku-5-5", "llama-3.1-8b-instant"],
     ["claude-opus-5-5", "gemini-3.6-flash"],
-    ["gpt-6", "openai/gpt-oss-20b"],
+    ["gpt-6", "glm-4.5-flash"],
   ])("routes %s to the most specific pattern, so it answers with %s", (requested, model) => {
     const expectedModel = model;
     const actual = resolveFor(requested);
@@ -103,12 +103,12 @@ describe("resolveRoute", () => {
     const cooldowns = createCooldownTracker(() => now);
 
     cooldowns.coolDown(
-      { provider: "groq", model: "openai/gpt-oss-120b" },
+      { provider: "zai", model: "glm-4.7-flash" },
       { scope: "entry", durationMs: 60_000 },
     );
 
     const expectedWhileCooling = ["gemini-3.8-flash"];
-    const expectedAfterwards = ["openai/gpt-oss-120b", "gemini-3.8-flash"];
+    const expectedAfterwards = ["glm-4.7-flash", "gemini-3.8-flash"];
     const whileCooling = resolveFor("claude-sonnet-5-5", cooldowns);
     const actualWhileCooling = whileCooling.isOk
       ? whileCooling.value.map((entry) => entry.model)
@@ -127,7 +127,7 @@ describe("resolveRoute", () => {
     const cooldowns = createCooldownTracker(() => NOW);
 
     cooldowns.coolDown(
-      { provider: "groq", model: "any" },
+      { provider: "zai", model: "any" },
       { scope: "provider", durationMs: 300_000 },
     );
     cooldowns.coolDown(
@@ -136,11 +136,11 @@ describe("resolveRoute", () => {
     );
 
     const expectedCooling = [
-      { provider: "groq", model: "openai/gpt-oss-120b", endsAt: NOW + 300_000 },
+      { provider: "zai", model: "glm-4.7-flash", endsAt: NOW + 300_000 },
       { provider: "google", model: "gemini-3.8-flash", endsAt: NOW + 30_000 },
     ];
     const expectedReason =
-      'every provider of the route "claude-sonnet-5-5" is cooling down: groq openai/gpt-oss-120b until 2026-11-21T12:05:00.000Z, google gemini-3.8-flash until 2026-11-21T12:00:30.000Z';
+      'every provider of the route "claude-sonnet-5-5" is cooling down: zai glm-4.7-flash until 2026-11-21T12:05:00.000Z, google gemini-3.8-flash until 2026-11-21T12:00:30.000Z';
     const actual = resolveFor("claude-sonnet-5-5", cooldowns);
     const actualCooling = actual.isOk ? undefined : actual.error.coolingEntries;
     const actualReason = actual.isOk ? undefined : actual.error.reason;
@@ -176,7 +176,7 @@ describe("resolveRoute", () => {
         kind: "not_set_up",
         reason:
           'no provider of the route "claude-sonnet-5-5" is set up in .env, so the model "claude-sonnet-5-5" has no answer',
-        fix: "in .env, set NVIDIA_API_KEY for nvidia-nim, or GROQ_API_KEY for groq, or GEMINI_API_KEY for google",
+        fix: "in .env, set NVIDIA_API_KEY for nvidia-nim, or ZAI_API_KEY for zai, or GEMINI_API_KEY for google",
       },
     };
     const actual = resolveRoute({
@@ -195,17 +195,16 @@ describe("resolveRoute", () => {
       {
         model: "*",
         chain: [
-          { provider: "groq", model: "openai/gpt-oss-20b" },
-          { provider: "groq" },
+          { provider: "zai", model: "glm-4.5-flash" },
+          { provider: "zai" },
           { provider: "google" },
         ],
       },
     ];
 
     const expectedEntries = [
-      "groq/openai/gpt-oss-20b",
-      "groq/openai/gpt-oss-120b",
-      "google/gemini-3.8-flash",
+      "zai/glm-4.5-flash",
+      "zai/glm-4.7-flash",
       "google/gemini-3.6-flash",
       "google/gemini-3.5-flash-lite",
       "google/gemini-4-hydrogen",
@@ -225,7 +224,7 @@ describe("resolveRoute", () => {
   });
 
   it("answers a free model id with that provider and model first, then the catch-all chain", () => {
-    const expectedEntries = ["google/gemini-3.5-flash-lite", "groq/openai/gpt-oss-20b"];
+    const expectedEntries = ["google/gemini-3.5-flash-lite", "zai/glm-4.5-flash"];
     const resolved = resolveFor("google/gemini-3.5-flash-lite");
     const actualEntries = resolved.isOk
       ? resolved.value.map((entry) => `${entry.provider}/${entry.model}`)
@@ -237,14 +236,14 @@ describe("resolveRoute", () => {
   it("keeps a route named like a free model ahead of the free model", () => {
     const routes: RouteSetting[] = [
       {
-        model: "google/gemini-3.8-flash",
-        chain: [{ provider: "groq", model: "openai/gpt-oss-120b" }],
+        model: "google/gemini-3.6-flash",
+        chain: [{ provider: "zai", model: "glm-4.7-flash" }],
       },
     ];
 
-    const expectedModel = "openai/gpt-oss-120b";
+    const expectedModel = "glm-4.7-flash";
     const resolved = resolveRoute({
-      requestedModel: "google/gemini-3.8-flash",
+      requestedModel: "google/gemini-3.6-flash",
       routes,
       registry: presetRegistry(),
       keys: KEYS,
@@ -258,9 +257,9 @@ describe("resolveRoute", () => {
   it.each([
     ["a provider without a key", "nvidia-nim/nvidia/nemotron-3-ultra-550b-a55b", {}],
     ["a paid provider", "mistral/mistral-large-4", { MISTRAL_API_KEY: "mis_example" }],
-    ["a model the provider does not list", "groq/llama-9", {}],
+    ["a model the provider does not list", "zai/llama-9", {}],
   ])("sends %s to the patterns as before, never to that model", (_, requested, extraKeys) => {
-    const expectedEntries = ["groq/openai/gpt-oss-20b"];
+    const expectedEntries = ["zai/glm-4.5-flash"];
     const resolved = resolveRoute({
       requestedModel: requested,
       routes: ROUTES,
@@ -273,5 +272,21 @@ describe("resolveRoute", () => {
       : [];
 
     expect(actualEntries).toEqual(expectedEntries);
+  });
+
+  it("asks to activate a keyless provider that is off, next to the keys to set", () => {
+    const expectedFix = "in .env, set ZAI_API_KEY for zai, or on Providers, activate ollama";
+    const actual = resolveRoute({
+      requestedModel: "gpt-6",
+      routes: [
+        { model: "*", chain: [{ provider: "zai" }, { provider: "ollama", model: "qwen3.5:4b" }] },
+      ],
+      registry: presetRegistry(),
+      keys: {},
+      cooldowns: createCooldownTracker(() => NOW),
+    });
+    const actualFix = actual.isOk ? undefined : actual.error.fix;
+
+    expect(actualFix).toBe(expectedFix);
   });
 });

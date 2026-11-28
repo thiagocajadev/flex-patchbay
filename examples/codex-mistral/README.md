@@ -1,13 +1,13 @@
 # Codex with Mistral
 
-This example sends Codex requests for `mistral-large-4` to Mistral. When Mistral Large fails or reaches its limit, Mistral Small answers. When Mistral is down altogether, the free GPT-OSS 120B model on Groq answers.
+This example sends Codex requests for `mistral-large-4` to Mistral. When Mistral Large fails or reaches its limit, Mistral Small answers. When Mistral is down altogether, the free Nemotron 3 Ultra model on NVIDIA NIM answers.
 
-The preset marks Mistral as paid, because the current Mistral docs offer no free API plan (see the [provider notes](../../docs/guides/providers.md#mistral-mistral-paid)), so `settings.json` opts in with `allowPaid` and caps it at 200 requests a day. Past the cap, the chain moves to Groq.
+The preset marks Mistral as paid, because the current Mistral docs offer no free API plan (see the [provider notes](../../docs/guides/providers.md#mistral-mistral-paid)), so `settings.json` opts in with `allowPaid` and caps it at 200 requests a day. Past the cap, the chain moves to NVIDIA NIM.
 
 ## Set it up
 
 1. Copy `settings.json` into your settings folder, or build the same route on the **Routes** screen. The [README](../../README.md#settings-folder) lists the folder for each system.
-2. Start `npx flex-patchbay`. On **Providers**, save a key for Mistral and one for Groq.
+2. Start `npx flex-patchbay`. On **Providers**, save a key for Mistral and one for NVIDIA NIM.
 3. On **Harnesses**, connect Codex with the model `mistral-large-4`.
 4. Run `codex --profile flex-patchbay`.
 

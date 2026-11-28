@@ -25,13 +25,13 @@ afterEach(async () => {
 describe("key store", () => {
   it("rewrites a key in place with literal quoting", async () => {
     const file = path.join(directory, ".env");
-    await fileSystem.writeFile(file, "GROQ_API_KEY='old'\nMISTRAL_API_KEY='keep'\n");
+    await fileSystem.writeFile(file, "ZAI_API_KEY='old'\nMISTRAL_API_KEY='keep'\n");
     const store = createKeyStore(directory, {});
 
-    await store.set("GROQ_API_KEY", "back\\nslash");
+    await store.set("ZAI_API_KEY", "back\\nslash");
     const actualText = await fileSystem.readFile(file, "utf8");
-    const actualKey = await store.find("GROQ_API_KEY");
-    const expectedText = "GROQ_API_KEY='back\\nslash'\nMISTRAL_API_KEY='keep'\n";
+    const actualKey = await store.find("ZAI_API_KEY");
+    const expectedText = "ZAI_API_KEY='back\\nslash'\nMISTRAL_API_KEY='keep'\n";
 
     expect(actualText).toBe(expectedText);
     expect(actualKey).toEqual({ isOk: true, value: { value: "back\\nslash", source: "env-file" } });
@@ -41,11 +41,11 @@ describe("key store", () => {
     const file = path.join(directory, ".env");
     await fileSystem.writeFile(
       file,
-      "GROQ_API_KEY='first\nit's inside\nlast'\nMISTRAL_API_KEY='keep'\n",
+      "ZAI_API_KEY='first\nit's inside\nlast'\nMISTRAL_API_KEY='keep'\n",
     );
     const store = createKeyStore(directory, {});
 
-    const removed = await store.remove("GROQ_API_KEY");
+    const removed = await store.remove("ZAI_API_KEY");
     const actualText = await fileSystem.readFile(file, "utf8");
     const expectedText = "MISTRAL_API_KEY='keep'\n";
 
@@ -57,13 +57,13 @@ describe("key store", () => {
     const file = path.join(directory, ".env");
     await fileSystem.writeFile(
       file,
-      "# provider keys\nGROQ_API_KEY='old'\nMISTRAL_API_KEY='keep'\n",
+      "# provider keys\nZAI_API_KEY='old'\nMISTRAL_API_KEY='keep'\n",
     );
     const store = createKeyStore(directory, {});
 
-    const saved = await store.set("GROQ_API_KEY", 'new"key');
+    const saved = await store.set("ZAI_API_KEY", 'new"key');
     const actualText = await fileSystem.readFile(file, "utf8");
-    const actualKey = await store.find("GROQ_API_KEY");
+    const actualKey = await store.find("ZAI_API_KEY");
 
     expect(saved.isOk).toBe(true);
     expect(actualText).toContain("# provider keys");
@@ -73,10 +73,10 @@ describe("key store", () => {
 
   it("removes a multiline key and retains later assignments", async () => {
     const file = path.join(directory, ".env");
-    await fileSystem.writeFile(file, "GROQ_API_KEY='first\nsecond'\nMISTRAL_API_KEY='keep'\n");
+    await fileSystem.writeFile(file, "ZAI_API_KEY='first\nsecond'\nMISTRAL_API_KEY='keep'\n");
     const store = createKeyStore(directory, {});
 
-    const removed = await store.remove("GROQ_API_KEY");
+    const removed = await store.remove("ZAI_API_KEY");
     const actualText = await fileSystem.readFile(file, "utf8");
 
     expect(removed.isOk).toBe(true);
@@ -88,8 +88,8 @@ describe("key store", () => {
     const store = createKeyStore(directory, {});
     const secret = "first-line\nINJECTED_KEY=wrong\nlast-line";
 
-    const saved = await store.set("GROQ_API_KEY", secret);
-    const actualKey = await store.find("GROQ_API_KEY");
+    const saved = await store.set("ZAI_API_KEY", secret);
+    const actualKey = await store.find("ZAI_API_KEY");
     const actualInjected = await store.find("INJECTED_KEY");
 
     expect(saved.isOk).toBe(true);
@@ -99,7 +99,7 @@ describe("key store", () => {
 
   it("does not overwrite a malformed environment file", async () => {
     const file = path.join(directory, ".env");
-    const original = "GROQ_API_KEY='unterminated\n";
+    const original = "ZAI_API_KEY='unterminated\n";
     await fileSystem.writeFile(file, original);
     const store = createKeyStore(directory, {});
 
@@ -113,12 +113,12 @@ describe("key store", () => {
 
 describe("settings service", () => {
   it("applies a process key over the file and only exposes key presence to the view", async () => {
-    await fileSystem.writeFile(path.join(directory, ".env"), "GROQ_API_KEY='file-key'\n");
-    const service = createSettingsService(directory, { GROQ_API_KEY: "process-key" });
+    await fileSystem.writeFile(path.join(directory, ".env"), "ZAI_API_KEY='file-key'\n");
+    const service = createSettingsService(directory, { ZAI_API_KEY: "process-key" });
 
     const loaded = await service.load();
     const shown = await service.read();
-    const actualKey = loaded.isOk ? loaded.value.keys.GROQ_API_KEY : undefined;
+    const actualKey = loaded.isOk ? loaded.value.keys.ZAI_API_KEY : undefined;
     const actualView = shown.isOk ? JSON.stringify(shown.value) : "";
     const expectedKey = "process-key";
 
@@ -129,7 +129,7 @@ describe("settings service", () => {
       isOk: true,
       value: {
         variables: expect.arrayContaining([
-          expect.objectContaining({ name: "GROQ_API_KEY", isSet: true, source: "environment" }),
+          expect.objectContaining({ name: "ZAI_API_KEY", isSet: true, source: "environment" }),
         ]),
       },
     });
@@ -142,7 +142,7 @@ describe("settings service", () => {
     const service = createSettingsService(directory, {});
 
     const actual = await service.saveRoutes([
-      { model: "invalid name", chain: [{ provider: "groq", model: "openai/gpt-oss-120b" }] },
+      { model: "invalid name", chain: [{ provider: "zai", model: "glm-4.7-flash" }] },
     ]);
     const actualText = await fileSystem.readFile(file, "utf8");
 
@@ -153,9 +153,9 @@ describe("settings service", () => {
   it("saves valid routes and providers through the same service", async () => {
     const service = createSettingsService(directory, {});
 
-    const providers = await service.saveProviders([{ id: "groq", label: "Groq override" }]);
+    const providers = await service.saveProviders([{ id: "zai", label: "Z.ai override" }]);
     const routes = await service.saveRoutes([
-      { model: "*", chain: [{ provider: "groq", model: "openai/gpt-oss-120b" }] },
+      { model: "*", chain: [{ provider: "zai", model: "glm-4.7-flash" }] },
     ]);
     const loaded = await service.load();
 
@@ -164,8 +164,30 @@ describe("settings service", () => {
     expect(loaded).toMatchObject({
       isOk: true,
       value: {
-        settings: { providers: [{ id: "groq", label: "Groq override" }], routes: [{ model: "*" }] },
+        settings: { providers: [{ id: "zai", label: "Z.ai override" }], routes: [{ model: "*" }] },
       },
     });
+  });
+
+  it("writes a file that named a retired preset back without it on the next save", async () => {
+    const file = path.join(directory, "settings.json");
+    const old = {
+      version: 1,
+      providers: [{ id: "groq", allowPaid: false }],
+      routes: [{ model: "*", chain: [{ provider: "zai" }, { provider: "groq" }] }],
+    };
+    await fileSystem.writeFile(file, JSON.stringify(old));
+    const service = createSettingsService(directory, {});
+
+    await service.saveProviders([{ id: "zai", label: "Z.ai" }]);
+    const written = JSON.parse(await fileSystem.readFile(file, "utf8")) as unknown;
+
+    const expected = {
+      version: 1,
+      providers: [{ id: "zai", label: "Z.ai" }],
+      routes: [{ model: "*", chain: [{ provider: "zai" }] }],
+    };
+
+    expect(written).toEqual(expected);
   });
 });

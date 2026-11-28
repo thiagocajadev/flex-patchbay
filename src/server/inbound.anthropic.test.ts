@@ -7,9 +7,9 @@ import {
 import { countAnthropicTokens, formatTokenCount } from "./inbound.tokens.ts";
 import type { ResolvedEntry } from "./route.resolve.ts";
 
-const GROQ_ENTRY: ResolvedEntry = {
-  provider: "groq",
-  model: "openai/gpt-oss-120b",
+const ZAI_ENTRY: ResolvedEntry = {
+  provider: "zai",
+  model: "glm-4.7-flash",
   protocol: "openai-chat",
   baseUrl: "https://example.com/v1",
   apiKey: "secret",
@@ -243,8 +243,8 @@ describe("Anthropic Messages adapter", () => {
     const actual = await countAnthropicTokens({
       conversation: parsed.value,
       entry: {
-        provider: "groq",
-        model: "openai/gpt-oss-120b",
+        provider: "zai",
+        model: "glm-4.7-flash",
         protocol: "openai-chat",
         baseUrl: "https://example.com/v1",
         apiKey: "secret",
@@ -282,7 +282,7 @@ describe("Anthropic Messages adapter", () => {
 
     const actual = await countAnthropicTokens({
       conversation: parsed.value,
-      entry: { ...GROQ_ENTRY },
+      entry: { ...ZAI_ENTRY },
       transport: { fetch },
       signal: new AbortController().signal,
     });

@@ -3,6 +3,7 @@ import type { SettingsPage } from "@/api/api.contract.ts";
 import {
   addProviderSetting,
   buildCustomProvider,
+  buildLocalSetting,
   buildPaidSetting,
   buildProviderRows,
   removeProviderSetting,
@@ -11,11 +12,11 @@ import {
 const PAGE: SettingsPage = {
   providers: [
     {
-      id: "groq",
-      label: "Groq",
+      id: "zai",
+      label: "Z.ai",
       protocol: "openai-chat",
-      baseUrl: "https://api.groq.com/openai/v1",
-      keyVariable: "GROQ_API_KEY",
+      baseUrl: "https://api.z.ai/api/paas/v4",
+      keyVariable: "ZAI_API_KEY",
       models: ["a", "b"],
       tier: "free",
     },
@@ -41,13 +42,13 @@ const PAGE: SettingsPage = {
   overrides: [],
   routes: [],
   variables: [
-    { name: "GROQ_API_KEY", isSet: true, hint: "••••cdef", source: "vault" },
+    { name: "ZAI_API_KEY", isSet: true, hint: "••••cdef", source: "vault" },
     { name: "CLOUDFLARE_API_TOKEN", isSet: true, source: "env-file" },
     { name: "CLOUDFLARE_ACCOUNT_ID", isSet: false },
     { name: "LOCAL_KEY", isSet: false },
   ],
   storage: "keychain",
-  presetIds: ["groq", "cloudflare"],
+  presetIds: ["zai", "cloudflare"],
 };
 
 const FORM = {
@@ -97,18 +98,52 @@ describe("buildProviderRows", () => {
       },
       { name: "CLOUDFLARE_ACCOUNT_ID", isSet: false, hint: undefined, sourceLabel: undefined },
     ];
-    const expectedGroq = {
-      name: "GROQ_API_KEY",
+    const expectedZai = {
+      name: "ZAI_API_KEY",
       isSet: true,
       hint: "••••cdef",
       sourceLabel: "providers.sourceVault",
     };
     const rows = buildProviderRows(PAGE);
     const actual = rows[1]?.variables;
-    const actualGroq = rows[0]?.variables[0];
+    const actualZai = rows[0]?.variables[0];
 
     expect(actual).toEqual(expected);
-    expect(actualGroq).toEqual(expectedGroq);
+    expect(actualZai).toEqual(expectedZai);
+  });
+});
+
+describe("local providers", () => {
+  const ollama = {
+    id: "ollama",
+    label: "Ollama (local)",
+    protocol: "openai-chat" as const,
+    baseUrl: "http://127.0.0.1:11434/v1",
+    tier: "free" as const,
+  };
+
+  it.each([
+    ["off", { models: [] }, false],
+    ["on without models", { models: [], enabled: true }, false],
+    ["on with models", { models: ["qwen3.5:4b"], enabled: true }, true],
+  ])("shows a keyless provider %s with no key field", (_, fields, expectedReady) => {
+    const page: SettingsPage = { ...PAGE, providers: [{ ...ollama, ...fields }] };
+
+    const [actual] = buildProviderRows(page);
+
+    expect(actual?.isLocal).toBe(true);
+    expect(actual?.isReady).toBe(expectedReady);
+    expect(actual?.isEnabled).toBe(expectedReady);
+    expect(actual?.variables).toEqual([]);
+  });
+
+  it("switches the provider off and keeps the models it read", () => {
+    const overrides = [{ id: "ollama", enabled: true, models: ["qwen3.5:4b"] }];
+
+    const expected = [{ id: "ollama", enabled: false, models: ["qwen3.5:4b"] }];
+    const actual = buildLocalSetting(overrides, "ollama", false);
+
+    expect(actual).toEqual(expected);
   });
 });
 
@@ -118,7 +153,7 @@ describe("buildCustomProvider", () => {
       isOk: true,
       value: { ...FORM, models: ["qwen", "llama"] },
     };
-    const actual = buildCustomProvider({ ...FORM, id: " my-box " }, ["groq"]);
+    const actual = buildCustomProvider({ ...FORM, id: " my-box " }, ["zai"]);
 
     expect(actual).toEqual(expected);
   });
@@ -138,18 +173,18 @@ describe("buildCustomProvider", () => {
 
 it("refuses an id that a preset or another provider already uses", () => {
   const expected = { isOk: false, field: "id", isTaken: true };
-  const actual = buildCustomProvider({ ...FORM, id: "groq" }, ["groq", "my-box"]);
+  const actual = buildCustomProvider({ ...FORM, id: "zai" }, ["zai", "my-box"]);
 
   expect(actual).toEqual(expected);
 });
 
 describe("provider settings list", () => {
   it("replaces an entry with the same id and removes one by id", () => {
-    const overrides = [{ id: "groq", models: ["x"] }, { id: "my-box" }];
+    const overrides = [{ id: "zai", models: ["x"] }, { id: "my-box" }];
 
-    const expectedAdded = [{ id: "my-box" }, { id: "groq", models: ["y"] }];
-    const expectedRemoved = [{ id: "groq", models: ["x"] }];
-    const actualAdded = addProviderSetting(overrides, { id: "groq", models: ["y"] });
+    const expectedAdded = [{ id: "my-box" }, { id: "zai", models: ["y"] }];
+    const expectedRemoved = [{ id: "zai", models: ["x"] }];
+    const actualAdded = addProviderSetting(overrides, { id: "zai", models: ["y"] });
     const actualRemoved = removeProviderSetting(overrides, "my-box");
 
     expect(actualAdded).toEqual(expectedAdded);

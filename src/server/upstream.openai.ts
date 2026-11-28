@@ -61,8 +61,11 @@ const sendOpenAiChat: UpstreamClient = async (call, transport) => {
       url: joinUrl(call.connection.baseUrl, CHAT_PATH),
       init: {
         method: "POST",
+        // why: a provider without a key, such as a local Ollama, gets no Authorization header
         headers: {
-          authorization: `Bearer ${call.connection.apiKey}`,
+          ...(call.connection.apiKey === ""
+            ? {}
+            : { authorization: `Bearer ${call.connection.apiKey}` }),
           "content-type": "application/json",
           accept: "text/event-stream",
         },
@@ -367,7 +370,7 @@ function closeProseParts(state: ChatStreamState): StreamEvent[] {
 }
 
 function readUsage(chunk: object): Usage | undefined {
-  const usage = readPath(chunk, ["usage"]) ?? readPath(chunk, ["x_groq", "usage"]);
+  const usage = readPath(chunk, ["usage"]);
   const inputTokens = readPath(usage, ["prompt_tokens"]);
   const outputTokens = readPath(usage, ["completion_tokens"]);
 

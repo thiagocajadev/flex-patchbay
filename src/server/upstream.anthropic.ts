@@ -107,7 +107,7 @@ const sendAnthropicMessages: UpstreamClient = async (call, transport) => {
       init: {
         method: "POST",
         headers: {
-          "x-api-key": call.connection.apiKey,
+          ...(call.connection.apiKey === "" ? {} : { "x-api-key": call.connection.apiKey }),
           "anthropic-version": ANTHROPIC_VERSION,
           "content-type": "application/json",
           accept: "text/event-stream",

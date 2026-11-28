@@ -8,6 +8,7 @@ import {
 } from "./api.envelope.ts";
 import type { CooldownTracker } from "./fallback.policy.ts";
 import { isRecord } from "./inbound.contract.ts";
+import { activateProvider } from "./provider.activate.ts";
 import { checkProviders } from "./provider.check.ts";
 import {
   BASE_URL_VARIABLE,
@@ -53,6 +54,7 @@ function createSettingsApi(dependencies: SettingsApiDependencies): Hono {
   api.put("/api/keys/:name", (context) => saveKey(context, dependencies));
   api.delete("/api/keys/:name", (context) => deleteKey(context, dependencies));
   api.post("/api/providers/:id/check", (context) => checkOneProvider(context, dependencies));
+  api.post("/api/providers/:id/detect", (context) => detectProviderModels(context, dependencies));
   api.put("/api/providers", (context) => saveProviderList(context, dependencies));
   api.put("/api/routes", (context) => saveRouteList(context, dependencies));
   api.get("/api/status", () => readStatus(dependencies));
@@ -217,6 +219,24 @@ async function answerWithView(
   return response;
 }
 
+async function detectProviderModels(
+  context: Context,
+  dependencies: SettingsApiDependencies,
+): Promise<Response> {
+  const action = "providers.detect";
+  const activated = await activateProvider({
+    settings: dependencies.settings,
+    transport: dependencies.transport,
+    providerId: context.req.param("id") ?? "",
+    signal: context.req.raw.signal,
+  });
+  const response = activated.isOk
+    ? await readSettingsPage(context, dependencies, action)
+    : composeFailure(action, context.req.path, activated.problem);
+
+  return response;
+}
+
 async function checkOneProvider(
   context: Context,
   dependencies: SettingsApiDependencies,
@@ -285,7 +305,7 @@ async function readTrialValues(
   const body = parseBody(text);
   const values = body.isOk ? (body.value.values ?? {}) : undefined;
   const allowed = new Set([
-    provider.keyVariable,
+    ...(provider.keyVariable === undefined ? [] : [provider.keyVariable]),
     ...[...provider.baseUrl.matchAll(BASE_URL_VARIABLE)].map((match) => match[1] ?? ""),
   ]);
   const isValid =

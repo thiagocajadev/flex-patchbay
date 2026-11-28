@@ -20,6 +20,7 @@ import {
   type Located,
 } from "./settings.check.ts";
 import type { SettingsError, SettingsResult } from "./settings.contract.ts";
+import { dropRetired, isRetiredOverride, isRetiredReference } from "./settings.retired.ts";
 
 type SettingsSections = { providers: ProviderSetting[]; routes: RouteSetting[] };
 
@@ -60,6 +61,14 @@ const isBaseUrl = (value: unknown): boolean => {
   }
 };
 
+// why: a key is optional since local runtimes need none, and enabled switches such a provider on (Ollama SPEC)
+const ALLOWED_PROVIDER_FIELDS: readonly (keyof Provider)[] = [
+  ...PROVIDER_FIELDS,
+  "keyVariable",
+  "enabled",
+  ...PAID_GUARD_FIELDS,
+];
+
 const PROVIDER_RULES: Readonly<Record<keyof Provider, FieldRule>> = {
   id: {
     expectation: "an id of lowercase letters, digits and dashes",
@@ -75,7 +84,7 @@ const PROVIDER_RULES: Readonly<Record<keyof Provider, FieldRule>> = {
     isValid: isBaseUrl,
   },
   keyVariable: {
-    expectation: "a variable name of letters, digits and underscores, such as GROQ_API_KEY",
+    expectation: "a variable name of letters, digits and underscores, such as NVIDIA_API_KEY",
     isValid: (value) => typeof value === "string" && KEY_VARIABLE.test(value),
   },
   models: {
@@ -87,6 +96,7 @@ const PROVIDER_RULES: Readonly<Record<keyof Provider, FieldRule>> = {
     isValid: (value) => value === "free" || value === "paid",
   },
   allowPaid: { expectation: "true or false", isValid: (value) => typeof value === "boolean" },
+  enabled: { expectation: "true or false", isValid: (value) => typeof value === "boolean" },
   dailyRequestCap: {
     expectation: "a whole number of requests per day, 1 or more",
     isValid: (value) => Number.isInteger(value) && (value as number) >= 1,
@@ -134,7 +144,10 @@ function validateSections(
     registryResult.value,
   );
   const sections: SettingsResult<SettingsSections> = routesResult.isOk
-    ? { isOk: true, value: { providers: providersResult.value, routes: routesResult.value } }
+    ? {
+        isOk: true,
+        value: dropRetired(providersResult.value, routesResult.value, registryResult.value),
+      }
     : routesResult;
 
   return sections;
@@ -153,7 +166,7 @@ function validateProviders(file: string, value: unknown): SettingsResult<Provide
     const located = { file, keyPath: `providers[${index}]` };
     const id = (provider as ProviderSetting).id;
     const error =
-      checkObject(located, provider, [...PROVIDER_FIELDS, ...PAID_GUARD_FIELDS]) ??
+      checkObject(located, provider, ALLOWED_PROVIDER_FIELDS) ??
       checkProviderFields(located, provider as Record<string, unknown>) ??
       checkUnique(located, { field: "id", value: id, seenValues: seenIds });
 
@@ -179,9 +192,7 @@ function checkProviderFields(
     return idError;
   }
 
-  const presentFields = [...PROVIDER_FIELDS, ...PAID_GUARD_FIELDS].filter(
-    (field) => provider[field] !== undefined,
-  );
+  const presentFields = ALLOWED_PROVIDER_FIELDS.filter((field) => provider[field] !== undefined);
   const fieldErrors = presentFields.map((field) =>
     checkProviderField(located, field, provider[field]),
   );
@@ -221,13 +232,19 @@ function buildRegistry(
   file: string,
   providers: ProviderSetting[],
 ): SettingsResult<ProviderRegistry> {
-  const registryResult = buildProviderRegistry(providers);
+  const kept = providers.flatMap((provider, index) =>
+    isRetiredOverride(provider) ? [] : [{ provider, index }],
+  );
+  const registryResult = buildProviderRegistry(kept.map((entry) => entry.provider));
 
   if (registryResult.isOk) {
-    return registryResult;
+    const keyedSwitch = findKeyedSwitch(file, providers, registryResult.value);
+
+    return keyedSwitch === undefined ? registryResult : failSettings(keyedSwitch);
   }
 
-  const { index, id, missing } = registryResult.error;
+  const { id, missing } = registryResult.error;
+  const index = kept[registryResult.error.index]?.index ?? registryResult.error.index;
   const presetIds = PROVIDER_PRESETS.map((preset) => preset.id).join(", ");
   const incomplete = failSettings<ProviderRegistry>({
     file,
@@ -237,6 +254,32 @@ function buildRegistry(
   });
 
   return incomplete;
+}
+
+// why: "enabled" switches on a provider without a key; on a provider with one it would be ignored without a word (Ollama SPEC, A2)
+function findKeyedSwitch(
+  file: string,
+  providers: readonly ProviderSetting[],
+  registry: ProviderRegistry,
+): SettingsError | undefined {
+  const index = providers.findIndex(
+    (setting) =>
+      setting.enabled !== undefined && registry.get(setting.id)?.keyVariable !== undefined,
+  );
+  const setting = providers[index];
+
+  if (setting === undefined) {
+    return undefined;
+  }
+
+  const keyedSwitch: SettingsError = {
+    file,
+    key: `providers[${index}].enabled`,
+    reason: `provider ${setting.id} uses a key, so "enabled" would have no effect`,
+    fix: `remove "enabled"; ${setting.id} answers once its key is set`,
+  };
+
+  return keyedSwitch;
 }
 
 function validateRoutes(
@@ -287,11 +330,12 @@ function checkChain(
   const entryErrors = chain.map((entry, index) => {
     const entryLocated = { file: located.file, keyPath: `${chainLocated.keyPath}[${index}]` };
     const { provider, model } = (entry ?? {}) as Partial<ChainEntrySetting>;
+    const isRetired = isRetiredReference(provider, registry);
     const entryError =
       checkObject(entryLocated, entry, CHAIN_FIELDS) ??
-      checkChainProvider(entryLocated, provider, registry) ??
+      (isRetired ? undefined : checkChainProvider(entryLocated, provider, registry)) ??
       checkField(entryLocated, { field: "model", value: model, rule: CHAIN_MODEL_RULE }) ??
-      checkAutomaticModels(entryLocated, { provider, model }, registry);
+      (isRetired ? undefined : checkAutomaticModels(entryLocated, { provider, model }, registry));
 
     return entryError;
   });

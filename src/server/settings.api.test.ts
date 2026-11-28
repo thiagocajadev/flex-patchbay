@@ -15,6 +15,7 @@ type TestEnvelope = {
   meta: { action: string; timestamp?: string };
   data: {
     variables: { name: string; isSet: boolean }[];
+    providers: { id: string; enabled?: boolean }[];
     routes: unknown[];
     requests: { requestedModel: string }[];
     cooldowns: unknown[];
@@ -74,13 +75,13 @@ describe("settings API", () => {
   it("saves a key to .env and answers only whether it is set", async () => {
     const { api } = createApi();
 
-    const response = await api.request(send("PUT", "/api/keys/GROQ_API_KEY", { value: TEST_KEY }));
+    const response = await api.request(send("PUT", "/api/keys/ZAI_API_KEY", { value: TEST_KEY }));
     const actualText = await response.text();
     const actualEnv = await fileSystem.readFile(path.join(directory, ".env"), "utf8");
     const actualBody = JSON.parse(actualText) as TestEnvelope;
 
     const expectedStatus = 200;
-    const expectedVariable = expect.objectContaining({ name: "GROQ_API_KEY", isSet: true });
+    const expectedVariable = expect.objectContaining({ name: "ZAI_API_KEY", isSet: true });
 
     expect(response.status).toBe(expectedStatus);
     expect(actualEnv).toContain(TEST_KEY);
@@ -106,7 +107,7 @@ describe("settings API", () => {
     const { api } = createApi();
 
     const response = await api.request(
-      send("PUT", "/api/keys/GROQ_API_KEY", { value: "abc\nEVIL=1" }),
+      send("PUT", "/api/keys/ZAI_API_KEY", { value: "abc\nEVIL=1" }),
     );
 
     const expectedStatus = 400;
@@ -117,11 +118,11 @@ describe("settings API", () => {
   it("removes a key", async () => {
     const { api } = createApi();
 
-    await api.request(send("PUT", "/api/keys/GROQ_API_KEY", { value: TEST_KEY }));
-    const response = await api.request(send("DELETE", "/api/keys/GROQ_API_KEY"));
+    await api.request(send("PUT", "/api/keys/ZAI_API_KEY", { value: TEST_KEY }));
+    const response = await api.request(send("DELETE", "/api/keys/ZAI_API_KEY"));
     const actualBody = await readEnvelope(response);
 
-    const expectedVariable = { name: "GROQ_API_KEY", isSet: false };
+    const expectedVariable = { name: "ZAI_API_KEY", isSet: false };
 
     expect(actualBody.data.variables).toContainEqual(expectedVariable);
   });
@@ -132,7 +133,7 @@ describe("settings API", () => {
     );
 
     const response = await api.request(
-      send("POST", "/api/providers/groq/check", { values: { GROQ_API_KEY: TEST_KEY } }),
+      send("POST", "/api/providers/zai/check", { values: { ZAI_API_KEY: TEST_KEY } }),
     );
     const actualText = await response.text();
     const actualBody = JSON.parse(actualText) as TestEnvelope;
@@ -140,7 +141,7 @@ describe("settings API", () => {
       "authorization",
     );
 
-    const expectedCheck = { provider: "groq", key: "rejected" };
+    const expectedCheck = { provider: "zai", key: "rejected" };
 
     expect(actualBody.data).toMatchObject(expectedCheck);
     expect(actualSentAuthorization).toBe(`Bearer ${TEST_KEY}`);
@@ -151,7 +152,7 @@ describe("settings API", () => {
     const { api } = createApi();
 
     const response = await api.request(
-      send("POST", "/api/providers/groq/check", { values: { GEMINI_API_KEY: "x" } }),
+      send("POST", "/api/providers/zai/check", { values: { GEMINI_API_KEY: "x" } }),
     );
 
     const expectedStatus = 400;
@@ -164,7 +165,7 @@ describe("settings API", () => {
 
     const saved = await api.request(
       send("PUT", "/api/routes", {
-        routes: [{ model: "fast", chain: [{ provider: "groq", model: "openai/gpt-oss-120b" }] }],
+        routes: [{ model: "fast", chain: [{ provider: "zai", model: "glm-4.7-flash" }] }],
       }),
     );
     const refused = await api.request(
@@ -177,7 +178,7 @@ describe("settings API", () => {
     );
 
     const expectedRoutes = [
-      { model: "fast", chain: [{ provider: "groq", model: "openai/gpt-oss-120b" }] },
+      { model: "fast", chain: [{ provider: "zai", model: "glm-4.7-flash" }] },
     ];
     const expectedRefusedStatus = 400;
 
@@ -185,6 +186,27 @@ describe("settings API", () => {
     expect(actualFile.routes).toEqual(expectedRoutes);
     expect(refused.status).toBe(expectedRefusedStatus);
     expect(actualRefused.error.errors[0]?.field).toContain("routes[0]");
+  });
+
+  it("activates a local provider over HTTP and answers the page with its models", async () => {
+    const { api } = createApi(() =>
+      jsonResponse(200, { object: "list", data: [{ id: "qwen3.5:4b" }] }),
+    );
+
+    const response = await api.request(send("POST", "/api/providers/ollama/detect"));
+    const actual = await readEnvelope(response);
+    const actualOllama = actual.data.providers.find((provider) => provider.id === "ollama");
+
+    expect(response.status).toBe(200);
+    expect(actualOllama).toMatchObject({ enabled: true, models: ["qwen3.5:4b"] });
+  });
+
+  it("refuses to activate a provider that uses a key", async () => {
+    const { api } = createApi();
+
+    const response = await api.request(send("POST", "/api/providers/zai/detect"));
+
+    expect(response.status).toBe(400);
   });
 
   it("reports a broken settings file as a conflict with its line", async () => {
@@ -220,7 +242,7 @@ describe("settings API", () => {
 
   it("serves status details with every known key redacted and long text capped", async () => {
     const { api, recorder } = createApi();
-    await api.request(send("PUT", "/api/keys/GROQ_API_KEY", { value: TEST_KEY }));
+    await api.request(send("PUT", "/api/keys/ZAI_API_KEY", { value: TEST_KEY }));
 
     const trace = recorder.begin({
       protocol: "openai-chat",

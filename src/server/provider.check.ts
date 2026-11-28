@@ -4,6 +4,7 @@ import { readPath, readString } from "./json.read.ts";
 import { type KeyProof, proveKeyBeyondList } from "./provider.keycheck.ts";
 import {
   type Connection,
+  describeNotReady,
   type Provider,
   type ProviderRegistry,
   resolveConnection,
@@ -80,7 +81,10 @@ async function checkProvider(
       provider: provider.id,
       key: "missing",
       models: markModels(provider.models, "unknown"),
-      detail: `${connection.missingVariables.join(", ")} not set in .env`,
+      detail:
+        connection.inactive === undefined
+          ? `${connection.missingVariables.join(", ")} not set in .env`
+          : describeNotReady(provider, connection),
     };
 
     return missing;
@@ -126,6 +130,17 @@ async function checkByStrategy(
     const failed = reportFailure(target.provider, listed);
 
     return failed;
+  }
+
+  // why: a provider without a key has no key to prove, and the proof's chat call would make a local runtime load a model (review 2026-11-27)
+  if (target.provider.keyVariable === undefined) {
+    const listedOnly: ProviderCheck = {
+      provider: target.provider.id,
+      key: "ok",
+      models: markListed(target.provider.models, listed.ids),
+    };
+
+    return listedOnly;
   }
 
   const proof = await proveKeyBeyondList({
@@ -371,10 +386,16 @@ function markModels(models: readonly string[], status: ModelStatus): ModelCheck[
 
 function authHeaders(target: CheckTarget): Record<string, string> {
   const apiKey = target.connection.apiKey;
+  const keyHeader: Record<string, string> =
+    apiKey === ""
+      ? {}
+      : target.provider.protocol === "anthropic-messages"
+        ? { "x-api-key": apiKey }
+        : { authorization: `Bearer ${apiKey}` };
   const headers: Record<string, string> =
     target.provider.protocol === "anthropic-messages"
-      ? { "x-api-key": apiKey, "anthropic-version": ANTHROPIC_VERSION }
-      : { authorization: `Bearer ${apiKey}` };
+      ? { ...keyHeader, "anthropic-version": ANTHROPIC_VERSION }
+      : keyHeader;
 
   return headers;
 }

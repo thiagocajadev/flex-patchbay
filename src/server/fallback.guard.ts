@@ -12,7 +12,10 @@ type AttemptWatch = {
 type PaidCheck = { isAllowed: true } | { isAllowed: false; reason: string };
 
 const SECOND_MS = 1000;
-const DEFAULT_TIMEOUTS: AttemptTimeouts = { firstByteMs: 120 * SECOND_MS, idleMs: 120 * SECOND_MS };
+// why: a cloud model that answers sends its headers within 10 s even for a 20k-token agent prompt, and a harness closes the request near 90 s (Codex) to 300 s (Claude Code), so a model that hangs gives way after 60 s (measured 2026-11-27)
+const DEFAULT_TIMEOUTS: AttemptTimeouts = { firstByteMs: 60 * SECOND_MS, idleMs: 120 * SECOND_MS };
+// why: a local runtime on a CPU reads about 105 prompt tokens a second and sends its headers only after the whole prompt, so a 20k-token agent prompt needs about 3 minutes (Ollama SPEC, measured 2026-11-26)
+const LOCAL_TIMEOUTS: AttemptTimeouts = { firstByteMs: 600 * SECOND_MS, idleMs: 120 * SECOND_MS };
 const TIMEOUT_ERROR = "TimeoutError";
 const ALLOWED: PaidCheck = { isAllowed: true };
 
@@ -78,4 +81,11 @@ async function checkPaidEntry(
 }
 
 export type { AttemptTimeouts, AttemptWatch, PaidCheck };
-export { checkPaidEntry, DEFAULT_TIMEOUTS, watchAttempt };
+
+function selectTimeouts(provider: Provider): AttemptTimeouts {
+  const timeouts = provider.keyVariable === undefined ? LOCAL_TIMEOUTS : DEFAULT_TIMEOUTS;
+
+  return timeouts;
+}
+
+export { checkPaidEntry, DEFAULT_TIMEOUTS, LOCAL_TIMEOUTS, selectTimeouts, watchAttempt };

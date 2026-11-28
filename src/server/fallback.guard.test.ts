@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ConversationRequest, StreamEvent } from "./conversation.contract.ts";
 import { type FallbackContext, type FallbackFailure, startFallback } from "./fallback.engine.ts";
+import { selectTimeouts } from "./fallback.guard.ts";
 import { createCooldownTracker } from "./fallback.policy.ts";
 import { buildProviderRegistry, type ProviderSetting } from "./provider.registry.ts";
 import { describeFallbackProblem } from "./proxy.errors.ts";
@@ -26,10 +27,10 @@ const PAID_ENTRY: ResolvedEntry = {
   tier: "paid",
 };
 const FREE_ENTRY: ResolvedEntry = {
-  provider: "groq",
+  provider: "zai",
   model: "free-model",
   protocol: "openai-chat",
-  baseUrl: "https://api.groq.com/openai/v1",
+  baseUrl: "https://api.z.ai/api/paas/v4",
   apiKey: "secret-free",
   tier: "free",
 };
@@ -133,7 +134,7 @@ describe("paid providers", () => {
       clients: { "openai-chat": client, "anthropic-messages": client },
     });
 
-    expect(called).toEqual(["groq"]);
+    expect(called).toEqual(["zai"]);
     expect(actual.answeredBy).toBe("free-model");
   });
 
@@ -203,7 +204,7 @@ describe("timeouts", () => {
       timeouts: SHORT_TIMEOUTS,
     });
 
-    expect(called).toEqual(["anthropic", "groq"]);
+    expect(called).toEqual(["anthropic", "zai"]);
     expect(actual.answeredBy).toBe("free-model");
   });
 
@@ -249,7 +250,7 @@ describe("chain failure", () => {
     expect(problem.message).toContain(
       "anthropic (claude-sonnet-5-5): skipped: Anthropic is a paid provider",
     );
-    expect(problem.message).toContain("groq (free-model): Groq: the key was rejected");
+    expect(problem.message).toContain("zai (free-model): Z.ai: the key was rejected");
   });
 
   it("answers 429 only when every provider tried was rate limited", async () => {
@@ -268,7 +269,7 @@ describe("chain failure", () => {
 
     expect(problem.status).toBe(429);
     expect(problem.message).toContain("anthropic (claude-sonnet-5-5)");
-    expect(problem.message).toContain("groq (free-model)");
+    expect(problem.message).toContain("zai (free-model)");
   });
 });
 
@@ -325,7 +326,7 @@ describe("review follow-ups", () => {
     const usage = createUsageCounter(directory, () => NOW);
     const shared = {
       entries: [FREE_ENTRY],
-      registry: registryWith([{ id: "groq", dailyRequestCap: 1 }]),
+      registry: registryWith([{ id: "zai", dailyRequestCap: 1 }]),
       clients: { "openai-chat": client, "anthropic-messages": client },
       usage,
     };
@@ -374,12 +375,12 @@ describe("review follow-ups", () => {
             model: "smart",
             chain: [
               { provider: "mistral", model: "mistral-large-4" },
-              { provider: "groq", model: "free-model" },
+              { provider: "zai", model: "free-model" },
             ],
           },
         ],
         registry: registryWith(),
-        keys: { GROQ_API_KEY: "secret-free" },
+        keys: { ZAI_API_KEY: "secret-free" },
         cooldowns: createCooldownTracker(() => NOW),
       },
       [FREE_ENTRY],
@@ -395,6 +396,19 @@ describe("review follow-ups", () => {
     expect(problem.message).toContain(
       "mistral (mistral-large-4): skipped: MISTRAL_API_KEY is not set",
     );
-    expect(problem.message).toContain("groq (free-model): Groq: the key was rejected");
+    expect(problem.message).toContain("zai (free-model): Z.ai: the key was rejected");
+  });
+});
+
+describe("selectTimeouts", () => {
+  it("waits 600 s for the first byte of a provider without a key, and 60 s for the rest", () => {
+    const registry = buildProviderRegistry([]);
+    const presets = registry.isOk ? registry.value : new Map();
+
+    const actualLocal = selectTimeouts(presets.get("ollama")).firstByteMs;
+    const actualCloud = selectTimeouts(presets.get("zai")).firstByteMs;
+
+    expect(actualLocal).toBe(600_000);
+    expect(actualCloud).toBe(60_000);
   });
 });

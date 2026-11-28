@@ -18,10 +18,8 @@ const STATUS_OK = 200;
 const STATUS_BAD_REQUEST = 400;
 const STATUS_UNAUTHORIZED = 401;
 const STATUS_NOT_FOUND = 404;
-const STATUS_TOO_MANY_REQUESTS = 429;
 const STATUS_UNAVAILABLE = 503;
 const GEMINI_INVALID_KEY = /valid API key/i;
-const GROQ_FLEX_CAPACITY = 498;
 const CLOUDFLARE_MODEL_UNAVAILABLE_CODES: ReadonlySet<string> = new Set(["5007", "5028", "5035"]);
 
 // why: providers report a rejected key or a missing model under a generic status (docs/wire-contracts.md)
@@ -30,7 +28,6 @@ const STATUS_REMAPS: readonly StatusRemap[] = [
     status === STATUS_BAD_REQUEST && GEMINI_INVALID_KEY.test(summary.message)
       ? STATUS_UNAUTHORIZED
       : undefined,
-  (status) => (status === GROQ_FLEX_CAPACITY ? STATUS_TOO_MANY_REQUESTS : undefined),
   (_status, summary) =>
     CLOUDFLARE_MODEL_UNAVAILABLE_CODES.has(summary.code ?? "") ? STATUS_NOT_FOUND : undefined,
   (status) => (status > STATUS_OK && status < 300 ? STATUS_UNAVAILABLE : undefined),

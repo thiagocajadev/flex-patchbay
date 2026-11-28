@@ -60,7 +60,7 @@ Cada exemplo é um `settings.json` com um README curto. Copie para a sua [pasta 
 | :-- | :-- | :-- |
 | [Hermes com Claude](examples/hermes-claude/README.md) | Hermes Agent | Claude Sonnet, depois Claude Haiku, depois Nemotron gratuito no OpenRouter |
 | [Claude Code com Nemotron](examples/claude-code-nemotron/README.md) | Claude Code | Nemotron na NVIDIA NIM, depois no OpenRouter, depois Nemotron Bolt |
-| [Codex com Mistral](examples/codex-mistral/README.md) | Codex | Mistral Large, depois Mistral Small, depois GPT-OSS na Groq |
+| [Codex com Mistral](examples/codex-mistral/README.md) | Codex | Mistral Large, depois Mistral Small, depois Nemotron na NVIDIA NIM |
 
 ## Serviço em segundo plano
 
@@ -116,15 +116,18 @@ O proxy tenta as entradas da rota correspondente em ordem. Uma entrada automáti
 | Falha | Descanso |
 | :-- | :-- |
 | Limite de taxa (429) | A entrada descansa 1 minuto, ou o `retry-after` do provedor, até um dia |
-| Erro de servidor ou de rede | O proxy tenta a mesma entrada mais uma vez; depois ela descansa 30 segundos. Um timeout de 120 segundos passa adiante na hora |
+| Erro de servidor ou de rede | O proxy tenta a mesma entrada mais uma vez; depois ela descansa 30 segundos |
+| Sem resposta a tempo | A requisição passa adiante na hora, e a entrada descansa 5 minutos |
 | Chave recusada (401, 402, 403) | Todas as entradas daquele provedor descansam 5 minutos |
 | Modelo desconhecido (404) | A entrada descansa 5 minutos |
 
-O proxy espera 120 segundos pelo primeiro byte e 120 segundos entre bytes antes de passar adiante. Depois que o primeiro byte de uma resposta chega ao harness, o proxy fica com aquele provedor, porque o harness já começou a ler.
+O proxy espera 60 segundos pelo primeiro byte (600 para um provedor local como o Ollama) e 120 segundos entre bytes antes de passar adiante. Depois que o primeiro byte de uma resposta chega ao harness, o proxy fica com aquele provedor, porque o harness já começou a ler.
 
 Quando todas as entradas falham, o erro cita cada entrada e o motivo da falha. Quando todas estão em descanso, o proxy responde 429 com `retry-after`.
 
 **Provedores pagos.** Os presets marcados como pagos (Anthropic, Mistral, Cerebras) só entram numa cadeia depois que você libera o uso pago na tela **Provedores**, onde também dá para definir um limite diário de requisições. Passado o limite, as entradas do provedor ficam de fora até a meia-noite local. Um provedor gratuito também aceita limite, pelo campo `dailyRequestCap` do `settings.json`.
+
+**Ollama no seu computador.** O preset do Ollama não precisa de chave: instale o Ollama, baixe um modelo e clique em **Ativar** na linha dele. Os modelos instalados entram no fim da lista **Qualquer modelo** e nos seletores dos harnesses. Agentes de código precisam do contexto do Ollama em 32k ou mais; as [notas dos provedores](docs/guides/providers.md) explicam como.
 
 ## Protocolos
 

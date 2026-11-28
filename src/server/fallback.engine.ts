@@ -9,7 +9,7 @@ import { collectStream } from "./conversation.stream.ts";
 import {
   type AttemptTimeouts,
   checkPaidEntry,
-  DEFAULT_TIMEOUTS,
+  selectTimeouts,
   watchAttempt,
 } from "./fallback.guard.ts";
 import {
@@ -239,7 +239,7 @@ async function* attemptEntry(
   entry: ResolvedEntry,
   provider: Provider,
 ): AsyncGenerator<FallbackEvent, AttemptResult> {
-  const timeouts = context.timeouts ?? DEFAULT_TIMEOUTS;
+  const timeouts = context.timeouts ?? selectTimeouts(provider);
   const watch = watchAttempt(context.signal);
 
   try {

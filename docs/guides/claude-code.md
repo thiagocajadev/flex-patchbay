@@ -24,7 +24,7 @@ Connect writes these keys into the `env` block of Claude Code's user settings:
 | `ANTHROPIC_AUTH_TOKEN` | The proxy's access token, which proves the request comes from your harness |
 | `ANTHROPIC_MODEL` | The route name you picked, only when you picked one |
 
-It also adds one row per model the proxy offers to `modelPicker.options`: each route name, `auto` when the **Any model** list exists, and each model of a free provider whose key is saved, named `<provider>/<model>`, for example `groq/openai/gpt-oss-20b`. Each row carries `behavesAs: "claude-sonnet-4-6"`, so Claude Code treats the name like a model it knows, lists it in `/model`, and stops printing that the name "isn't described by this version's model catalog". Rows need Claude Code 2.1.257 or later; an older version ignores them. Rows you wrote yourself stay first, and a row of yours with the same model wins over Connect's.
+It also adds one row per model the proxy offers to `modelPicker.options`: each route name, `auto` when the **Any model** list exists, and each model of a free provider whose key is saved or of an activated local provider such as Ollama, named `<provider>/<model>`, for example `zai/glm-4.5-flash`. Each row carries `behavesAs: "claude-sonnet-4-6"`, so Claude Code treats the name like a model it knows, lists it in `/model`, and stops printing that the name "isn't described by this version's model catalog". Rows need Claude Code 2.1.257 or later; an older version ignores them. Rows you wrote yourself stay first, and a row of yours with the same model wins over Connect's.
 
 ```json
 "modelPicker": {

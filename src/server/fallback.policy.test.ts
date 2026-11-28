@@ -9,8 +9,8 @@ import {
 } from "./fallback.policy.ts";
 
 const NOW = Date.parse("2026-11-21T12:00:00Z");
-const GROQ_LLAMA: ChainEntry = { provider: "groq", model: "llama-3.3-70b-versatile" };
-const GROQ_QWEN: ChainEntry = { provider: "groq", model: "qwen/qwen3-32b" };
+const ZAI_LLAMA: ChainEntry = { provider: "zai", model: "llama-3.3-70b-versatile" };
+const ZAI_QWEN: ChainEntry = { provider: "zai", model: "qwen/qwen3-32b" };
 
 function firstAttempt(failure: UpstreamFailure): FailedAttempt {
   const failed: FailedAttempt = { failure, attempt: 1, isStreamCommitted: false, now: NOW };
@@ -143,9 +143,18 @@ describe("decideNextStep", () => {
   });
 
   it("moves on with a 30 second cooldown when the retry fails too", () => {
-    const failed: FailedAttempt = { ...firstAttempt({ kind: "timeout" }), attempt: 2 };
+    const failed: FailedAttempt = { ...firstAttempt({ kind: "network" }), attempt: 2 };
 
     const expected = { action: "next_entry", cooldown: { scope: "entry", durationMs: 30_000 } };
+    const actual = decideNextStep(failed);
+
+    expect(actual).toEqual(expected);
+  });
+
+  it("moves on at once and rests the entry 5 minutes after a timeout", () => {
+    const failed = firstAttempt({ kind: "timeout" });
+
+    const expected = { action: "next_entry", cooldown: { scope: "entry", durationMs: 300_000 } };
     const actual = decideNextStep(failed);
 
     expect(actual).toEqual(expected);
@@ -187,15 +196,15 @@ describe("createCooldownTracker", () => {
     const { clock, advance } = createFakeClock(NOW);
     const tracker = createCooldownTracker(clock);
 
-    tracker.coolDown(GROQ_LLAMA, { scope: "entry", durationMs: 60_000 });
+    tracker.coolDown(ZAI_LLAMA, { scope: "entry", durationMs: 60_000 });
 
     const expectedEndsAt = NOW + 60_000;
-    const actualEndsAt = tracker.cooldownEndsAt(GROQ_LLAMA);
-    const actualOtherModel = tracker.cooldownEndsAt(GROQ_QWEN);
+    const actualEndsAt = tracker.cooldownEndsAt(ZAI_LLAMA);
+    const actualOtherModel = tracker.cooldownEndsAt(ZAI_QWEN);
 
     advance(60_000);
 
-    const actualAfterwards = tracker.cooldownEndsAt(GROQ_LLAMA);
+    const actualAfterwards = tracker.cooldownEndsAt(ZAI_LLAMA);
 
     expect(actualEndsAt).toBe(expectedEndsAt);
     expect(actualOtherModel).toBeUndefined();
@@ -206,10 +215,10 @@ describe("createCooldownTracker", () => {
     const { clock } = createFakeClock(NOW);
     const tracker = createCooldownTracker(clock);
 
-    tracker.coolDown(GROQ_LLAMA, { scope: "provider", durationMs: 300_000 });
+    tracker.coolDown(ZAI_LLAMA, { scope: "provider", durationMs: 300_000 });
 
     const expectedEndsAt = NOW + 300_000;
-    const actualEndsAt = tracker.cooldownEndsAt(GROQ_QWEN);
+    const actualEndsAt = tracker.cooldownEndsAt(ZAI_QWEN);
 
     expect(actualEndsAt).toBe(expectedEndsAt);
   });
@@ -218,11 +227,11 @@ describe("createCooldownTracker", () => {
     const { clock, advance } = createFakeClock(NOW);
     const tracker = createCooldownTracker(clock);
 
-    tracker.coolDown(GROQ_LLAMA, { scope: "entry", durationMs: 30_000 });
-    tracker.coolDown(GROQ_QWEN, { scope: "provider", durationMs: 120_000 });
+    tracker.coolDown(ZAI_LLAMA, { scope: "entry", durationMs: 30_000 });
+    tracker.coolDown(ZAI_QWEN, { scope: "provider", durationMs: 120_000 });
     advance(60_000);
 
-    const expected = [{ scope: "provider", provider: "groq", endsAt: NOW + 120_000 }];
+    const expected = [{ scope: "provider", provider: "zai", endsAt: NOW + 120_000 }];
     const actual = tracker.list();
 
     expect(actual).toEqual(expected);
@@ -232,11 +241,11 @@ describe("createCooldownTracker", () => {
     const { clock } = createFakeClock(NOW);
     const tracker = createCooldownTracker(clock);
 
-    tracker.coolDown(GROQ_LLAMA, { scope: "entry", durationMs: 120_000 });
-    tracker.coolDown(GROQ_LLAMA, { scope: "entry", durationMs: 30_000 });
+    tracker.coolDown(ZAI_LLAMA, { scope: "entry", durationMs: 120_000 });
+    tracker.coolDown(ZAI_LLAMA, { scope: "entry", durationMs: 30_000 });
 
     const expectedEndsAt = NOW + 120_000;
-    const actualEndsAt = tracker.cooldownEndsAt(GROQ_LLAMA);
+    const actualEndsAt = tracker.cooldownEndsAt(ZAI_LLAMA);
 
     expect(actualEndsAt).toBe(expectedEndsAt);
   });

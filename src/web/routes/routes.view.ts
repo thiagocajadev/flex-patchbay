@@ -250,13 +250,35 @@ function changeChain(
   return next;
 }
 
-export type { EntryDraft, RouteDraft, RouteIssue };
+type NotReadyText = { badge: TextKey; help: TextKey; option: TextKey };
+
+const NO_KEY_TEXT: NotReadyText = {
+  badge: "routes.noKey",
+  help: "routes.noKeyHelp",
+  option: "routes.providerNoKey",
+};
+const INACTIVE_TEXT: NotReadyText = {
+  badge: "routes.inactive",
+  help: "routes.inactiveHelp",
+  option: "routes.providerInactive",
+};
+
+// why: a provider without a key is a local runtime that waits for Activate, so asking for a key would send the user to a field that does not exist
+function describeNotReady(provider: Provider | undefined): NotReadyText {
+  const isLocal = provider !== undefined && provider.keyVariable === undefined;
+  const described = isLocal ? INACTIVE_TEXT : NO_KEY_TEXT;
+
+  return described;
+}
+
+export type { EntryDraft, NotReadyText, RouteDraft, RouteIssue };
 export {
   AUTOMATIC,
   addEntry,
   addRoute,
   CATCH_ALL,
   chooseNewEntryProvider,
+  describeNotReady,
   findRouteIssues,
   isSameRoutes,
   listAddableProviders,

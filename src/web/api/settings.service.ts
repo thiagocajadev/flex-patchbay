@@ -25,6 +25,7 @@ type SettingsApi = {
     values: Readonly<Record<string, string>>,
   ) => Promise<ApiResult<ProviderCheck>>;
   saveProviders: (providers: ProviderSetting[]) => Promise<ApiResult<SettingsPage>>;
+  detectProvider: (providerId: string) => Promise<ApiResult<SettingsPage>>;
   saveRoutes: (routes: RouteSetting[]) => Promise<ApiResult<SettingsPage>>;
   fetchStatus: () => Promise<ApiResult<StatusPage>>;
   fetchHarnesses: () => Promise<ApiResult<HarnessView[]>>;
@@ -49,6 +50,8 @@ function createSettingsApi(client: ApiClient = createApiClient()): SettingsApi {
     checkProvider: (providerId, values) =>
       client("POST", `/api/providers/${encodeURIComponent(providerId)}/check`, { values }),
     saveProviders: (providers) => client("PUT", "/api/providers", { providers }),
+    detectProvider: (providerId) =>
+      client("POST", `/api/providers/${encodeURIComponent(providerId)}/detect`),
     saveRoutes: (routes) => client("PUT", "/api/routes", { routes }),
     fetchStatus: () => client("GET", "/api/status"),
     fetchHarnesses: () => client("GET", "/api/harnesses"),

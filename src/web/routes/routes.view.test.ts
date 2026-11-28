@@ -5,6 +5,7 @@ import {
   addEntry,
   addRoute,
   chooseNewEntryProvider,
+  describeNotReady,
   findRouteIssues,
   isSameRoutes,
   listAddableProviders,
@@ -23,7 +24,7 @@ const ROUTES: RouteSetting[] = [
   {
     model: "claude-*",
     chain: [
-      { provider: "groq", model: "first" },
+      { provider: "zai", model: "first" },
       { provider: "google", model: "second" },
       { provider: "nvidia-nim", model: "third" },
     ],
@@ -50,10 +51,10 @@ const PROVIDERS: Provider[] = [
   },
   {
     ...BASE_PROVIDER,
-    id: "groq",
-    label: "Groq",
-    keyVariable: "GROQ_API_KEY",
-    models: ["groq-model"],
+    id: "zai",
+    label: "Z.ai",
+    keyVariable: "ZAI_API_KEY",
+    models: ["zai-model"],
   },
 ];
 
@@ -100,11 +101,11 @@ describe("route drafts", () => {
   it("adds an automatic entry on the first provider that has a key, and removes one", () => {
     const drafts = toDrafts(ROUTES);
     const routeKey = drafts[0]?.key ?? "";
-    const providerId = chooseNewEntryProvider(PROVIDERS, new Set(["groq"]));
+    const providerId = chooseNewEntryProvider(PROVIDERS, new Set(["zai"]));
     const added = addEntry(drafts, routeKey, providerId);
     const removed = removeEntry(drafts, routeKey, drafts[0]?.chain[0]?.key ?? "");
 
-    const expectedAdded = { provider: "groq" };
+    const expectedAdded = { provider: "zai" };
     const actualAdded = toSettings(added)[0]?.chain.at(-1);
     const expectedRemoved = ["second", "third"];
     const actualRemoved = chainModels(toSettings(removed));
@@ -121,12 +122,12 @@ describe("the any-model list", () => {
       { ...BASE_PROVIDER, id: "mistral", tier: "paid" },
       { ...BASE_PROVIDER, id: "anthropic", tier: "paid", allowPaid: true },
     ];
-    const readyIds = new Set(["groq", "nvidia-nim", "mistral", "anthropic"]);
+    const readyIds = new Set(["zai", "nvidia-nim", "mistral", "anthropic"]);
 
     const expected: RouteSetting[] = [
       {
         model: "*",
-        chain: [{ provider: "nvidia-nim" }, { provider: "groq" }, { provider: "anthropic" }],
+        chain: [{ provider: "nvidia-nim" }, { provider: "zai" }, { provider: "anthropic" }],
       },
     ];
     const actual = toSettings([proposeCatchAll(providers, readyIds)]);
@@ -136,7 +137,7 @@ describe("the any-model list", () => {
 
   it("saves an automatic entry without a model and keeps a chosen one", () => {
     const saved: RouteSetting[] = [
-      { model: "*", chain: [{ provider: "groq" }, { provider: "nvidia-nim", model: "nv-model" }] },
+      { model: "*", chain: [{ provider: "zai" }, { provider: "nvidia-nim", model: "nv-model" }] },
     ];
 
     const expected = saved;
@@ -148,7 +149,7 @@ describe("the any-model list", () => {
   });
 
   it("splits the catch-all from the advanced routes", () => {
-    const drafts = toDrafts([...ROUTES, { model: "*", chain: [{ provider: "groq" }] }]);
+    const drafts = toDrafts([...ROUTES, { model: "*", chain: [{ provider: "zai" }] }]);
 
     const expectedCatchAll = "*";
     const expectedAdvanced = ["claude-*"];
@@ -160,17 +161,17 @@ describe("the any-model list", () => {
   });
 
   it("offers the providers not yet in the list, and keeps a hand-saved model as a choice", () => {
-    const drafts = toDrafts([{ model: "*", chain: [{ provider: "groq" }] }]);
-    const groq = PROVIDERS[1];
+    const drafts = toDrafts([{ model: "*", chain: [{ provider: "zai" }] }]);
+    const zai = PROVIDERS[1];
 
     const expectedAddable = ["nvidia-nim"];
-    const expectedOptions = ["groq-model", "my-own-model"];
-    const expectedAutomaticOptions = ["groq-model"];
+    const expectedOptions = ["zai-model", "my-own-model"];
+    const expectedAutomaticOptions = ["zai-model"];
     const actualAddable = listAddableProviders(drafts[0] as RouteDraft, PROVIDERS).map(
       (provider) => provider.id,
     );
-    const actualOptions = listModelOptions(groq, "my-own-model");
-    const actualAutomaticOptions = listModelOptions(groq, AUTOMATIC);
+    const actualOptions = listModelOptions(zai, "my-own-model");
+    const actualAutomaticOptions = listModelOptions(zai, AUTOMATIC);
 
     expect(actualAddable).toEqual(expectedAddable);
     expect(actualOptions).toEqual(expectedOptions);
@@ -206,5 +207,18 @@ describe("findRouteIssues", () => {
     expect(new Set(actualEmpty.map((issue) => issue.key)).size).toBe(actualEmpty.length);
     expect(actualDuplicate).toMatchObject(expectedDuplicate);
     expect(actualSpaced).toMatchObject(expectedSpaced);
+  });
+});
+
+describe("describeNotReady", () => {
+  it("asks for a key on a provider that uses one, and for Activate on a local provider", () => {
+    const keyed = { id: "zai", keyVariable: "ZAI_API_KEY" } as Provider;
+    const local = { id: "ollama" } as Provider;
+
+    const actualKeyed = describeNotReady(keyed).badge;
+    const actualLocal = describeNotReady(local).badge;
+
+    expect(actualKeyed).toBe("routes.noKey");
+    expect(actualLocal).toBe("routes.inactive");
   });
 });

@@ -15,24 +15,24 @@ import {
 const NOW = Date.parse("2026-11-21T12:00:00Z");
 const SETTINGS: LoadedSettings = {
   directory: "/settings",
-  keys: { GROQ_API_KEY: TEST_KEY },
+  keys: { ZAI_API_KEY: TEST_KEY },
   settings: {
     version: 1,
     providers: [],
     routes: [
-      { model: "fast", chain: [{ provider: "groq", model: "openai/gpt-oss-120b" }] },
-      { model: "claude-*", chain: [{ provider: "groq", model: "openai/gpt-oss-20b" }] },
+      { model: "fast", chain: [{ provider: "zai", model: "glm-4.7-flash" }] },
+      { model: "claude-*", chain: [{ provider: "zai", model: "glm-4.5-flash" }] },
       { model: "gemini", chain: [{ provider: "google", model: "gemini-flash" }] },
     ],
   },
 };
 const USER_TURN = [{ role: "user", content: "Hello" }];
-const GROQ_FREE_IDS = ["groq/openai/gpt-oss-120b", "groq/openai/gpt-oss-20b"];
+const ZAI_FREE_IDS = ["zai/glm-4.7-flash", "zai/glm-4.5-flash"];
 
 function chatChunk(delta: Record<string, unknown>, finishReason: string | null = null): object {
   const payload = {
     id: "chatcmpl-1",
-    model: "openai/gpt-oss-120b",
+    model: "glm-4.7-flash",
     choices: [{ index: 0, delta, finish_reason: finishReason }],
   };
 
@@ -97,7 +97,7 @@ describe("proxy endpoints", () => {
 
     const expectedStatus = 200;
     const expectedType = "text/event-stream; charset=utf-8";
-    const expectedAnsweredBy = { provider: "groq", model: "openai/gpt-oss-120b" };
+    const expectedAnsweredBy = { provider: "zai", model: "glm-4.7-flash" };
     const actualRecord = recorder.list()[0];
 
     expect(response.status).toBe(expectedStatus);
@@ -197,7 +197,7 @@ describe("proxy endpoints", () => {
     const cooldowns = createCooldownTracker(() => NOW);
 
     cooldowns.coolDown(
-      { provider: "groq", model: "openai/gpt-oss-120b" },
+      { provider: "zai", model: "glm-4.7-flash" },
       { scope: "provider", durationMs: 90_000 },
     );
 
@@ -290,13 +290,13 @@ describe("proxy endpoints", () => {
       data: { id: string }[];
     };
 
-    const expectedIds = ["fast", "gemini", "groq/openai/gpt-oss-120b", "groq/openai/gpt-oss-20b"];
+    const expectedIds = ["fast", "gemini", "zai/glm-4.7-flash", "zai/glm-4.5-flash"];
     const actualIds = actualBody.data.map((model) => model.id);
     const expectedShape = {
       object: "list",
       has_more: false,
       first_id: "fast",
-      last_id: "groq/openai/gpt-oss-20b",
+      last_id: "zai/glm-4.5-flash",
     };
 
     expect(actualIds).toEqual(expectedIds);
@@ -306,22 +306,22 @@ describe("proxy endpoints", () => {
       type: "model",
       owned_by: "flex-patchbay",
     });
-    expect(actualBody.data[2]).toMatchObject({ display_name: "openai/gpt-oss-120b · Groq" });
+    expect(actualBody.data[2]).toMatchObject({ display_name: "glm-4.7-flash · Z.ai" });
   });
 
   it("sends a request naming a free model to that provider and model first", async () => {
     const { proxy, transport, recorder } = createProxy({});
 
     const response = await proxy.request(
-      post("/v1/chat/completions", { model: "groq/openai/gpt-oss-20b", messages: USER_TURN }),
+      post("/v1/chat/completions", { model: "zai/glm-4.5-flash", messages: USER_TURN }),
     );
     const actualModels = transport.requests.map(
       (request) => (JSON.parse(String(request.init.body)) as { model: string }).model,
     );
 
     const expectedStatus = 200;
-    const expectedModels = ["openai/gpt-oss-20b"];
-    const expectedAnsweredBy = { provider: "groq", model: "openai/gpt-oss-20b" };
+    const expectedModels = ["glm-4.5-flash"];
+    const expectedAnsweredBy = { provider: "zai", model: "glm-4.5-flash" };
 
     expect(response.status).toBe(expectedStatus);
     expect(actualModels).toEqual(expectedModels);
@@ -329,15 +329,15 @@ describe("proxy endpoints", () => {
   });
 
   it.each([
-    [[{ model: "*", chain: [{ provider: "groq" }] }], ["auto", ...GROQ_FREE_IDS]],
+    [[{ model: "*", chain: [{ provider: "zai" }] }], ["auto", ...ZAI_FREE_IDS]],
     [
       [
-        { model: "auto", chain: [{ provider: "groq" }] },
-        { model: "*", chain: [{ provider: "groq" }] },
+        { model: "auto", chain: [{ provider: "zai" }] },
+        { model: "*", chain: [{ provider: "zai" }] },
       ],
-      ["auto", ...GROQ_FREE_IDS],
+      ["auto", ...ZAI_FREE_IDS],
     ],
-    [[{ model: "claude-*", chain: [{ provider: "groq" }] }], GROQ_FREE_IDS],
+    [[{ model: "claude-*", chain: [{ provider: "zai" }] }], ZAI_FREE_IDS],
   ])("lists auto once when a catch-all route exists: %j", async (routes, expectedIds) => {
     const withRoutes: LoadedSettings = { ...SETTINGS, settings: { ...SETTINGS.settings, routes } };
     const { proxy } = createProxy({ settings: { isOk: true, value: withRoutes } });
@@ -455,15 +455,15 @@ describe("proxy endpoints", () => {
   });
 
   it.each([
-    [404, ["groq openai/gpt-oss-120b", "groq openai/gpt-oss-20b"]],
-    [401, ["groq openai/gpt-oss-120b", "google gemini-3.8-flash"]],
+    [404, ["zai glm-4.7-flash", "zai glm-4.5-flash"]],
+    [401, ["zai glm-4.7-flash", "google gemini-3.6-flash"]],
   ])("after a %i on an automatic entry, tries %j", async (failedStatus, expectedCalls) => {
     const automatic: LoadedSettings = {
       ...SETTINGS,
-      keys: { GROQ_API_KEY: TEST_KEY, GEMINI_API_KEY: TEST_KEY },
+      keys: { ZAI_API_KEY: TEST_KEY, GEMINI_API_KEY: TEST_KEY },
       settings: {
         ...SETTINGS.settings,
-        routes: [{ model: "*", chain: [{ provider: "groq" }, { provider: "google" }] }],
+        routes: [{ model: "*", chain: [{ provider: "zai" }, { provider: "google" }] }],
       },
     };
     let calls = 0;
@@ -485,7 +485,7 @@ describe("proxy endpoints", () => {
       post("/v1/chat/completions", { model: "auto", messages: USER_TURN }),
     );
     const actualCalls = transport.requests.map((request) => {
-      const host = new URL(request.url).hostname.includes("groq") ? "groq" : "google";
+      const host = new URL(request.url).hostname === "api.z.ai" ? "zai" : "google";
       const body = JSON.parse(String(request.init.body)) as { model: string };
       const call = `${host} ${body.model}`;
 

@@ -7,9 +7,10 @@ type Provider = {
   label: string;
   protocol: UpstreamProtocol;
   baseUrl: string;
-  keyVariable: string;
+  keyVariable?: string;
   models: string[];
   tier: ProviderTier;
+  enabled?: boolean;
   allowPaid?: boolean;
   dailyRequestCap?: number;
 };

@@ -74,7 +74,7 @@ describe("Chat Completions adapter", () => {
     });
     stream.push({ type: "text_delta", index: 0, text: "Hello" });
 
-    const actual = stream.fail("Groq: the connection dropped");
+    const actual = stream.fail("Z.ai: the connection dropped");
     const actualOrder = ["upstream_error", '"usage":', "data: [DONE]"].map((marker) =>
       actual.indexOf(marker),
     );

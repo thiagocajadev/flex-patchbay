@@ -11,11 +11,11 @@ describe("createStatusRecorder", () => {
     const trace = recorder.begin(START);
 
     trace.recordAttempt({
-      provider: "groq",
+      provider: "zai",
       model: "first",
       isAnswered: false,
       failure: { kind: "http", status: 429 },
-      detail: "Groq: rate limited",
+      detail: "Z.ai: rate limited",
     });
     trace.recordAttempt({ provider: "google", model: "second", isAnswered: true });
     current += 250;
@@ -33,11 +33,11 @@ describe("createStatusRecorder", () => {
         answeredBy: { provider: "google", model: "second" },
         attempts: [
           {
-            provider: "groq",
+            provider: "zai",
             model: "first",
             isAnswered: false,
             reason: "rate_limited",
-            detail: "Groq: rate limited",
+            detail: "Z.ai: rate limited",
           },
           { provider: "google", model: "second", isAnswered: true },
         ],

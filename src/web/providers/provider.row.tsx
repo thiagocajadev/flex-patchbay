@@ -10,10 +10,20 @@ import type { TextKey } from "@/i18n/text.en.ts";
 import type { TextParams } from "@/i18n/text.format.ts";
 import { cn } from "@/lib/ui.classes.ts";
 import { ProblemAlert } from "@/shell/screen.frame.tsx";
+import {
+  LocalProviderControls,
+  LocalProviderNote,
+  LocalProviderProblem,
+} from "./provider.local.tsx";
 import { ProviderMark } from "./provider.mark.tsx";
 import type { KeyFieldView, ProviderRowView } from "./providers.view.ts";
 import { CHECK_TITLES, CHECK_TONES, MODEL_LABELS } from "./providers.view.ts";
-import { type KeyFeedback, useKeyFormVM, usePaidGuardVM } from "./providers.vm.ts";
+import {
+  type KeyFeedback,
+  useKeyFormVM,
+  useLocalProviderVM,
+  usePaidGuardVM,
+} from "./providers.vm.ts";
 
 type TextLookup = (key: TextKey, params?: TextParams) => string;
 
@@ -28,6 +38,8 @@ type ProviderRowProps = {
 function ProviderRow({ row, isOpen, onToggle, applyPage, overrides }: ProviderRowProps) {
   const { text } = useText();
   const panelId = `provider-${row.id}`;
+  // why: hooks run on every row, so the local view-model exists even where its controls are not drawn
+  const local = useLocalProviderVM(row, overrides, applyPage);
   const view = (
     <li className="flex flex-col">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
@@ -38,36 +50,44 @@ function ProviderRow({ row, isOpen, onToggle, applyPage, overrides }: ProviderRo
             <code className="font-mono text-xs text-muted-foreground">{row.id}</code>
           </div>
           <span className="text-xs text-muted-foreground">
-            {text(row.protocolLabel)} · {text("providers.models", { count: row.modelCount })}
+            {text(row.protocolLabel)} ·{" "}
+            {text(row.modelCount === 1 ? "providers.modelsOne" : "providers.models", {
+              count: row.modelCount,
+            })}
           </span>
         </div>
         <div className="flex flex-none flex-wrap items-center gap-2">
           {row.isCustom ? <Badge>{text("providers.custom")}</Badge> : null}
           <Badge>{text(row.tierLabel)}</Badge>
-          {row.isReady ? (
+          {row.isLocal ? <LocalProviderControls row={row} viewModel={local} /> : null}
+          {!row.isLocal && row.isReady ? (
             <Badge tone="success">
               <Check aria-hidden />
               {text("providers.keySet")}
             </Badge>
           ) : null}
-          <Button
-            size="small"
-            variant={row.isReady ? "ghost" : "secondary"}
-            aria-expanded={isOpen}
-            aria-controls={panelId}
-            onClick={() => onToggle(row.id)}
-          >
-            {row.isReady || isOpen ? null : <KeyRound aria-hidden />}
-            {isOpen
-              ? text("providers.close")
-              : text(row.isReady ? "providers.changeKey" : "providers.setKey")}
-            <ChevronDown
-              aria-hidden
-              className={cn("transition-transform", isOpen ? "rotate-180" : "")}
-            />
-          </Button>
+          {row.isLocal ? null : (
+            <Button
+              size="small"
+              variant={row.isReady ? "ghost" : "secondary"}
+              aria-expanded={isOpen}
+              aria-controls={panelId}
+              onClick={() => onToggle(row.id)}
+            >
+              {row.isReady || isOpen ? null : <KeyRound aria-hidden />}
+              {isOpen
+                ? text("providers.close")
+                : text(row.isReady ? "providers.changeKey" : "providers.setKey")}
+              <ChevronDown
+                aria-hidden
+                className={cn("transition-transform", isOpen ? "rotate-180" : "")}
+              />
+            </Button>
+          )}
         </div>
       </div>
+      {row.isLocal ? <LocalProviderNote /> : null}
+      {row.isLocal ? <LocalProviderProblem viewModel={local} /> : null}
       {isOpen ? (
         <div id={panelId} className="border-t border-border bg-muted/50 px-4 py-4">
           <KeyForm row={row} applyPage={applyPage} />

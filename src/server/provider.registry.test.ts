@@ -23,7 +23,6 @@ describe("PROVIDER_PRESETS", () => {
     const expectedIds = [
       "nvidia-nim",
       "openrouter",
-      "groq",
       "mistral",
       "cerebras",
       "cloudflare",
@@ -32,6 +31,7 @@ describe("PROVIDER_PRESETS", () => {
       "google-paid",
       "openai",
       "azure-openai",
+      "ollama",
       "anthropic",
     ];
     const actualIds = PROVIDER_PRESETS.map((preset) => preset.id);
@@ -39,9 +39,9 @@ describe("PROVIDER_PRESETS", () => {
     expect(actualIds).toEqual(expectedIds);
   });
 
-  it("offers the two current GPT-OSS models in the free Groq preset", () => {
-    const expectedModels = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"];
-    const actualModels = PROVIDER_PRESETS.find((preset) => preset.id === "groq")?.models;
+  it("offers the two Flash models that answered an agent-sized request in the free Z.ai preset", () => {
+    const expectedModels = ["glm-4.7-flash", "glm-4.5-flash"];
+    const actualModels = PROVIDER_PRESETS.find((preset) => preset.id === "zai")?.models;
 
     expect(actualModels).toEqual(expectedModels);
   });
@@ -57,16 +57,16 @@ describe("buildProviderRegistry", () => {
   });
 
   it("overrides only the fields a settings entry gives for a preset", () => {
-    const settings = [{ id: "groq", models: ["openai/gpt-oss-120b"] }];
+    const settings = [{ id: "zai", models: ["glm-4.7-flash"] }];
 
-    const expectedGroq = {
-      ...PROVIDER_PRESETS.find((preset) => preset.id === "groq"),
-      models: ["openai/gpt-oss-120b"],
+    const expectedZai = {
+      ...PROVIDER_PRESETS.find((preset) => preset.id === "zai"),
+      models: ["glm-4.7-flash"],
     };
     const actual = buildProviderRegistry(settings);
-    const actualGroq = actual.isOk ? actual.value.get("groq") : undefined;
+    const actualZai = actual.isOk ? actual.value.get("zai") : undefined;
 
-    expect(actualGroq).toEqual(expectedGroq);
+    expect(actualZai).toEqual(expectedZai);
   });
 
   it("adds a complete custom provider", () => {
@@ -78,11 +78,11 @@ describe("buildProviderRegistry", () => {
   });
 
   it("names the missing fields of an incomplete custom provider", () => {
-    const settings = [{ id: "groq" }, { id: "my-proxy", label: "My proxy", models: [] }];
+    const settings = [{ id: "zai" }, { id: "my-proxy", label: "My proxy", models: [] }];
 
     const expected = {
       isOk: false,
-      error: { index: 1, id: "my-proxy", missing: ["protocol", "baseUrl", "keyVariable", "tier"] },
+      error: { index: 1, id: "my-proxy", missing: ["protocol", "baseUrl", "tier"] },
     };
     const actual = buildProviderRegistry(settings);
 
@@ -128,6 +128,27 @@ describe("resolveConnection", () => {
       value: { baseUrl: "http://127.0.0.1:11434/v1", apiKey: "local" },
     };
     const actual = resolveConnection(LOCAL_OLLAMA, { OLLAMA_API_KEY: "local" });
+
+    expect(actual).toEqual(expected);
+  });
+
+  it.each([
+    ["off until it is activated", {}, { isOk: false, missingVariables: [], inactive: "off" }],
+    [
+      "without models until they are read",
+      { enabled: true },
+      { isOk: false, missingVariables: [], inactive: "no-models" },
+    ],
+    [
+      "ready with no key once activated with models",
+      { enabled: true, models: ["qwen3.5:4b-q4_K_M"] },
+      { isOk: true, value: { baseUrl: "http://127.0.0.1:11434/v1", apiKey: "" } },
+    ],
+  ])("treats the keyless Ollama preset as %s", (_, setting, expected) => {
+    const registry = buildProviderRegistry([{ id: "ollama", ...setting }]);
+    const ollama = registry.isOk ? registry.value.get("ollama") : undefined;
+
+    const actual = ollama === undefined ? undefined : resolveConnection(ollama, {});
 
     expect(actual).toEqual(expected);
   });

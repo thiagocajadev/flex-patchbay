@@ -9,6 +9,7 @@ import { ProviderMark } from "@/providers/provider.mark.tsx";
 import { screenHref } from "@/shell/shell.navigation.ts";
 import {
   AUTOMATIC,
+  describeNotReady,
   type EntryDraft,
   listAddableProviders,
   listModelOptions,
@@ -112,6 +113,7 @@ function PriorityRow({ routeKey, entry, position, count, viewModel }: PriorityRo
   const modelId = `${entry.key}-model`;
   const provider = viewModel.providers.find((candidate) => candidate.id === entry.provider);
   const isReady = viewModel.readyIds.has(entry.provider);
+  const notReady = describeNotReady(provider);
   const view = (
     <li
       className={`flex flex-wrap items-center gap-2 rounded-md border border-border px-3 py-2 ${isReady ? "" : "bg-muted/40"}`}
@@ -129,9 +131,9 @@ function PriorityRow({ routeKey, entry, position, count, viewModel }: PriorityRo
       </span>
       {isReady ? null : (
         <Badge tone="warning">
-          <a href={screenHref("providers")} title={text("routes.noKeyHelp")}>
-            {text("routes.noKey")}
-            <span className="sr-only">. {text("routes.noKeyHelp")}</span>
+          <a href={screenHref("providers")} title={text(notReady.help)}>
+            {text(notReady.badge)}
+            <span className="sr-only">. {text(notReady.help)}</span>
           </a>
         </Badge>
       )}
@@ -197,7 +199,7 @@ function AddProvider({ draft, viewModel }: { draft: RouteDraft; viewModel: Route
             <option key={provider.id} value={provider.id}>
               {viewModel.readyIds.has(provider.id)
                 ? provider.label
-                : text("routes.providerNoKey", { label: provider.label })}
+                : text(describeNotReady(provider).option, { label: provider.label })}
             </option>
           ))}
         </Select>

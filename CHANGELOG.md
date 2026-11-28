@@ -8,6 +8,23 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Fixed
 
+## [0.11.0] - 2026-11-28
+
+### Added
+
+- Ollama runs as a local provider that needs no key. On **Providers**, **Activate** reads the models you installed from Ollama's `/v1/models`, saves them in the order Ollama lists them, and puts Ollama at the end of the **Any model** list; **Update models** reads them again and leaves that list as you left it; **Deactivate** switches it off. The proxy sends no authorization header to a provider without a key, and offers its models to the harness pickers as `ollama/<model>`. A local model on a CPU reads the whole prompt before it answers, so the proxy waits up to 600 seconds for its first byte. The card notes that coding agents need a context of 32k tokens or more. Checked live: Claude Code with `qwen3.5:4b-q4_K_M` read a file through the proxy and answered, in about 11 minutes on a Ryzen 5 8600G without a GPU; Claude Code itself gives up after 300 seconds, so on a CPU only some turns finish in time.
+- On **Routes**, a local provider that is not activated shows **Not active**, with a pointer to **Activate**, instead of asking for a key it does not have.
+
+### Fixed
+
+- A model that hangs gives way sooner. The proxy now waits 60 seconds, not 120, for the first byte from a provider with a key, and an entry that times out rests 5 minutes instead of 30 seconds, so the next request does not wait on it again. On 2026-11-27 every free model that answered sent its first byte within 10 seconds, even for a prompt of about 14,000 tokens.
+- **Providers** says "1 model" for a provider with one model.
+
+### Removed
+
+- The Groq preset. Its free organization allows 8,000 tokens a minute for every chat model, less than one Claude Code or Codex turn, so Groq refused every agent request with 413. A settings file that still names `groq` keeps loading: the proxy leaves Groq out of its routes and writes the file without it on the next save. A `groq` you defined in full, with its own key variable, stays as a custom provider.
+- Five free preset models that did not answer an agent-sized request with a tool call, measured on 2026-11-27: NVIDIA NIM `z-ai/glm-5.3-flash` (no answer for 128 seconds or more), OpenRouter `google/gemma-4-31b-it:free` and Z.ai `glm-4.6v-flash` (429 on every try), Google `gemini-3.8-flash` (5 of 7 tries failed with 503 or no answer), and Cloudflare `granite-4.0-h-micro` (tool arguments arrived as text inside text). Cloudflare's `glm-4.7-flash` stays and was the fastest free model in the run.
+
 ## [0.10.0] - 2026-11-26
 
 ### Added

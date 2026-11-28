@@ -4,7 +4,7 @@ import type { RouteSetting } from "./route.resolve.ts";
 import type { LoadedSettings, SettingsResult } from "./settings.contract.ts";
 import type { SettingsService } from "./settings.service.ts";
 
-const NAMED: RouteSetting = { model: "fast", chain: [{ provider: "groq" }] };
+const NAMED: RouteSetting = { model: "fast", chain: [{ provider: "zai" }] };
 
 function createFakeSettings(routes: RouteSetting[]): {
   settings: SettingsService;
@@ -44,16 +44,16 @@ describe("addToCatchAll", () => {
 
     const expected = [
       NAMED,
-      { model: "*", chain: [{ provider: "nvidia-nim" }, { provider: "groq" }] },
+      { model: "*", chain: [{ provider: "nvidia-nim" }, { provider: "zai" }] },
     ];
-    const actual = addToCatchAll(routes, ["groq"]);
+    const actual = addToCatchAll(routes, ["zai"]);
 
     expect(actual).toEqual(expected);
   });
 
   it("creates the list when there is no route, and adds nothing to routes without one", () => {
-    const expectedCreated = [{ model: "*", chain: [{ provider: "groq" }] }];
-    const actualCreated = addToCatchAll([], ["groq"]);
+    const expectedCreated = [{ model: "*", chain: [{ provider: "zai" }] }];
+    const actualCreated = addToCatchAll([], ["zai"]);
     const actualNamedOnly = addToCatchAll([NAMED], ["google"]);
 
     expect(actualCreated).toEqual(expectedCreated);
@@ -61,9 +61,9 @@ describe("addToCatchAll", () => {
   });
 
   it("leaves a list that already holds the provider", () => {
-    const routes = [{ model: "*", chain: [{ provider: "groq", model: "openai/gpt-oss-20b" }] }];
+    const routes = [{ model: "*", chain: [{ provider: "zai", model: "glm-4.5-flash" }] }];
 
-    const actual = addToCatchAll(routes, ["groq"]);
+    const actual = addToCatchAll(routes, ["zai"]);
 
     expect(actual).toBeUndefined();
   });
@@ -74,11 +74,11 @@ describe("watchKeyAdditions", () => {
     const { settings, saved } = createFakeSettings([{ model: "*", chain: [] }]);
     const watched = watchKeyAdditions(settings);
 
-    await watched.setKey("GROQ_API_KEY", "gsk_one");
-    await watched.setKey("GROQ_API_KEY", "gsk_two");
+    await watched.setKey("ZAI_API_KEY", "gsk_one");
+    await watched.setKey("ZAI_API_KEY", "gsk_two");
     await watched.setKey("MISTRAL_API_KEY", "mis");
 
-    const expectedSaved = [[{ model: "*", chain: [{ provider: "groq" }] }]];
+    const expectedSaved = [[{ model: "*", chain: [{ provider: "zai" }] }]];
 
     expect(saved).toEqual(expectedSaved);
   });
@@ -87,12 +87,12 @@ describe("watchKeyAdditions", () => {
     const { settings, saved } = createFakeSettings([{ model: "*", chain: [] }]);
     const watched = watchKeyAdditions(settings);
 
-    await watched.setKey("GROQ_API_KEY", "gsk");
+    await watched.setKey("ZAI_API_KEY", "gsk");
     await watched.setKey("GEMINI_API_KEY", "gem");
     saved.push([{ model: "*", chain: [] }]);
-    await watched.setKey("GROQ_API_KEY", "gsk_again");
+    await watched.setKey("ZAI_API_KEY", "gsk_again");
 
-    const expectedChain = [{ provider: "groq" }];
+    const expectedChain = [{ provider: "zai" }];
 
     expect(saved.at(-1)?.[0]?.chain).toEqual(expectedChain);
   });

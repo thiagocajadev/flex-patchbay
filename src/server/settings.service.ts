@@ -202,7 +202,8 @@ async function saveSettings(
     return validated;
   }
 
-  const saved = await writeAtomic(file, `${JSON.stringify(next, null, 2)}\n`);
+  const cleaned: SettingsFile = { version: SETTINGS_VERSION, ...validated.value };
+  const saved = await writeAtomic(file, `${JSON.stringify(cleaned, null, 2)}\n`);
 
   if (!saved.isOk) {
     return saved;
@@ -217,7 +218,7 @@ function listVariables(providers: Provider[]): string[] {
   const names = [
     ...new Set(
       providers.flatMap((provider) => [
-        provider.keyVariable,
+        ...(provider.keyVariable === undefined ? [] : [provider.keyVariable]),
         ...[...provider.baseUrl.matchAll(BASE_URL_VARIABLE)].map((match) => match[1] ?? ""),
       ]),
     ),

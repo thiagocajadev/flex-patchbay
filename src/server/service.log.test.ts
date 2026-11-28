@@ -5,7 +5,7 @@ import { REDACTED_MARK } from "./secret.redact.ts";
 import { createScratchFolder, removeScratchFolder } from "./service.fixtures.ts";
 import { createServiceLog, LOG_FILE_NAME, PREVIOUS_LOG_FILE_NAME } from "./service.log.ts";
 
-const GROQ_KEY = "gsk_live_0123456789abcdef";
+const SAMPLE_KEY = "gsk_live_0123456789abcdef";
 const FIXED_TIME = new Date("2026-11-26T10:00:00.000Z");
 
 let directory: string;
@@ -42,15 +42,15 @@ describe("service log", () => {
   });
 
   it("redacts a saved key and an echoed piece of it", async () => {
-    const log = createServiceLog({ directory, readSecrets: async () => [GROQ_KEY] });
+    const log = createServiceLog({ directory, readSecrets: async () => [SAMPLE_KEY] });
 
-    await log.write("request.error", `upstream said: invalid key ${GROQ_KEY}`);
-    await log.write("request.error", `upstream said: key ending ${GROQ_KEY.slice(-10)}`);
+    await log.write("request.error", `upstream said: invalid key ${SAMPLE_KEY}`);
+    await log.write("request.error", `upstream said: key ending ${SAMPLE_KEY.slice(-10)}`);
     const text = await readLogFile(LOG_FILE_NAME);
 
     const expectedMarkCount = 2;
     const actualMarkCount = text.split(REDACTED_MARK).length - 1;
-    const actualHasKeyPiece = text.includes(GROQ_KEY.slice(-8));
+    const actualHasKeyPiece = text.includes(SAMPLE_KEY.slice(-8));
 
     expect(actualMarkCount).toBe(expectedMarkCount);
     expect(actualHasKeyPiece).toBe(false);

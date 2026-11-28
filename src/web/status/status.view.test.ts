@@ -18,7 +18,7 @@ const ANSWERED: RequestRecord = {
   answeredBy: { provider: "google", model: "gemini-flash" },
   attempts: [
     {
-      provider: "groq",
+      provider: "zai",
       model: "first",
       isAnswered: false,
       reason: "rate_limited",
@@ -51,8 +51,8 @@ describe("buildRequestRows", () => {
       answeredBy: "google · gemini-flash",
       failures: [
         {
-          key: "0-groq · first",
-          target: "groq · first",
+          key: "0-zai · first",
+          target: "zai · first",
           reason: "status.reasonRateLimited",
           count: 1,
         },
@@ -95,13 +95,13 @@ describe("failure grouping", () => {
     const retried = {
       ...ANSWERED,
       attempts: [
-        { provider: "groq", model: "first", isAnswered: false, reason: "network" as const },
-        { provider: "groq", model: "first", isAnswered: false, reason: "network" as const },
+        { provider: "zai", model: "first", isAnswered: false, reason: "network" as const },
+        { provider: "zai", model: "first", isAnswered: false, reason: "network" as const },
       ],
     };
 
     const expected = [
-      { key: "0-groq · first", target: "groq · first", reason: "status.reasonNetwork", count: 2 },
+      { key: "0-zai · first", target: "zai · first", reason: "status.reasonNetwork", count: 2 },
     ];
     const actual = buildRequestRows([retried], "en")[0]?.failures;
 
@@ -114,7 +114,7 @@ describe("buildCooldownRows", () => {
     const cooldowns = [
       {
         scope: "entry" as const,
-        provider: "groq",
+        provider: "zai",
         model: "first",
         endsAt: Date.parse("2026-11-21T12:05:00Z"),
       },
@@ -127,7 +127,7 @@ describe("buildCooldownRows", () => {
 
     const expected = [
       { provider: "google", model: undefined },
-      { provider: "groq", model: "first" },
+      { provider: "zai", model: "first" },
     ];
     const actual = buildCooldownRows(cooldowns, "en");
 
