@@ -47,12 +47,15 @@ Wordmark: Inter, weight 800, letter spacing -0.025em. "Flex" is graphite (or lig
 | `flex-patchbay-lockup-horizontal-dark.png` | Same, for dark backgrounds (dark mark, light "Flex"). |
 | `flex-patchbay-lockup-stacked.png` | Symbol above the wordmark, for light backgrounds. |
 | `flex-patchbay-lockup-stacked-dark.png` | Same, for dark backgrounds (dark mark, light "Flex"). |
+| `flex-patchbay-animated.svg`, `-animated-dark.svg` | The README header: the robot moves its cable from one model jack to the next, and the plugged jack pulses (light and dark palettes). Generated, do not edit by hand. |
 
 All PNGs have transparent backgrounds except where a tile is part of the drawing (icon and favicon).
 
 ## How the files were made
 
 The SVGs are hand-written. The PNGs and `favicon.ico` were rendered from them with headless Microsoft Edge, and the ICO was packed by a small Node script. The lockups set the wordmark in Inter (OFL), taken from the `@fontsource-variable/inter` package the web app already depends on. Those scripts lived outside the repository. To re-render, open each SVG at the target size in any browser or vector tool and export.
+
+The two animated SVGs are the exception: `npm run logo:animated` renders them from `src/web/logo/logo.mark.tsx`, the component the settings page draws on its About screen, with the `--logo-*` colors of `src/web/index.css` for each theme. Run it again after changing either file. The animation is SVG SMIL, which plays inside an `<img>`.
 
 ## Final generation prompt
 

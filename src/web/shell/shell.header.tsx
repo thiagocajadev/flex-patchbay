@@ -1,13 +1,22 @@
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, type LucideIcon, Moon, Sun } from "lucide-react";
 import { useState } from "react";
 import type { ServerFacts } from "@/api/api.contract.ts";
 import { Button } from "@/components/ui/button.tsx";
 import { useText } from "@/i18n/language.context.tsx";
+import type { TextKey } from "@/i18n/text.en.ts";
 import { LANGUAGES, type Language } from "@/i18n/text.format.ts";
 import { cn } from "@/lib/ui.classes.ts";
+import { chooseTheme, THEMES, type Theme, useTheme } from "@/shell/theme.system.ts";
 
 const COPIED_MS = 1500;
 const LANGUAGE_NAMES: Readonly<Record<Language, string>> = { en: "EN", "pt-BR": "PT-BR" };
+const THEME_OPTIONS: Readonly<Record<Theme, { icon: LucideIcon; label: TextKey }>> = {
+  light: { icon: Sun, label: "theme.light" },
+  dark: { icon: Moon, label: "theme.dark" },
+};
+const SWITCH_TRACK = "flex gap-0.5 rounded-md border border-border bg-muted p-0.5";
+const SWITCH_ON = "bg-card text-foreground shadow-sm dark:bg-zinc-800";
+const SWITCH_OFF = "text-muted-foreground hover:text-foreground";
 
 function ShellHeader({
   server,
@@ -26,7 +35,10 @@ function ShellHeader({
       ) : (
         <ProxyAddress address={server?.address} />
       )}
-      <LanguageSwitch />
+      <div className="flex items-center gap-2">
+        <ThemeSwitch />
+        <LanguageSwitch />
+      </div>
     </header>
   );
 
@@ -81,9 +93,7 @@ function LanguageSwitch() {
       onClick={() => chooseLanguage(option)}
       className={cn(
         "h-7 rounded-sm px-2.5 text-xs font-medium transition-colors",
-        option === language
-          ? "bg-card text-foreground shadow-sm dark:bg-zinc-800"
-          : "text-muted-foreground hover:text-foreground",
+        option === language ? SWITCH_ON : SWITCH_OFF,
       )}
     >
       {LANGUAGE_NAMES[option]}
@@ -92,7 +102,41 @@ function LanguageSwitch() {
   const view = (
     <fieldset className="flex items-center gap-2">
       <legend className="sr-only">{text("language.label")}</legend>
-      <div className="flex gap-0.5 rounded-md border border-border bg-muted p-0.5">{options}</div>
+      <div className={SWITCH_TRACK}>{options}</div>
+    </fieldset>
+  );
+
+  return view;
+}
+
+function ThemeSwitch() {
+  const { text } = useText();
+  const theme = useTheme();
+  const options = THEMES.map((option) => {
+    const { icon: Icon, label } = THEME_OPTIONS[option];
+    const button = (
+      <button
+        key={option}
+        type="button"
+        aria-pressed={option === theme}
+        aria-label={text(label)}
+        title={text(label)}
+        onClick={() => chooseTheme(option)}
+        className={cn(
+          "flex size-7 items-center justify-center rounded-sm transition-colors",
+          option === theme ? SWITCH_ON : SWITCH_OFF,
+        )}
+      >
+        <Icon aria-hidden className="size-3.5" />
+      </button>
+    );
+
+    return button;
+  });
+  const view = (
+    <fieldset className="flex items-center">
+      <legend className="sr-only">{text("theme.label")}</legend>
+      <div className={SWITCH_TRACK}>{options}</div>
     </fieldset>
   );
 

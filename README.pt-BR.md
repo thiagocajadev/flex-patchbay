@@ -1,12 +1,18 @@
 <!-- prettier-ignore -->
 <div align="center">
-  <img src="assets/logo/flex-patchbay-512.png" alt="flex-patchbay" width="360" height="360">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/flex-patchbay-animated-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/logo/flex-patchbay-animated.svg">
+    <img src="https://cdn.jsdelivr.net/gh/thiagocajadev/flex-patchbay@main/assets/logo/flex-patchbay-animated.svg" alt="O robô do flex-patchbay levando o cabo de um modelo para o próximo" width="440">
+  </picture>
   <h1 align="center">flex-patchbay</h1>
   <p align="center">
     Um proxy local e uma página de configuração que ligam qualquer harness de agente a qualquer provedor de modelos, com fallback entre planos gratuitos.<br>
     <a href="README.md">English version</a>
   </p>
   <a href="https://www.npmjs.com/package/flex-patchbay"><img src="https://img.shields.io/npm/v/flex-patchbay?style=flat-square&logo=npm&color=cb3837" alt="Versão no npm" /></a>
+  <a href="https://www.npmjs.com/package/flex-patchbay"><img src="https://img.shields.io/npm/dm/flex-patchbay?style=flat-square&logo=npm&color=cb3837" alt="Downloads no npm por mês" /></a>
+  <a href="https://github.com/thiagocajadev/flex-patchbay/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/thiagocajadev/flex-patchbay/ci.yml?branch=main&style=flat-square&logo=github&label=CI" alt="Status do CI" /></a>
   <a href="https://nodejs.org"><img src="https://img.shields.io/badge/node-%3E%3D24.12-brightgreen?style=flat-square&logo=nodedotjs" alt="Node 24.12 ou superior" /></a>
   <a href="https://www.typescriptlang.org"><img src="https://img.shields.io/badge/TypeScript-7.0-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 7.0" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="Licença: MIT" /></a>
@@ -27,9 +33,9 @@ flowchart LR
     P -.->|"B falhou"| C["Provedor C"]
 ```
 
-A gravação abaixo acompanha uma configuração com o Claude Code: salvar as chaves, ordenar a cadeia, conectar, escolher um modelo no `/model` e ver na **Status** qual provedor respondeu. As legendas da gravação estão em inglês.
+A gravação abaixo acompanha uma configuração com o Claude Code: salvar as chaves, dar a um nome de modelo a sua própria cadeia de fallback, escolher esse modelo no `/model` e ver na **Status** qual provedor respondeu. Ela termina na tela Sobre e na página em português.
 
-<img src="assets/demo/flex-patchbay-demo.gif" alt="Gravação das páginas Providers, Routes e Harnesses, depois o Claude Code escolhendo modelos no /model e a página Status mostrando o NVIDIA NIM como o provedor que respondeu" width="100%">
+<img src="assets/demo/flex-patchbay-demo.pt-BR.gif" alt="Gravação das páginas Providers e Routes, do Claude Code escolhendo a rota nemotron no /model e respondendo pelo NVIDIA NIM, da página Status, da tela Sobre e da página passando para o português" width="100%">
 
 Quem vai usar lê de [Começo rápido](#comeco-rapido) até [Segurança](#seguranca). Quem vai alterar o código encontra a preparação local em [Desenvolvimento](#desenvolvimento). As tabelas de consulta ficam em blocos recolhidos: clique no título de um bloco para abri-lo. Os guias por harness e as notas de provedores estão em inglês.
 
@@ -268,3 +274,15 @@ Para rodar a partir do código-fonte, use `node src/server/cli.start.ts`. O Node
 ## Licença
 
 [MIT](LICENSE)
+
+## Autor
+
+Criado por **Thiago Cajaíba**: [GitHub](https://github.com/thiagocajadev) · [thiagocaja.dev](https://thiagocaja.dev). Problemas e ideias vão para as [issues do GitHub](https://github.com/thiagocajadev/flex-patchbay/issues).
+
+## Aviso
+
+O flex-patchbay é um projeto experimental, feito para estudo e aprendizado. Ele é oferecido como está, sem garantia e sem promessa de suporte, sob a [Licença MIT](LICENSE).
+
+Ele não tem vínculo, aval nem patrocínio da Anthropic, da OpenAI, da Nous Research, da NVIDIA, do OpenRouter ou de qualquer outro harness ou provedor a que se conecta. Os nomes deles só identificam as ferramentas com que ele funciona.
+
+Os termos e limites de cada provedor valem para você, como explica [Termos dos provedores](#termos-dos-provedores). O uso é por sua conta e risco.

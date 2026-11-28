@@ -2,17 +2,20 @@ import type { TextKey } from "./text.en.ts";
 
 const TEXT_PT_BR: Record<TextKey, string> = {
   "app.name": "flex-patchbay",
-  "app.version": "v{version}",
   "app.skipToContent": "Pular para o conteúdo",
   "nav.label": "Telas",
   "nav.providers": "Provedores",
   "nav.routes": "Rotas",
   "nav.harnesses": "Harnesses",
   "nav.status": "Status",
+  "nav.about": "Sobre",
   "header.proxy": "Proxy",
   "header.copyAddress": "Copiar o endereço do proxy",
   "header.copied": "Copiado",
   "language.label": "Idioma",
+  "theme.label": "Tema",
+  "theme.light": "Tema claro",
+  "theme.dark": "Tema escuro",
   "state.loading": "Carregando",
   "state.retry": "Tentar de novo",
   "state.offlineTitle": "O servidor do flex-patchbay não está respondendo",
@@ -238,6 +241,13 @@ const TEXT_PT_BR: Record<TextKey, string> = {
     "Precisa de uma instalação global, porque um cache do npx ou um checkout pode ser apagado ou movido. Rode isto e inicie o flex-patchbay de novo:",
   "status.autostartUnknown": "Esta versão do proxy não inicia com o sistema.",
   "status.stopHint": "Para parar o proxy, rode",
+  "about.title": "Sobre",
+  "about.description":
+    "Um proxy local e uma página de configuração que ligam qualquer harness de agente a qualquer provedor de modelos, com fallback entre planos gratuitos.",
+  "about.repository": "Projeto no GitHub",
+  "about.newTab": "(abre em nova aba)",
+  "about.version": "Versão {version}",
+  "about.animationLabel": "O robô do flex-patchbay leva o cabo de um modelo para o próximo.",
 };
 
 export { TEXT_PT_BR };

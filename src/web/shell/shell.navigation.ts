@@ -1,17 +1,20 @@
 import type { LucideIcon } from "lucide-react";
-import { Activity, KeyRound, Plug, Route } from "lucide-react";
+import { Activity, Info, KeyRound, Plug, Route } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { TextKey } from "@/i18n/text.en.ts";
 
-type ScreenId = "providers" | "routes" | "harnesses" | "status";
+type ScreenId = "providers" | "routes" | "harnesses" | "status" | "about";
 
-type ScreenLink = { id: ScreenId; label: TextKey; icon: LucideIcon };
+type MenuPlacement = "main" | "footer";
+
+type ScreenLink = { id: ScreenId; label: TextKey; icon: LucideIcon; placement: MenuPlacement };
 
 const SCREENS: readonly ScreenLink[] = [
-  { id: "providers", label: "nav.providers", icon: KeyRound },
-  { id: "routes", label: "nav.routes", icon: Route },
-  { id: "harnesses", label: "nav.harnesses", icon: Plug },
-  { id: "status", label: "nav.status", icon: Activity },
+  { id: "providers", label: "nav.providers", icon: KeyRound, placement: "main" },
+  { id: "routes", label: "nav.routes", icon: Route, placement: "main" },
+  { id: "harnesses", label: "nav.harnesses", icon: Plug, placement: "main" },
+  { id: "status", label: "nav.status", icon: Activity, placement: "main" },
+  { id: "about", label: "nav.about", icon: Info, placement: "footer" },
 ];
 const DEFAULT_SCREEN: ScreenId = "providers";
 const HASH_PREFIX = "#/";
@@ -50,5 +53,5 @@ function useHashScreen(): ScreenId {
   return screen;
 }
 
-export type { ScreenId, ScreenLink };
+export type { MenuPlacement, ScreenId, ScreenLink };
 export { readScreen, SCREENS, screenHref, useHashScreen };

@@ -7,6 +7,12 @@
 /* Design contract: Zinc neutrals + Blue H=250, CLEAN preset, Inter body + JetBrains Mono display and identifiers. */
 
 :root {
+  --logo-outline: #1c1f26;
+  --logo-face: var(--zinc-50);
+  --logo-blue: #2f6fd6;
+  --logo-coral: #ff6b4a;
+  --logo-amber: #f2a33a;
+  --logo-teal: #14b8a6;
   --zinc-50: oklch(98.5% 0 0);
   --zinc-100: oklch(96.7% 0.001 286.4);
   --zinc-200: oklch(92% 0.004 286.3);
@@ -56,11 +62,17 @@
 }
 
 .dark {
+  --logo-outline: #4a546b;
+  --logo-face: oklch(90% 0.006 260);
+  --logo-blue: oklch(63% 0.14 260);
+  --logo-coral: oklch(70% 0.15 35);
+  --logo-amber: oklch(77% 0.12 70);
+  --logo-teal: oklch(69% 0.105 180);
   --background: var(--zinc-950);
   --foreground: oklch(92% 0.004 286.3);
   --muted: var(--zinc-900);
   --muted-foreground: var(--zinc-400);
-  --card: var(--zinc-900);
+  --card: oklch(23.5% 0.006 286);
   --card-foreground: oklch(92% 0.004 286.3);
   --popover: var(--zinc-800);
   --popover-foreground: oklch(92% 0.004 286.3);
@@ -119,6 +131,7 @@
   --color-warning-line: var(--warning-line);
   --color-info-ink: var(--info-ink);
   --color-info-line: var(--info-line);
+  --color-logo-blue: var(--logo-blue);
   --font-body: "Inter Variable", ui-sans-serif, sans-serif;
   --font-display: "JetBrains Mono Variable", ui-monospace, monospace;
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;

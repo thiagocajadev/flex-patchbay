@@ -1,12 +1,18 @@
 <!-- prettier-ignore -->
 <div align="center">
-  <img src="assets/logo/flex-patchbay-512.png" alt="flex-patchbay" width="360" height="360">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/flex-patchbay-animated-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/logo/flex-patchbay-animated.svg">
+    <img src="https://cdn.jsdelivr.net/gh/thiagocajadev/flex-patchbay@main/assets/logo/flex-patchbay-animated.svg" alt="The flex-patchbay robot moving its cable from one model to the next" width="440">
+  </picture>
   <h1 align="center">flex-patchbay</h1>
   <p align="center">
     A local proxy and settings page that connect any agent harness to any model provider, with fallback across free tiers.<br>
     <a href="README.pt-BR.md">Versão em Português (Brasil)</a>
   </p>
   <a href="https://www.npmjs.com/package/flex-patchbay"><img src="https://img.shields.io/npm/v/flex-patchbay?style=flat-square&logo=npm&color=cb3837" alt="npm version" /></a>
+  <a href="https://www.npmjs.com/package/flex-patchbay"><img src="https://img.shields.io/npm/dm/flex-patchbay?style=flat-square&logo=npm&color=cb3837" alt="npm downloads per month" /></a>
+  <a href="https://github.com/thiagocajadev/flex-patchbay/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/thiagocajadev/flex-patchbay/ci.yml?branch=main&style=flat-square&logo=github&label=CI" alt="CI status" /></a>
   <a href="https://nodejs.org"><img src="https://img.shields.io/badge/node-%3E%3D24.12-brightgreen?style=flat-square&logo=nodedotjs" alt="Node 24.12 or later" /></a>
   <a href="https://www.typescriptlang.org"><img src="https://img.shields.io/badge/TypeScript-7.0-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 7.0" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License: MIT" /></a>
@@ -27,9 +33,9 @@ flowchart LR
     P -.->|"B failed"| C["Provider C"]
 ```
 
-The recording below follows one setup with Claude Code: save the keys, order the chain, connect, pick a model in `/model`, and read on **Status** which provider answered.
+The recording below follows one setup with Claude Code: save the keys, give a model name its own fallback chain, pick that model in `/model`, and read on **Status** which provider answered. It ends on the About screen and the page in Portuguese.
 
-<img src="assets/demo/flex-patchbay-demo.gif" alt="Recording of the Providers, Routes and Harnesses pages, then Claude Code picking models in /model, and the Status page showing NVIDIA NIM as the provider that answered" width="100%">
+<img src="assets/demo/flex-patchbay-demo.en.gif" alt="Recording of the Providers and Routes pages, Claude Code picking the nemotron route in /model and answering through NVIDIA NIM, the Status page, the About screen and the page switching to Portuguese" width="100%">
 
 If you want to use it, read from [Quick start](#quick-start) to [Security](#security). If you want to change it, [Development](#development) covers the local setup. Reference tables are in collapsed blocks: click a block's title to open it.
 
@@ -260,3 +266,15 @@ To run from source, start `node src/server/cli.start.ts`. Node runs the TypeScri
 ## License
 
 [MIT](LICENSE)
+
+## Author
+
+Created by **Thiago Cajaíba**: [GitHub](https://github.com/thiagocajadev) · [thiagocaja.dev](https://thiagocaja.dev). Problems and ideas go to [GitHub issues](https://github.com/thiagocajadev/flex-patchbay/issues).
+
+## Disclaimer
+
+flex-patchbay is an experimental project, built for study and learning. It is provided as is, with no warranty and no promise of support, under the [MIT License](LICENSE).
+
+It is not affiliated with, endorsed by or sponsored by Anthropic, OpenAI, Nous Research, NVIDIA, OpenRouter or any other harness or provider it connects to. Their names only identify the tools it works with.
+
+Each provider's terms and limits apply to you, as [Provider terms](#provider-terms) explains. Use it at your own risk.

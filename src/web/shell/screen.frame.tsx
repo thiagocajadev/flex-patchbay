@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button.tsx";
 import { Skeleton } from "@/components/ui/skeleton.tsx";
 import { useText } from "@/i18n/language.context.tsx";
 
-type ScreenFrameProps = { title: string; description: ReactNode; children: ReactNode };
+type ScreenFrameProps = { title: string; description: ReactNode; children?: ReactNode };
 
 function ScreenFrame({ title, description, children }: ScreenFrameProps) {
   const view = (

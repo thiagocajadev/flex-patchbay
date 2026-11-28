@@ -1,16 +1,19 @@
 const TEXT_EN = {
   "app.name": "flex-patchbay",
-  "app.version": "v{version}",
   "app.skipToContent": "Skip to content",
   "nav.label": "Screens",
   "nav.providers": "Providers",
   "nav.routes": "Routes",
   "nav.harnesses": "Harnesses",
   "nav.status": "Status",
+  "nav.about": "About",
   "header.proxy": "Proxy",
   "header.copyAddress": "Copy the proxy address",
   "header.copied": "Copied",
   "language.label": "Language",
+  "theme.label": "Theme",
+  "theme.light": "Light theme",
+  "theme.dark": "Dark theme",
   "state.loading": "Loading",
   "state.retry": "Try again",
   "state.offlineTitle": "The flex-patchbay server is not answering",
@@ -237,6 +240,13 @@ const TEXT_EN = {
     "Needs a global install, because an npx cache or a checkout can be cleared or moved. Run this, then start flex-patchbay again:",
   "status.autostartUnknown": "This proxy version cannot start with the system.",
   "status.stopHint": "To stop the proxy, run",
+  "about.title": "About",
+  "about.description":
+    "A local proxy and settings page that connect any agent harness to any model provider, with fallback across free tiers.",
+  "about.repository": "Project on GitHub",
+  "about.newTab": "(opens in a new tab)",
+  "about.version": "Version {version}",
+  "about.animationLabel": "The flex-patchbay robot moves its cable from one model to the next.",
 } as const;
 
 type TextKey = keyof typeof TEXT_EN;

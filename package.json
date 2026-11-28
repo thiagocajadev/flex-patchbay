@@ -1,6 +1,6 @@
 {
   "name": "flex-patchbay",
-  "version": "0.12.4",
+  "version": "0.13.0",
   "description": "A local proxy and settings page that connect any agent harness to any model provider, with fallback across free tiers.",
   "keywords": [
     "llm",
@@ -15,7 +15,19 @@
     "openrouter"
   ],
   "license": "MIT",
-  "author": "Thiago Cajaiba",
+  "author": {
+    "name": "Thiago Cajaíba",
+    "email": "contato@thiagocaja.dev",
+    "url": "https://github.com/thiagocajadev"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thiagocajadev/flex-patchbay.git"
+  },
+  "homepage": "https://github.com/thiagocajadev/flex-patchbay#readme",
+  "bugs": {
+    "url": "https://github.com/thiagocajadev/flex-patchbay/issues"
+  },
   "type": "module",
   "bin": {
     "flex-patchbay": "dist/server/cli.start.js"
@@ -42,6 +54,7 @@
     "lint": "biome check --write . && npm run typecheck",
     "lint:ci": "biome check . && npm run typecheck",
     "bump": "node scripts/bump.mjs",
+    "logo:animated": "node scripts/logo.animated.mjs",
     "check": "npm run lint:ci && npm test && npm run build",
     "prepare": "node scripts/hooks.install.mjs",
     "prepublishOnly": "npm run check",

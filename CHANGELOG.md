@@ -8,6 +8,17 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Fixed
 
+## [0.13.0] - 2026-11-28
+
+### Added
+
+- The settings page has an About screen, the last item of the menu, pinned to its bottom on wide screens. It says what flex-patchbay does in the README's own sentence, links to the project on GitHub, shows the version, and plays the logo as an animation: the robot moves its cable from one model jack to the next, and the plugged jack pulses. With reduced motion turned on in the system, the logo stands still. The version left the menu for this screen.
+- The settings page carries the logo. The menu shows it above the name, with "flex" in the robot's blue, and the browser tab shows the favicon. The logo is drawn by the page itself, so its colors follow the theme: softened on dark backgrounds, with no pure white.
+- A light and dark switch in the page header, next to the language switch. The page follows the system theme until you pick one, and then keeps your pick. On the dark theme, cards now sit one step lighter than the menu, so page, menu and cards read as three layers.
+- The READMEs open with the animated robot, in a light and a dark version that GitHub picks by theme. `npm run logo:animated` renders both from the page's logo component, so the two never drift. The READMEs also gained npm downloads and CI badges, an Author section, and a closing Disclaimer: an experimental project for study, offered as is, with no affiliation with the harness and provider makers.
+- The demo recording comes in two languages: `flex-patchbay-demo.en.gif` in the English README and `flex-patchbay-demo.pt-BR.gif` in the Portuguese one, with the same footage and captions in each language. It now shows a named route with its own fallback chain, the model picked in `/model`, the usage billed to NVIDIA instead of Anthropic, the Status page, the About screen and the page in Portuguese. It replaces `flex-patchbay-demo.gif`, whose captions were in English only.
+- `package.json` names the repository, the homepage and the issue tracker, and the author with a contact address, so npmjs.com links back to GitHub and resolves the README's images.
+
 ## [0.12.4] - 2026-11-28
 
 ### Fixed
