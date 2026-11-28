@@ -1,3 +1,7 @@
+# Build output and dependencies
+node_modules/
+dist/
+
 # >>> spec-driven-guide, managed block
 # Rewritten whole on every init. Lines outside the markers are yours.
 
@@ -16,7 +20,3 @@ tmp/
 temp/
 
 # <<< spec-driven-guide
-
-# Build output and dependencies
-node_modules/
-dist/

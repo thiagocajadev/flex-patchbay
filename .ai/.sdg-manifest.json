@@ -1,11 +1,13 @@
 {
-  "generatedAt": "2026-11-21T19:25:48.388Z",
-  "sdgAgentVersion": "11.1.5",
+  "generatedAt": "2026-11-28T00:59:03.890Z",
+  "sdgAgentVersion": "11.2.0",
   "selections": {
     "mode": "quick",
     "flavor": "lite",
-    "track": null,
-    "bump": true
+    "partner": {
+      "name": "Human Developer",
+      "role": "Dev Partner"
+    }
   },
   "contentHashes": {
     "skills/api-design.md": "1a14314028af2113a3de891b14c46f54987abeb8a31d0bcc6d169d5483f2911a",
@@ -19,7 +21,7 @@
     "skills/lexicon/pt-BR.md": "d6dff7a53c53f8aa0d4cc1c902c6d9e13676dbda05020b83e4f5e94812aaccb9",
     "skills/observability.md": "92f47e606f4120af44627d638008c55869a4435a9db12bc1b623f8f41bcce886",
     "skills/performance.md": "4f2058348a81ad5fc4f4377069e06237f53764e808931afa008435c0e8fb99ff",
-    "skills/review.md": "e5aedcf0586ada060cd9c2c3ed952f280e1b6ada027ce04cd90ff2568b117696",
+    "skills/review.md": "a7e7370220532c58c503f908615b824865e018dd8c2b63df5d0c974ec6d9af6f",
     "skills/security.md": "d32fb9fe089bc576939199bd9a81745df6dd0490e04e46e9774969b63cf78749",
     "skills/sql-style.md": "fc20467a4c934309027f9ccae5bceeaf7e2e796fd8aac7f0eccff18f25a77c9c",
     "skills/testing.md": "07c09797dc52fc1dff87d7ca4ce0e7296c6961058c0e0764904aacd02d3e5a46",
@@ -28,6 +30,13 @@
     "skills/visual-density.md": "6c6b4de137949699286e86802dc41a911686746631d85ae9b96e0c9a437792a1",
     "skills/writing-readme.md": "0e61dccc099bb49294ad50d50e60f1c828e81941ad338c797aca9cdb464da047",
     "skills/writing-soul.md": "df49b50f46e7f8d4410575aced984ecac9f131fb47b0bbf9e6dbde9a7c629f89",
+    "tooling/agents/reviewer-agents.test.mjs": "2fa7ef803a11bcbb7431e6661cc2b97a9d799b3a4df75e959e5536692e886489",
+    "tooling/agents/reviewer.claude-code.md": "0076ca87f67666065cdd80293538ddb555679e0f1f9c6d895038cc452dc5507a",
+    "tooling/agents/reviewer.codex.toml": "873923c76dc7a6701634acaaca8fb391ef476ffd070f77cae26f6e51e8bea742",
+    "tooling/agents/reviewer.copilot.agent.md": "25bff22d1182faf4288bb1173391d8f85af0e35b439e111fbb3721c184fdd6a6",
+    "tooling/agents/reviewer.cursor.md": "32357975e96c46e32f981ba8cee4fe5e4659e3174c2d008cacfe9b301f853144",
+    "tooling/agents/reviewer.gemini-cli.md": "a773f09b8e543db7cc6ffb3ad7ee85758ad1b08ed539dccc6087c2555559bb81",
+    "tooling/agents/reviewer.opencode.md": "20ee3a4c048a965de37792cb221a1f816c59a8c9ce7b59792806ba9cb1dd5449",
     "tooling/biome/biome-config.test.mjs": "ba48c6a0a0cba2717502caa65c25c09de99886e88a528cb2bc9c3491bac3bd27",
     "tooling/biome/biome.json": "c7e54aa480845d3af02f5545d8e02f13cdcf1a8aaa9a0f1012d7bc43a567391a",
     "tooling/eslint-config/.prettierrc": "4f3b32628b58e0c888ac2a28a8d1ca385320b94b553b446e38f6f30961d2a57a",
@@ -58,14 +67,14 @@
     "tooling/line-endings/line-endings-sample.test.mjs": "d8b469436755cf7ee14d153bc1cc899edecfff29abcd390a739ef30a927ed5bd",
     "tooling/line-endings/sdg.editorconfig": "ae7f1c9072032420c80cb5dff26725ef2fb0a36826d00ec86035788d6c359c2f",
     "tooling/line-endings/sdg.gitattributes": "42dc793ab2e90994d9d3a17e0698db79a01556bda30b8770b740377123917eb9",
-    "tooling/README.md": "e833354e9ae2d6453969e4307bc3cf588f5a5b5407c0b0a45e3c829cd45139c2",
+    "tooling/README.md": "9e226224b54f5645ae6c4d0ee728549855eb97f0dac086f56024b051baba8c10",
     "tooling/scripts/bump.mjs": "a21c51ecc4d220e207fd597967c412f06adf76fb0207edd7b20e731aeb9fe04a",
     "tooling/scripts/bump.test.mjs": "978d495c0697d7f0138c5e76dd61e31880499d57bb96f4ba28ab8c82a3c0a396",
     "tooling/scripts/prune-backlog.mjs": "221cbb0717fa3f90b1c1033874f901b08e7492789feb919a0f870a3d72daec31",
     "tooling/scripts/prune-backlog.test.mjs": "8221f8cede815609164b8dac3ace27ad6ae809d977630d56050ab0c8f16c4f07",
     "tooling/scripts/version-table.test.mjs": "5ebca64d6a43f09f72a3c7e5102c79e86b1be66e67b5579b844103775e0f635d",
     "tooling/sqlfluff/.sqlfluff": "e8c1d0d2417dedc7e07c597172f68a11cae0b8272af990cc968304dcce1d5cb7",
-    "templates/agent-roles.md": "ab5a2a4f05c291b270ad19e45c0081976ce80c06a07c2a0e3763ef73e8cd6c94",
+    "templates/agent-roles.md": "7f033dc1f2882ea489b4cb5e5e8d064d521b69c3f904356a7248366754b28759",
     "templates/backlog/context.md": "a1b4cf75495869563e7de418ad124ea77274f163a16d9d501e51b3a0b85db8ea",
     "templates/backlog/impact-map.md": "8d0dfc73a9b486ac5b23f36ea50ce338a31dc552df083fa2d0fd2a13f2c86fbb",
     "templates/backlog/learned.md": "7db7f8d316c8725dbe3d6938953bafb3d2485df25b482e8fd8db11a32cae410a",
