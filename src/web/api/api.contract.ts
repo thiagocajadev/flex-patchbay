@@ -112,7 +112,7 @@ type HarnessState =
 
 type AccessSession = { token: string };
 
-type OfferedModelKind = "route" | "auto" | "free";
+type OfferedModelKind = "route" | "auto" | "free" | "paid";
 
 type OfferedModel = { id: string; label: string; description: string; kind: OfferedModelKind };
 

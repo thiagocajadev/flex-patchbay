@@ -233,6 +233,24 @@ describe("resolveRoute", () => {
     expect(actualEntries).toEqual(expectedEntries);
   });
 
+  it("answers a paid model id once its settings set allowPaid, then the catch-all chain", () => {
+    const registry = buildProviderRegistry([{ id: "openai", allowPaid: true }]);
+
+    const expectedEntries = ["openai/gpt-6.2-sol", "zai/glm-4.5-flash"];
+    const resolved = resolveRoute({
+      requestedModel: "openai/gpt-6.2-sol",
+      routes: ROUTES,
+      registry: registry.isOk ? registry.value : presetRegistry(),
+      keys: { ...KEYS, OPENAI_API_KEY: "sk_example" },
+      cooldowns: createCooldownTracker(() => NOW),
+    });
+    const actualEntries = resolved.isOk
+      ? resolved.value.map((entry) => `${entry.provider}/${entry.model}`)
+      : [];
+
+    expect(actualEntries).toEqual(expectedEntries);
+  });
+
   it("keeps a route named like a free model ahead of the free model", () => {
     const routes: RouteSetting[] = [
       {

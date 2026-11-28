@@ -306,7 +306,7 @@ describe("proxy endpoints", () => {
       type: "model",
       owned_by: "flex-patchbay",
     });
-    expect(actualBody.data[2]).toMatchObject({ display_name: "glm-4.7-flash · Z.ai" });
+    expect(actualBody.data[2]).toMatchObject({ display_name: "glm-4.7-flash · Z.ai · free" });
   });
 
   it("sends a request naming a free model to that provider and model first", async () => {

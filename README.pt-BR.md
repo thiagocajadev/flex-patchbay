@@ -70,7 +70,7 @@ Você precisa do Node.js 24.12 ou superior e de uma chave de API de pelo menos u
    - Salvar a chave de um provedor grátis põe esse provedor no fim da lista em **Automático (melhor)** quando ele ainda não está nela. Sem nenhuma rota ainda, isso cria a lista.
    - Rotas para um nome de modelo ficam em **Rotas avançadas**.
 4. Em **Harnesses**, clique em **Conectar** no seu harness.
-   - Codex e Hermes pedem um único nome de modelo. Escolha `auto` para descer pela lista **Qualquer modelo**, ou escolha uma rota ou um modelo gratuito.
+   - Codex e Hermes pedem um único nome de modelo. Escolha `auto` para descer pela lista **Qualquer modelo**, ou escolha uma rota ou um modelo de provedor, marcado `free` ou `paid`.
    - O Conectar grava o endereço do proxy e o token de acesso no arquivo de configuração do próprio harness, e guarda uma cópia desse arquivo.
    - Daí em diante, o proxy atualiza sozinho o harness conectado quando você salva chaves, provedores ou rotas, e cada vez que o proxy inicia.
 5. Rode o harness como sempre. **Status** lista cada requisição, o provedor que respondeu e os provedores em descanso depois de uma falha.
@@ -204,7 +204,7 @@ O proxy fala os três formatos de requisição que os harnesses usam, nestes cam
 | `/v1/messages/count_tokens` | Contagem de tokens da Anthropic | Claude Code |
 | `/v1/chat/completions` | OpenAI Chat Completions | Hermes Agent e a maioria das outras ferramentas |
 | `/v1/responses` | OpenAI Responses | Codex |
-| `/v1/models` | Lista de modelos: os nomes das rotas, `auto` e cada modelo de um provedor gratuito com chave salva, como `<provedor>/<modelo>` | Qualquer harness que lista modelos |
+| `/v1/models` | Lista de modelos: os nomes das rotas, `auto` e cada modelo de um provedor que pode responder (um gratuito com sua chave, um pago que você liberou), como `<provedor>/<modelo>`, na ordem de **Qualquer modelo** | Qualquer harness que lista modelos |
 
 </details>
 

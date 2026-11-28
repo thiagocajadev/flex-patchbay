@@ -188,9 +188,10 @@ const TEXT_EN = {
   "harnesses.unreadable": "File cannot be read",
   "harnesses.model": "Model",
   "harnesses.modelHelp":
-    "The model name the harness asks for. Pick auto to use the Any model list on Routes, a named route, or one free model.",
+    "The model name the harness asks for. Pick auto to use the Any model list on Routes, a named route, or one provider model, marked free or paid.",
   "harnesses.modelRoutes": "Routes",
   "harnesses.modelFree": "Free models",
+  "harnesses.modelPaid": "Paid models",
   "harnesses.modelKeep": "Keep the harness's own choice",
   "harnesses.preview": "What Connect writes",
   "harnesses.connect": "Connect",

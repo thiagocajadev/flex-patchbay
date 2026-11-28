@@ -36,7 +36,9 @@ Connect also adds one row per model the proxy offers to `modelPicker.options`, s
 
 - each route name;
 - `auto`, when the **Any model** list exists;
-- each model of a free provider whose key is saved, or of an activated local provider such as Ollama, named `<provider>/<model>`, for example `zai/glm-4.5-flash`.
+- each model of a provider that can answer, named `<provider>/<model>`, for example `zai/glm-4.5-flash`: a free provider whose key is saved, an activated local provider such as Ollama, or a paid provider whose key is saved and that you allowed on **Providers**.
+
+Provider models follow the order of the **Any model** list, so you choose whether paid models come first or last. The providers outside that list come after it. Each label ends in `free` or `paid`, such as `gpt-6.2-sol · OpenAI (ChatGPT) · paid`, and a paid model's description says it bills your key.
 
 Each row carries `behavesAs: "claude-sonnet-4-6"`. Claude Code then treats the name like a model it knows, lists it in `/model`, and stops printing that the name "isn't described by this version's model catalog".
 

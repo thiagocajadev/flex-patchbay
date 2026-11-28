@@ -23,7 +23,7 @@ const ROUTE_MODEL: OfferedModel = {
 };
 const FREE_MODEL: OfferedModel = {
   id: "zai/glm-4.5-flash",
-  label: "glm-4.5-flash · Z.ai",
+  label: "glm-4.5-flash · Z.ai · free",
   description: "Free on Z.ai",
   kind: "free",
 };
@@ -860,7 +860,7 @@ describe("OpenCode connector", () => {
         nemotron: { modelID: "nemotron", name: "nemotron", capabilities: { tools: true } },
         "zai/glm-4.5-flash": {
           modelID: "zai/glm-4.5-flash",
-          name: "glm-4.5-flash · Z.ai",
+          name: "glm-4.5-flash · Z.ai · free",
           capabilities: { tools: true },
         },
       },

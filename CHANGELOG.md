@@ -8,6 +8,12 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Fixed
 
+## [0.14.0] - 2026-11-28
+
+### Added
+
+- The harness pickers list the models of every provider that can answer, paid ones included. Claude Code's `/model`, OpenCode, Codex, Hermes and `/v1/models` now offer each model of a free provider with its key and of a paid provider whose key is saved and whose paid use you allowed, named `<provider>/<model>`. Each label ends in `free` or `paid`, such as `gpt-6.2-sol · OpenAI (ChatGPT) · paid`, and a paid model's description says it bills your key. The models follow the order of the **Any model** list, so placing paid providers first or last there moves them in the pickers too; providers outside the list come after it. A picked paid model goes to its provider first and then down the Any model list, as a free one does. The Harnesses screen groups them under **Paid models** next to Routes and Free models. A paid provider whose paid use is off stays out of the list, since a saved key alone does not allow spending.
+
 ## [0.13.0] - 2026-11-28
 
 ### Added

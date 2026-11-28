@@ -189,9 +189,10 @@ const TEXT_PT_BR: Record<TextKey, string> = {
   "harnesses.unreadable": "Arquivo ilegível",
   "harnesses.model": "Modelo",
   "harnesses.modelHelp":
-    "O nome de modelo que o harness pede. Escolha auto para usar a lista Qualquer modelo em Rotas, uma rota com nome ou um modelo gratuito.",
+    "O nome de modelo que o harness pede. Escolha auto para usar a lista Qualquer modelo em Rotas, uma rota com nome ou um modelo de provedor, marcado free ou paid.",
   "harnesses.modelRoutes": "Rotas",
   "harnesses.modelFree": "Modelos gratuitos",
+  "harnesses.modelPaid": "Modelos pagos",
   "harnesses.modelKeep": "Manter a escolha do harness",
   "harnesses.preview": "O que o Conectar escreve",
   "harnesses.connect": "Conectar",

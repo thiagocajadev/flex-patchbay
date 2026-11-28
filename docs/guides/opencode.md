@@ -10,13 +10,13 @@ This guide connects OpenCode to flex-patchbay, so that OpenCode reaches your mod
 
 ## Connect
 
-On **Harnesses**, open the OpenCode card. **Model** is optional: pick a route name, `auto` or a free model to make it OpenCode's default, or leave **Keep the harness's own choice**. Then click **Connect**.
+On **Harnesses**, open the OpenCode card. **Model** is optional: pick a route name, `auto` or a provider model to make it OpenCode's default, or leave **Keep the harness's own choice**. Then click **Connect**.
 
 Connect edits OpenCode's global config, `~/.config/opencode/opencode.jsonc` when that file exists, otherwise `~/.config/opencode/opencode.json`. `OPENCODE_CONFIG` names another file, which Connect edits instead.
 
 It writes one provider in OpenCode's V2 format and, when you picked a model, the default model.
 
-- `models` holds every model the proxy offers: each route name, `auto` when the **Any model** list exists, and each free model as `<provider>/<model>`. `/models` in OpenCode lists them under Flex Patchbay.
+- `models` holds every model the proxy offers: each route name, `auto` when the **Any model** list exists, and each provider model as `<provider>/<model>`, free or paid. `/models` in OpenCode lists them under Flex Patchbay.
 - Each model says it calls tools, since OpenCode starts a model it does not know with tools off.
 - Comments, key order and spacing elsewhere in the file stay as they were.
 - The proxy keeps the `models` list up to date by itself when you save keys, providers or routes.

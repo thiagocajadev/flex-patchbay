@@ -36,6 +36,26 @@ describe("harness model choices", () => {
     expect(actual).toEqual(expected);
   });
 
+  it("puts paid models under their own heading, in the order the server offers them", () => {
+    const models = [
+      offered("auto", "auto"),
+      offered("openai/gpt-6.2-sol", "paid"),
+      offered("zai/glm-4.5-flash", "free"),
+    ];
+
+    const expected = [
+      { labelKey: "harnesses.modelRoutes", ids: ["auto"] },
+      { labelKey: "harnesses.modelPaid", ids: ["openai/gpt-6.2-sol"] },
+      { labelKey: "harnesses.modelFree", ids: ["zai/glm-4.5-flash"] },
+    ];
+    const actual = groupModelChoices(models).map((group) => ({
+      labelKey: group.labelKey,
+      ids: group.models.map((model) => model.id),
+    }));
+
+    expect(actual).toEqual(expected);
+  });
+
   it("leaves out a heading with no model", () => {
     const models = [offered("zai/glm-4.5-flash", "free")];
 

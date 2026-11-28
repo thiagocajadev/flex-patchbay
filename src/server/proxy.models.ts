@@ -1,9 +1,9 @@
 import { buildProviderRegistry, type ProviderRegistry } from "./provider.registry.ts";
-import { listFreeModels } from "./route.free.ts";
+import { listProviderModels, type ProviderModel } from "./route.provider.ts";
 import type { RouteSetting } from "./route.resolve.ts";
 import type { LoadedSettings, SettingsResult } from "./settings.contract.ts";
 
-type OfferedModelKind = "route" | "auto" | "free";
+type OfferedModelKind = "route" | "auto" | "free" | "paid";
 
 type OfferedModel = { id: string; label: string; description: string; kind: OfferedModelKind };
 
@@ -64,19 +64,31 @@ function buildModelList(offer: ModelOffer, now: number): ModelList {
   return list;
 }
 
-// why: the harness pickers show the routes first, then each free model the saved keys reach; a name taken by a route stays the route's
+// why: the harness pickers show the routes first, then each provider model that can answer, in the Any model order; a name taken by a route stays the route's
 function listOfferedModels(offer: ModelOffer): OfferedModel[] {
   const routeModels = listRouteModels(offer.routes);
   const taken = new Set(routeModels.map((offered) => offered.id));
-  const freeModels = listFreeModels(offer.registry, offer.keys)
-    .filter((free) => !taken.has(free.id))
-    .map<OfferedModel>((free) => ({
-      id: free.id,
-      label: `${free.model} · ${free.provider.label}`,
-      description: `Free on ${free.provider.label}`,
-      kind: "free",
-    }));
-  const offered = [...routeModels, ...freeModels];
+  const providerModels = listProviderModels(offer)
+    .filter((providerModel) => !taken.has(providerModel.id))
+    .map(describeProviderModel);
+  const offered = [...routeModels, ...providerModels];
+
+  return offered;
+}
+
+// why: the tier rides in the label because a picker shows the label first, so who picks a paid model sees that it bills their key
+function describeProviderModel(providerModel: ProviderModel): OfferedModel {
+  const { provider, model } = providerModel;
+  const description =
+    provider.tier === "paid"
+      ? `Paid on ${provider.label}: billed to your key`
+      : `Free on ${provider.label}`;
+  const offered: OfferedModel = {
+    id: providerModel.id,
+    label: `${model} · ${provider.label} · ${provider.tier}`,
+    description,
+    kind: provider.tier,
+  };
 
   return offered;
 }

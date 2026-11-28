@@ -22,13 +22,20 @@ const STATE_TONES: Readonly<Record<HarnessState, NonNullable<BadgeProps["tone"]>
   unreadable: "destructive",
 };
 
-// why: the server offers the names it can route, routes first, so the page shows them under two headings and never builds its own list
+// why: the server offers the names it can route in the Any model order; the page groups them by heading, keeps that order inside each one, and puts first the heading whose model comes first, so paid models placed first in the queue lead
 function groupModelChoices(models: readonly OfferedModel[]): ModelGroup[] {
+  const isRouteModel = (model: OfferedModel): boolean =>
+    model.kind === "route" || model.kind === "auto";
   const groups: ModelGroup[] = [
-    { labelKey: "harnesses.modelRoutes", models: models.filter((model) => model.kind !== "free") },
+    { labelKey: "harnesses.modelRoutes", models: models.filter(isRouteModel) },
     { labelKey: "harnesses.modelFree", models: models.filter((model) => model.kind === "free") },
+    { labelKey: "harnesses.modelPaid", models: models.filter((model) => model.kind === "paid") },
   ];
-  const filled = groups.filter((group) => group.models.length > 0);
+  const firstPosition = (group: ModelGroup): number =>
+    models.indexOf(group.models[0] as OfferedModel);
+  const filled = groups
+    .filter((group) => group.models.length > 0)
+    .sort((first, second) => firstPosition(first) - firstPosition(second));
 
   return filled;
 }

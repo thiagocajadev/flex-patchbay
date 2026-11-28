@@ -8,7 +8,7 @@ import {
   type ProviderTier,
   resolveConnection,
 } from "./provider.registry.ts";
-import { findFreeModel } from "./route.free.ts";
+import { findProviderModel } from "./route.provider.ts";
 
 type ChainEntrySetting = { provider: string; model?: string };
 
@@ -78,7 +78,7 @@ function resolveRoute(request: RouteRequest): RouteResult {
   return resolved;
 }
 
-// why: a route's own name wins, then a free model named by the harness, then the longest pattern, so a picked free model is not swallowed by the catch-all
+// why: a route's own name wins, then a provider model named by the harness, then the longest pattern, so a picked model is not swallowed by the catch-all
 function findRoute(request: RouteRequest): RouteSetting | undefined {
   const { routes, requestedModel } = request;
   const exactRoute = routes.find((route) => route.model === requestedModel);
@@ -87,10 +87,10 @@ function findRoute(request: RouteRequest): RouteSetting | undefined {
     return exactRoute;
   }
 
-  const freeRoute = composeFreeRoute(request);
+  const providerRoute = composeProviderRoute(request);
 
-  if (freeRoute !== undefined) {
-    return freeRoute;
+  if (providerRoute !== undefined) {
+    return providerRoute;
   }
 
   const matchingPatterns = routes
@@ -105,24 +105,24 @@ function findRoute(request: RouteRequest): RouteSetting | undefined {
   return longestPattern;
 }
 
-// why: a free model that fails moves on down the Any model list, as every other request does (feat SPEC, Q4)
-function composeFreeRoute(request: RouteRequest): RouteSetting | undefined {
-  const freeModel = findFreeModel(request.registry, request.keys, request.requestedModel);
+// why: a picked provider model that fails moves on down the Any model list, as every other request does (feat SPEC, Q4)
+function composeProviderRoute(request: RouteRequest): RouteSetting | undefined {
+  const providerModel = findProviderModel(request, request.requestedModel);
 
-  if (freeModel === undefined) {
+  if (providerModel === undefined) {
     return undefined;
   }
 
   const catchAll = request.routes.find((route) => route.model === WILDCARD);
-  const freeRoute: RouteSetting = {
+  const providerRoute: RouteSetting = {
     model: request.requestedModel,
     chain: [
-      { provider: freeModel.provider.id, model: freeModel.model },
+      { provider: providerModel.provider.id, model: providerModel.model },
       ...(catchAll?.chain ?? []),
     ],
   };
 
-  return freeRoute;
+  return providerRoute;
 }
 
 function selectConfiguredEntries(route: RouteSetting, request: RouteRequest): ResolvedEntry[] {

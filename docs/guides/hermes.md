@@ -15,7 +15,7 @@ The [Hermes with Claude example](../../examples/hermes-claude/README.md) is a re
 
 ## Connect
 
-On **Harnesses**, open the Hermes card, pick `auto`, a route name or a free model under **Model**, and click **Connect**. Connect adds a provider entry under `providers` in Hermes' `config.yaml` and selects it under `model`:
+On **Harnesses**, open the Hermes card, pick `auto`, a route name or a provider model under **Model**, and click **Connect**. Connect adds a provider entry under `providers` in Hermes' `config.yaml` and selects it under `model`:
 
 | Key | Value |
 | :-- | :-- |
@@ -35,7 +35,7 @@ The file is `config.yaml` inside the Hermes folder:
 
 Then run `hermes` as usual. The **Status** screen lists each request and the provider that answered it.
 
-To switch routes inside a Hermes session, name the provider and the route: `/model custom:flex-patchbay:nemotron`. The picker lists what the proxy offers on `/v1/models`: the route names, `auto`, and each model of a free provider whose key is saved, named `<provider>/<model>`.
+To switch routes inside a Hermes session, name the provider and the route: `/model custom:flex-patchbay:nemotron`. The picker lists what the proxy offers on `/v1/models`: the route names, `auto`, and each model of a provider that can answer, named `<provider>/<model>`: a free provider with its key saved, or a paid one you allowed.
 
 <details>
 <summary>How Connect edits <code>config.yaml</code> without touching the rest</summary>

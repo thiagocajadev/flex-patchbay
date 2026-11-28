@@ -68,7 +68,7 @@ You need Node.js 24.12 or later and an API key from at least one provider. The [
    - Saving the key of a free provider adds that provider to the end of the list on **Automatic (best)** when it is not there yet. With no route yet, it creates the list.
    - Routes for one model name are under **Advanced routes**.
 4. On **Harnesses**, click **Connect** on your harness.
-   - Codex and Hermes ask for one model name. Pick `auto` to go down the **Any model** list, or pick a route or one free model.
+   - Codex and Hermes ask for one model name. Pick `auto` to go down the **Any model** list, or pick a route or one provider model, marked `free` or `paid`.
    - Connect writes the proxy address and the access token into the harness's own settings file, and keeps a copy of that file.
    - From then on, the proxy updates a connected harness by itself when you save keys, providers or routes, and each time it starts.
 5. Run the harness as usual. **Status** lists each request, the provider that answered it, and the providers resting after a failure.
@@ -200,7 +200,7 @@ The proxy speaks the three request formats harnesses use, on these paths:
 | `/v1/messages/count_tokens` | Anthropic token counting | Claude Code |
 | `/v1/chat/completions` | OpenAI Chat Completions | Hermes Agent and most other tools |
 | `/v1/responses` | OpenAI Responses | Codex |
-| `/v1/models` | Model list: the route names, `auto`, and each model of a free provider whose key is saved, as `<provider>/<model>` | Any harness that lists models |
+| `/v1/models` | Model list: the route names, `auto`, and each model of a provider that can answer (a free one with its key, a paid one you allowed), as `<provider>/<model>`, in the **Any model** order | Any harness that lists models |
 
 </details>
 

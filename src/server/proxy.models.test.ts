@@ -31,13 +31,13 @@ describe("listOfferedModels", () => {
       { id: "auto", label: "auto", description: "The Any model list, in order", kind: "auto" },
       {
         id: "zai/glm-4.7-flash",
-        label: "glm-4.7-flash · Z.ai",
+        label: "glm-4.7-flash · Z.ai · free",
         description: "Free on Z.ai",
         kind: "free",
       },
       {
         id: "zai/glm-4.5-flash",
-        label: "glm-4.5-flash · Z.ai",
+        label: "glm-4.5-flash · Z.ai · free",
         description: "Free on Z.ai",
         kind: "free",
       },
@@ -50,6 +50,24 @@ describe("listOfferedModels", () => {
     });
 
     expect(actual).toEqual(expected);
+  });
+
+  it("marks a paid model whose settings set allowPaid as paid, billed to the key", () => {
+    const registry = buildProviderRegistry([{ id: "openai", allowPaid: true }]);
+
+    const expected = {
+      id: "openai/gpt-6.2-sol",
+      label: "gpt-6.2-sol · OpenAI (ChatGPT) · paid",
+      description: "Paid on OpenAI (ChatGPT): billed to your key",
+      kind: "paid",
+    };
+    const actual = listOfferedModels({
+      routes: [],
+      registry: registry.isOk ? registry.value : presetRegistry(),
+      keys: { OPENAI_API_KEY: "sk_example" },
+    });
+
+    expect(actual.at(0)).toEqual(expected);
   });
 
   it("leaves out a free model whose provider still misses a base URL variable", () => {
