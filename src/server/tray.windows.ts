@@ -44,7 +44,7 @@ const spawnHidden: TraySpawner = (file, args) => {
 };
 
 function startTray(options: TrayOptions): Tray {
-  const powershell = path.join(
+  const powershell = path.win32.join(
     options.systemRoot ?? process.env.SystemRoot ?? "C:\\Windows",
     "System32",
     "WindowsPowerShell",

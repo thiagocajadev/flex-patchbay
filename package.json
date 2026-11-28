@@ -1,6 +1,6 @@
 {
   "name": "flex-patchbay",
-  "version": "0.12.2",
+  "version": "0.12.3",
   "description": "A local proxy and settings page that connect any agent harness to any model provider, with fallback across free tiers.",
   "keywords": [
     "llm",
@@ -42,7 +42,9 @@
     "lint": "biome check --write . && npm run typecheck",
     "lint:ci": "biome check . && npm run typecheck",
     "bump": "node scripts/bump.mjs",
-    "prepublishOnly": "npm run lint:ci && npm test && npm run build",
+    "check": "npm run lint:ci && npm test && npm run build",
+    "prepare": "node scripts/hooks.install.mjs",
+    "prepublishOnly": "npm run check",
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {

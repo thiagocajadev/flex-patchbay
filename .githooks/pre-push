@@ -1,0 +1,9 @@
+#!/usr/bin/env sh
+# why: the checks CI runs (lint:ci, test, build), run here first, so a push that would fail on GitHub stops on this machine
+
+echo "pre-push: npm run check (lint:ci, test, build)"
+
+if ! npm run check; then
+  echo "pre-push: the check failed, so nothing was pushed. Fix it and push again."
+  exit 1
+fi

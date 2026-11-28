@@ -21,11 +21,11 @@ const RUN_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 
 // why: per-user Run needs no admin; reg.exe and conhost.exe are called by their System32 path because a Git or MSYS shell shadows Windows tools on PATH
 function createWindowsAutostart(options: WindowsAutostartOptions): Autostart {
-  const systemFolder = path.join(
+  const systemFolder = path.win32.join(
     options.systemRoot ?? process.env.SystemRoot ?? "C:\\Windows",
     "System32",
   );
-  const registryTool = path.join(systemFolder, "reg.exe");
+  const registryTool = path.win32.join(systemFolder, "reg.exe");
 
   const read = async (): Promise<AutostartState> => {
     try {
@@ -66,7 +66,7 @@ function createWindowsAutostart(options: WindowsAutostartOptions): Autostart {
 // why: node.exe is a console program, so a Run entry that starts it opens a terminal window; conhost --headless gives it a console nobody sees (checked live on Windows 11, 2026-11-26)
 function composeRunCommand(systemFolder: string, launch: ServiceLaunch): string {
   const parts = [
-    path.join(systemFolder, "conhost.exe"),
+    path.win32.join(systemFolder, "conhost.exe"),
     "--headless",
     launch.nodePath,
     launch.cliFile,

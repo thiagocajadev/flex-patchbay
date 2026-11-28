@@ -112,9 +112,25 @@ describe("secret vault", () => {
     const actualAccess = await describeAccess(file);
     const expectedOwner = os.userInfo().username;
 
-    expect(actualAccess.isOwnerOnly).toBe(true);
+    expect(actualAccess.isOwnerOnly, actualAccess.text).toBe(true);
     expect(actualAccess.text).toContain(expectedOwner);
   });
+
+  // why: in a folder that passes no entries down, Windows gives a new file the process's default entries (SYSTEM, the logon session) as explicit ones, which /inheritance:r keeps
+  it.runIf(process.platform === "win32")(
+    "writes the vault file for its owner alone in a folder that passes no entries down",
+    async () => {
+      const owner = `${process.env.USERDOMAIN ?? "."}\\${os.userInfo().username}`;
+      await runFile("icacls", [directory, "/inheritance:r", "/grant:r", `${owner}:(F)`]);
+      const vault = createSecretVault({ directory, keychain: createMemoryKeychain() });
+      const file = path.join(directory, "secrets.enc");
+
+      await vault.change((contents) => ({ ...contents, accessToken: "token-value" }));
+      const actualAccess = await describeAccess(file);
+
+      expect(actualAccess.isOwnerOnly, actualAccess.text).toBe(true);
+    },
+  );
 });
 
 describe("key store over the vault", () => {
@@ -181,7 +197,7 @@ describe("key store over the vault", () => {
     const actualAccess = await describeAccess(envFile);
 
     expect(actualEnv).toBe(`ZAI_API_KEY='${SAMPLE_KEY}'\n`);
-    expect(actualAccess.isOwnerOnly).toBe(true);
+    expect(actualAccess.isOwnerOnly, actualAccess.text).toBe(true);
   });
 });
 

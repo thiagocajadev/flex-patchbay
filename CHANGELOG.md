@@ -8,6 +8,14 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Fixed
 
+## [0.12.3] - 2026-11-28
+
+### Fixed
+
+- Keys saved through the settings page now stay readable by their owner alone on Windows in every folder. In a folder that passes no permissions down, Windows gave the new `.env`, `secrets.json` or `secrets.enc` explicit entries for SYSTEM and the logon session, and `icacls /inheritance:r` kept them. The same `icacls` call now also removes SYSTEM, Administrators and the logon session.
+- The Windows autostart, the tray and the file permission calls build their `System32` paths the Windows way on every host. On Linux and macOS, `path.join` had produced `C:\Windows/System32/reg.exe`, and the CI tests failed there.
+- A failed check now stops a push before it reaches GitHub. `npm run check` runs `lint:ci`, `test` and `build` in the order CI runs them, and the versioned `.githooks/pre-push` hook runs it before every push. `npm install` turns the hook on through `prepare`, with no new dependency. CI now also runs on macOS.
+
 ## [0.12.2] - 2026-11-28
 
 ### Fixed
