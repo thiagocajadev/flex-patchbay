@@ -27,6 +27,10 @@ flowchart LR
     P -.->|"B falhou"| C["Provedor C"]
 ```
 
+A gravação abaixo acompanha uma configuração com o Claude Code: salvar as chaves, ordenar a cadeia, conectar, escolher um modelo no `/model` e ver na **Status** qual provedor respondeu. As legendas da gravação estão em inglês.
+
+<img src="assets/demo/flex-patchbay-demo.gif" alt="Gravação das páginas Providers, Routes e Harnesses, depois o Claude Code escolhendo modelos no /model e a página Status mostrando o NVIDIA NIM como o provedor que respondeu" width="100%">
+
 Quem vai usar lê de [Começo rápido](#comeco-rapido) até [Segurança](#seguranca). Quem vai alterar o código encontra a preparação local em [Desenvolvimento](#desenvolvimento). As tabelas de consulta ficam em blocos recolhidos: clique no título de um bloco para abri-lo. Os guias por harness e as notas de provedores estão em inglês.
 
 ## Conceitos fundamentais
@@ -220,6 +224,14 @@ O proxy fala os três formatos de requisição que os harnesses usam, nestes cam
 - `proxy.log` e `proxy.log.1`: o log do proxy e a cópia anterior dele.
 
 </details>
+
+## Termos dos provedores
+
+O flex-patchbay é uma ferramenta para conectar harnesses de agente a modelos e testar como eles funcionam juntos. Ele não dá acesso a nenhum modelo: você usa as suas próprias chaves, e os termos de cada provedor valem para você.
+
+- Leia os termos de cada provedor antes de adicioná-lo, e siga-os. Os planos gratuitos diferem no que permitem, como o uso em produção, e no que fazem com o conteúdo que você envia.
+- As [notas de provedores](docs/guides/providers.md), em inglês, resumem esses termos com links para as fontes. Os termos mudam: quando as notas e os termos de um provedor divergem, valem os termos do provedor.
+- Quando um provedor falha, o proxy manda a requisição para o próximo. Isso não muda o que nenhum provedor permite, e o flex-patchbay não serve para contornar os limites de um provedor.
 
 <a id="seguranca"></a>
 

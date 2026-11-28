@@ -8,6 +8,13 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Fixed
 
+## [0.12.2] - 2026-11-28
+
+### Fixed
+
+- The READMEs show the proxy at work. A 50-second recording, under the diagram, follows one setup with Claude Code: keys saved, the chain in order, Connect, a model picked in `/model`, and **Status** naming the provider that answered. Its captions are in English, and the access token is blurred. The file is `assets/demo/flex-patchbay-demo.gif`.
+- The READMEs say whose terms apply. A new section before **Security** states that flex-patchbay connects harnesses to models to test how they work together, that you use your own keys under each provider's terms, and that fallback does not change what a provider allows. The provider notes stay the place for each provider's terms, with their sources.
+
 ## [0.12.1] - 2026-11-28
 
 ### Added

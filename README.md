@@ -27,6 +27,10 @@ flowchart LR
     P -.->|"B failed"| C["Provider C"]
 ```
 
+The recording below follows one setup with Claude Code: save the keys, order the chain, connect, pick a model in `/model`, and read on **Status** which provider answered.
+
+<img src="assets/demo/flex-patchbay-demo.gif" alt="Recording of the Providers, Routes and Harnesses pages, then Claude Code picking models in /model, and the Status page showing NVIDIA NIM as the provider that answered" width="100%">
+
 If you want to use it, read from [Quick start](#quick-start) to [Security](#security). If you want to change it, [Development](#development) covers the local setup. Reference tables are in collapsed blocks: click a block's title to open it.
 
 ## Fundamental concepts
@@ -214,6 +218,14 @@ The proxy speaks the three request formats harnesses use, on these paths:
 - `proxy.log` and `proxy.log.1`: the proxy's log and its one previous copy.
 
 </details>
+
+## Provider terms
+
+flex-patchbay is a tool to connect agent harnesses to models and test how they work together. It gives no access to any model of its own: you use your own keys, and each provider's terms apply to you.
+
+- Read each provider's terms before you add it, and follow them. Free tiers differ in what they allow, such as production use, and in what they do with the content you send.
+- [Provider notes](docs/guides/providers.md) summarizes those terms with links to the sources. Terms change: when the notes and a provider's own terms disagree, the provider's terms count.
+- When a provider fails, the proxy sends the request to the next one. That does not change what any provider allows, and flex-patchbay is not meant to get around a provider's limits.
 
 ## Security
 
