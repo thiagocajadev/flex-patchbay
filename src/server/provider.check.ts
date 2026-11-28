@@ -1,6 +1,7 @@
 import type { ConversationRequest, UpstreamProtocol } from "./conversation.contract.ts";
 import { classifyFailure } from "./fallback.policy.ts";
 import { readPath, readString } from "./json.read.ts";
+import { mergeFreeModels, readFreeToolModels } from "./provider.freelist.ts";
 import { type KeyProof, proveKeyBeyondList } from "./provider.keycheck.ts";
 import {
   type Connection,
@@ -26,7 +27,14 @@ type ModelStatus = "listed" | "absent" | "unknown";
 
 type ModelCheck = { id: string; status: ModelStatus };
 
-type ProviderCheck = { provider: string; key: KeyStatus; models: ModelCheck[]; detail?: string };
+// why: freeModels is the provider's free list merged into its models, set only when it differs; the settings API saves it and never sends it to the page
+type ProviderCheck = {
+  provider: string;
+  key: KeyStatus;
+  models: ModelCheck[];
+  detail?: string;
+  freeModels?: string[];
+};
 
 type CheckOptions = { transport: UpstreamTransport; signal: AbortSignal };
 
@@ -34,7 +42,9 @@ type CheckStrategy = "models" | "chat" | "key-endpoint";
 
 type CheckTarget = { provider: Provider; connection: Connection; options: CheckOptions };
 
-type ModelList = { isOk: true; ids: ReadonlySet<string> } | ({ isOk: false } & UpstreamError);
+type ModelList =
+  | { isOk: true; ids: ReadonlySet<string>; entries: readonly unknown[] }
+  | ({ isOk: false } & UpstreamError);
 
 const OPENAI_MODELS_PATH = "/models";
 const ANTHROPIC_MODELS_PATH = "/v1/models?limit=1000";
@@ -67,6 +77,12 @@ async function checkProviders(
   );
 
   return checks;
+}
+
+function readsFreeList(provider: Provider): boolean {
+  const isKeyEndpoint = CHECK_STRATEGIES.get(provider.id) === "key-endpoint";
+
+  return isKeyEndpoint;
 }
 
 async function checkProvider(
@@ -207,7 +223,14 @@ async function checkByKeyEndpoint(target: CheckTarget): Promise<ProviderCheck> {
   const models = listed.isOk
     ? markListed(target.provider.models, listed.ids)
     : markModels(target.provider.models, "unknown");
-  const accepted: ProviderCheck = { provider: target.provider.id, key: "ok", models };
+  const free = listed.isOk ? readFreeToolModels(listed.entries) : [];
+  // why: a list with no free tool model is more likely a changed or empty answer than the end of every free model, so the saved models stay (review 2026-11-27)
+  const freeModels =
+    free.length === 0 ? target.provider.models : mergeFreeModels(target.provider.models, free);
+  const hasNewList = freeModels.join("\n") !== target.provider.models.join("\n");
+  const accepted: ProviderCheck = hasNewList
+    ? { provider: target.provider.id, key: "ok", models, freeModels }
+    : { provider: target.provider.id, key: "ok", models };
 
   return accepted;
 }
@@ -246,7 +269,7 @@ async function fetchModelList(target: CheckTarget, path: string): Promise<ModelL
     return failed;
   }
 
-  const list: ModelList = { isOk: true, ids: readModelIds(entries) };
+  const list: ModelList = { isOk: true, ids: readModelIds(entries), entries };
 
   return list;
 }
@@ -417,4 +440,4 @@ function failureContext(target: CheckTarget): FailureContext {
 }
 
 export type { CheckOptions, KeyStatus, ModelCheck, ModelStatus, ProviderCheck };
-export { checkProviders };
+export { checkProviders, readsFreeList };

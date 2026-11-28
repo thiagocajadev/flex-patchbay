@@ -1,5 +1,8 @@
+// why: a quota of the account, not of one model, ends at a reset the provider announces; OpenRouter's free daily cap is one (openrouter.ai/docs/api/reference/limits)
+type AccountQuota = { isDaily: boolean; resetsAt?: number };
+
 type UpstreamFailure =
-  | { kind: "http"; status: number; retryAfter?: string }
+  | { kind: "http"; status: number; retryAfter?: string; quota?: AccountQuota }
   | { kind: "network"; code?: string }
   | { kind: "timeout" }
   | { kind: "cancelled" };
@@ -53,6 +56,9 @@ const AUTH_COOLDOWN_MS = 5 * MINUTE_MS;
 const MODEL_NOT_FOUND_COOLDOWN_MS = 5 * MINUTE_MS;
 const TRANSIENT_COOLDOWN_MS = 30 * SECOND_MS;
 const TIMEOUT_COOLDOWN_MS = 5 * MINUTE_MS;
+// why: a per-minute window also reaches zero, so only a reset further away than one window rests the whole provider
+const ACCOUNT_QUOTA_MIN_MS = 2 * MINUTE_MS;
+const DAILY_QUOTA_COOLDOWN_MS = 60 * MINUTE_MS;
 const RETRY_AFTER_SECONDS = /^\d+(?:\.\d+)?$/;
 const RETRY_AFTER_HTTP_DATE = /^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/;
 
@@ -125,6 +131,12 @@ function deriveCooldown(failureClass: FailureClass, failed: FailedAttempt): Cool
     return timeoutCooldown;
   }
 
+  const accountCooldown = deriveAccountCooldown(failed);
+
+  if (failureClass === "rate_limited" && accountCooldown !== undefined) {
+    return accountCooldown;
+  }
+
   if (failureClass === "rate_limited") {
     const rateLimitCooldown: Cooldown = {
       scope: "entry",
@@ -137,6 +149,24 @@ function deriveCooldown(failureClass: FailureClass, failed: FailedAttempt): Cool
   const fixedCooldown = FIXED_COOLDOWNS.get(failureClass);
 
   return fixedCooldown;
+}
+
+function deriveAccountCooldown(failed: FailedAttempt): Cooldown | undefined {
+  const quota = failed.failure.kind === "http" ? failed.failure.quota : undefined;
+  const announcedMs = quota?.resetsAt === undefined ? undefined : quota.resetsAt - failed.now;
+  // why: a reset already past, from clock drift, would rest the provider for nothing, so a daily quota falls back to the default rest
+  const untilResetMs = announcedMs !== undefined && announcedMs > 0 ? announcedMs : undefined;
+  const isAccountWide =
+    quota !== undefined && (quota.isDaily || (untilResetMs ?? 0) > ACCOUNT_QUOTA_MIN_MS);
+
+  if (!isAccountWide) {
+    return undefined;
+  }
+
+  const durationMs = Math.min(untilResetMs ?? DAILY_QUOTA_COOLDOWN_MS, MAX_COOLDOWN_MS);
+  const cooldown: Cooldown = { scope: "provider", durationMs };
+
+  return cooldown;
 }
 
 function deriveRateLimitDuration(failed: FailedAttempt): number {
@@ -215,6 +245,7 @@ function entryKey(entry: ChainEntry): string {
 }
 
 export type {
+  AccountQuota,
   ActiveCooldown,
   ChainEntry,
   Cooldown,

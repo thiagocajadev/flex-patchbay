@@ -100,7 +100,7 @@ type ActiveCooldown =
 
 type StatusPage = { requests: RequestRecord[]; cooldowns: ActiveCooldown[] };
 
-type HarnessId = "claude-code" | "codex" | "hermes";
+type HarnessId = "claude-code" | "codex" | "hermes" | "opencode";
 
 type HarnessState =
   | "connected"

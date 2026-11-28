@@ -25,6 +25,7 @@ function createClaudeCodeConnector(place: HarnessPlace): HarnessConnector {
     name: "Claude Code",
     needsModel: false,
     file: path.join(folder, "settings.json"),
+    defaultFile: path.join(place.homeDirectory, ".claude", "settings.json"),
     settingsDirectory: place.settingsDirectory,
     vault: place.vault,
     parse: parseJsonSettings,

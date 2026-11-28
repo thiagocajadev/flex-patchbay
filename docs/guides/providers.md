@@ -28,6 +28,9 @@ Every fact below was read on the provider's own pages on **2026-11-22** (Z.ai, t
 | `google-paid` | paid | No; a project with billing and 5 USD prepaid | No, on paid use |
 | `openai` | paid | No | Unverified for this page |
 | `azure-openai` | paid | No | Unverified for this page |
+| `deepseek` | paid | No | Unverified for this page |
+| `moonshot` | paid | No | Unverified for this page |
+| `xai` | paid | No | Unverified for this page |
 | `anthropic` | paid | No | No, by default |
 
 ## Sending private code
@@ -46,7 +49,11 @@ Two presets use what you send on their free tier to improve their models: NVIDIA
 
 **Free tier.** Models whose id ends in `:free` allow 20 requests per minute and 50 per day, or 1,000 per day after you have bought at least 10 credits. The limits belong to the account: more keys or accounts do not raise them ([limits](https://openrouter.ai/docs/api-reference/limits), [FAQ](https://openrouter.ai/docs/faq)). Whether the per-minute limit counts each model apart, and whether a card is needed, is unverified.
 
-**Data use.** OpenRouter does not log prompts or completions unless you opt in ([FAQ](https://openrouter.ai/docs/faq)). A privacy setting stops OpenRouter from routing to providers that train on your data ([provider logging](https://openrouter.ai/docs/guides/privacy/provider-logging)). The preset's two free models are NVIDIA Nemotron models. Whether those free endpoints train on what you send is unverified.
+**Free models.** When you save or test the key, the proxy reads OpenRouter's model list and keeps every `:free` model at zero price that supports tools ([models API](https://openrouter.ai/docs/api/api-reference/models/get-models)). The preset's two Nemotron models stay first, a free model no longer listed is dropped, and a new one joins at the end, longest context first. `google/gemma-4-31b-it:free` stays out, since it answered 429 on every try in the measurement of 2026-11-27. A free model you delete from the list comes back on the next Test or key save while OpenRouter still lists it; to skip it, list the OpenRouter models you want in the route instead of **Automatic (best)**. An answer with no free tool model at all leaves the list as it was.
+
+**Daily cap.** When the free daily cap runs out, OpenRouter answers 429 with `X-RateLimit-Remaining: 0` and a reset at the next UTC midnight. The whole provider then rests until that reset, so the proxy stops trying its other free models, which share the cap ([limits](https://openrouter.ai/docs/api/reference/limits)).
+
+**Data use.** OpenRouter does not log prompts or completions unless you opt in ([FAQ](https://openrouter.ai/docs/faq)). A privacy setting stops OpenRouter from routing to providers that train on your data ([provider logging](https://openrouter.ai/docs/guides/privacy/provider-logging)). Whether the free endpoints train on what you send is unverified.
 
 ## Mistral (`mistral`, paid)
 
@@ -94,6 +101,18 @@ Two presets use what you send on their free tier to improve their models: NVIDIA
 
 **What it adds.** OpenAI models deployed in your own Azure resource, through the v1 route `https://<resource>.openai.azure.com/openai/v1`, which needs no `api-version` and takes the key as a bearer token ([v1 API](https://learn.microsoft.com/en-us/azure/foundry/openai/api-version-lifecycle), [endpoints](https://learn.microsoft.com/en-us/azure/foundry/foundry-models/concepts/endpoints)). Save the resource name as `AZURE_OPENAI_RESOURCE` next to the key. The model is your deployment name; the preset expects deployments named after the models, `gpt-6.2-sol` and `gpt-6.2-astra`, which is Azure's default. Other names go in a custom provider with the same address. Microsoft's own MAI models use another route that takes the key in an `api-key` header, which the proxy does not send, so they are not in the preset.
 
+## DeepSeek (`deepseek`, paid)
+
+**What it adds.** `deepseek-flash` (DeepSeek V4.1 Flash), then `deepseek-v4-pro`, both with tool calls and a 1M-token context ([pricing](https://api-docs.deepseek.com/quick_start/pricing)). Save the key as `DEEPSEEK_API_KEY`. The preset uses DeepSeek's Anthropic-compatible endpoint, `https://api.deepseek.com/anthropic` ([Anthropic API](https://api-docs.deepseek.com/guides/anthropic_api)): thinking is on by default, and a tool turn whose reasoning is not sent back gets 400 on the OpenAI endpoint ([thinking mode](https://api-docs.deepseek.com/guides/thinking_mode)), while the Anthropic endpoint carries it as thinking blocks. Not checked live yet.
+
+## Moonshot (Kimi) (`moonshot`, paid)
+
+**What it adds.** `kimi-k3.1-pro`, then `kimi-k3.1-pro-highspeed`, both with tool calls ([models](https://platform.kimi.ai/docs/models.md)). Save the key as `MOONSHOT_API_KEY`. Kimi K3.1 Pro always thinks and asks for the assistant message back unchanged in tool calls ([quickstart](https://platform.kimi.ai/docs/guide/kimi-k3-1-pro-quickstart)), so the preset uses the Anthropic-compatible endpoint `https://api.moonshot.ai/anthropic` ([API overview](https://platform.kimi.ai/docs/api/overview)). The `kimi-k2` models are deprecated. Not checked live yet.
+
+## xAI (Grok) (`xai`, paid)
+
+**What it adds.** `grok-4.7`, then `grok-4.3` ([models](https://docs.x.ai/docs/models)). Save the key as `XAI_API_KEY`. xAI retired its Anthropic endpoint and marks Chat Completions deprecated in favor of its Responses API ([legacy](https://docs.x.ai/developers/model-capabilities/legacy/chat-completions)); the proxy has no Responses upstream yet, so the preset uses Chat Completions, which still answers. Reasoning models refuse `stop` there with 400, so the proxy never sends it to xAI ([reasoning](https://docs.x.ai/docs/guides/reasoning)). Not checked live yet.
+
 ## Anthropic (`anthropic`, paid)
 
 **Free tier.** The rate-limit page lists paid usage tiers only, and new organizations may start in a lower Evaluation tier ([rate limits](https://platform.claude.com/docs/en/api/rate-limits)). No free API credits appear there; the pricing page was not read, so the absence is unverified.
@@ -104,7 +123,7 @@ Two presets use what you send on their free tier to improve their models: NVIDIA
 
 **What it is.** Ollama runs models on your own computer, so it needs no key, has no quota, and nothing you send leaves the machine. The preset talks to `http://127.0.0.1:11434/v1`, Ollama's OpenAI-compatible endpoint.
 
-**Turn it on.** Install Ollama, pull a model (`ollama pull qwen3.5:4b-q4_K_M` is a light one for coding), and keep Ollama open. On **Providers**, click **Activate** on the Ollama row: the proxy reads the installed models, puts Ollama at the end of the **Any model** list, and adds its models to the harness pickers as `ollama/<model>`. After you pull another model, click **Update models**. **Deactivate** takes its models out of the pickers; Ollama stays in the list and is skipped.
+**Turn it on.** Install Ollama, pull a model (`ollama pull qwen3.5:4b-q4_K_M` is a light one for coding), and keep Ollama open. On **Providers**, click **Activate** on the Ollama row: the proxy reads the installed models, puts Ollama at the end of the **Any model** list, and adds its models to the harness pickers as `ollama/<model>`. Embedding models such as `nomic-embed-text` are left out: the proxy asks Ollama's `/api/show` for each model's capabilities and keeps those that chat, and keeps a model whose capabilities cannot be read. After you pull another model, click **Update models**. **Deactivate** takes its models out of the pickers; Ollama stays in the list and is skipped.
 
 **Context length.** Ollama loads a model with a 4,096-token context by default, and a coding agent's prompt is larger: Claude Code's alone is about 15,000 to 20,000 tokens. Past the limit, Ollama answers 400 with "the prompt is longer than the context length", which the **Status** screen shows, and the proxy moves on to the next provider. Raise **Context length** in Ollama's settings to 32k or more, or set `OLLAMA_CONTEXT_LENGTH=32768` for your user, then restart Ollama. A larger context uses more memory.
 

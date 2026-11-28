@@ -13,6 +13,9 @@ const PRESET_MARKS: Readonly<Record<string, ProviderMarkView>> = {
   openai: { initials: "OA", hue: 165 },
   "azure-openai": { initials: "AZ", hue: 220 },
   ollama: { initials: "OL", hue: 0 },
+  deepseek: { initials: "DS", hue: 230 },
+  moonshot: { initials: "KI", hue: 300 },
+  xai: { initials: "XA", hue: 0 },
   anthropic: { initials: "AN", hue: 35 },
 };
 const MAX_INITIALS = 2;

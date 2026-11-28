@@ -10,6 +10,8 @@ import type { CooldownTracker } from "./fallback.policy.ts";
 import { isRecord } from "./inbound.contract.ts";
 import { activateProvider } from "./provider.activate.ts";
 import { checkProviders } from "./provider.check.ts";
+import { saveFreeModels } from "./provider.freelist.ts";
+import { syncFreeListsForKey } from "./provider.freesync.ts";
 import {
   BASE_URL_VARIABLE,
   buildProviderRegistry,
@@ -140,6 +142,16 @@ async function saveKey(context: Context, dependencies: SettingsApiDependencies):
   }
 
   const saved = await dependencies.settings.setKey(name, value.trim());
+
+  if (saved.isOk) {
+    await syncFreeListsForKey({
+      settings: dependencies.settings,
+      transport: dependencies.transport,
+      variable: name,
+      signal: AbortSignal.any([context.req.raw.signal, AbortSignal.timeout(CHECK_TIMEOUT_MS)]),
+    });
+  }
+
   const response = await answerWithView(context, dependencies, action, saved);
 
   return response;
@@ -284,7 +296,17 @@ async function checkOneProvider(
       signal: AbortSignal.any([context.req.raw.signal, AbortSignal.timeout(CHECK_TIMEOUT_MS)]),
     },
   );
-  const response = composeSuccess(action, checked);
+  const { freeModels, ...reported } = checked ?? {
+    provider: provider.id,
+    key: "unverified",
+    models: [],
+  };
+
+  if (freeModels !== undefined) {
+    await saveFreeModels(dependencies.settings, { providerId: provider.id, models: freeModels });
+  }
+
+  const response = composeSuccess(action, reported);
 
   return response;
 }

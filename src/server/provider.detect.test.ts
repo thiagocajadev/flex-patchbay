@@ -90,6 +90,54 @@ describe("detectModels", () => {
     expect(actual).toEqual(expected);
   });
 
+  it("keeps only the models that chat, and a model whose capabilities cannot be read", async () => {
+    const transport = createFakeTransport(() => jsonResponse(200, {}));
+    const answers: Record<string, Response> = {
+      "qwen3.5:4b-q4_K_M": jsonResponse(200, { capabilities: ["completion", "tools"] }),
+      "nomic-embed-text:latest": jsonResponse(200, { capabilities: ["embedding"] }),
+      "mimo-v2.6:9b-q4_K_M": jsonResponse(404, { error: "model not found" }),
+    };
+    const listed = { object: "list", data: Object.keys(answers).map((id) => ({ id })) };
+    transport.fetch = async (input, init) => {
+      transport.requests.push({ url: String(input), init: init ?? {} });
+      const model = init?.body === undefined ? "" : JSON.parse(String(init.body)).model;
+      const answer =
+        model === "" ? jsonResponse(200, listed) : (answers[model] ?? jsonResponse(404, {}));
+
+      return answer;
+    };
+
+    const expectedModels = ["qwen3.5:4b-q4_K_M", "mimo-v2.6:9b-q4_K_M"];
+    const expectedShowUrl = "http://127.0.0.1:11434/api/show";
+    const actual = await detectModels(OLLAMA, transport, new AbortController().signal);
+    const actualShowUrls = new Set(transport.requests.slice(1).map((request) => request.url));
+
+    expect(actual).toEqual({ isOk: true, models: expectedModels });
+    expect(actualShowUrls).toEqual(new Set([expectedShowUrl]));
+  });
+
+  it("names the fix when every installed model is an embedding model", async () => {
+    const listed = { object: "list", data: [{ id: "nomic-embed-text:latest" }] };
+    const transport = createFakeTransport(() => jsonResponse(200, {}));
+    transport.fetch = async (_input, init) => {
+      const answer =
+        init?.body === undefined
+          ? jsonResponse(200, listed)
+          : jsonResponse(200, { capabilities: ["embedding"] });
+
+      return answer;
+    };
+
+    const expected = {
+      isOk: false,
+      reason: "Ollama (local) has no chat model installed, only embedding models",
+      fix: "run ollama pull <model>, then click Update models",
+    };
+    const actual = await detectModels(OLLAMA, transport, new AbortController().signal);
+
+    expect(actual).toEqual(expected);
+  });
+
   it.each([
     [
       "a runtime that is not running",

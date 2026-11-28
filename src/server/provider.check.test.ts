@@ -442,6 +442,46 @@ describe("checkProviders", () => {
     expect(check.models[0]).toEqual(expectedFirst);
   });
 
+  it("returns the free list merged into the models only when it changes them", async () => {
+    const openrouter = presetOf("openrouter");
+    const free = { pricing: { prompt: "0", completion: "0" }, supported_parameters: ["tools"] };
+    const listing = [
+      ...openrouter.models.map((id) => ({ id, ...free })),
+      { id: "qwen/qwen4-coder:free", context_length: 262_144, ...free },
+    ];
+    const { check } = await checkOne(
+      openrouter,
+      (url) =>
+        url.endsWith("/key")
+          ? jsonResponse(200, { data: { label: "k" } })
+          : jsonResponse(200, { data: listing }),
+      { OPENROUTER_API_KEY: TEST_KEY },
+    );
+    const { check: unchanged } = await checkOne(
+      openrouter,
+      (url) =>
+        url.endsWith("/key")
+          ? jsonResponse(200, { data: { label: "k" } })
+          : jsonResponse(200, { data: listing.slice(0, -1) }),
+      { OPENROUTER_API_KEY: TEST_KEY },
+    );
+
+    const { check: emptied } = await checkOne(
+      openrouter,
+      (url) =>
+        url.endsWith("/key")
+          ? jsonResponse(200, { data: { label: "k" } })
+          : jsonResponse(200, { data: [] }),
+      { OPENROUTER_API_KEY: TEST_KEY },
+    );
+
+    const expectedModels = [...openrouter.models, "qwen/qwen4-coder:free"];
+
+    expect(check.freeModels).toEqual(expectedModels);
+    expect(unchanged.freeModels).toBeUndefined();
+    expect(emptied.freeModels).toBeUndefined();
+  });
+
   it("falls back to a completion when a custom provider has no /models", async () => {
     const custom: Provider = {
       id: "local-llm",

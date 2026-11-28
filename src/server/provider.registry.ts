@@ -54,7 +54,12 @@ const PROVIDER_PRESETS: readonly Provider[] = [
     protocol: "openai-chat",
     baseUrl: "https://integrate.api.nvidia.com/v1",
     keyVariable: "NVIDIA_API_KEY",
-    models: ["nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3.5-bolt-e4b"],
+    models: [
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "moonshotai/kimi-k3.1-pro",
+      "minimaxai/minimax-m3.1-flash",
+      "nvidia/nemotron-3.5-bolt-e4b",
+    ],
     tier: "free",
   },
   {
@@ -150,6 +155,36 @@ const PROVIDER_PRESETS: readonly Provider[] = [
     baseUrl: "http://127.0.0.1:11434/v1",
     models: [],
     tier: "free",
+  },
+  // why: DeepSeek keeps thinking on and refuses a tool turn whose reasoning is not sent back; its Anthropic endpoint carries reasoning as thinking blocks, which the OpenAI endpoint has no field for (api-docs.deepseek.com/guides/thinking_mode and /guides/anthropic_api, 2026-11-27)
+  {
+    id: "deepseek",
+    label: "DeepSeek",
+    protocol: "anthropic-messages",
+    baseUrl: "https://api.deepseek.com/anthropic",
+    keyVariable: "DEEPSEEK_API_KEY",
+    models: ["deepseek-flash", "deepseek-v4-pro"],
+    tier: "paid",
+  },
+  // why: Kimi K3.1 Pro always thinks and asks for the assistant message back unchanged, so it goes through the Anthropic endpoint like DeepSeek (platform.kimi.ai/docs/api/overview and /guide/kimi-k3-1-pro-quickstart, 2026-11-27)
+  {
+    id: "moonshot",
+    label: "Moonshot (Kimi)",
+    protocol: "anthropic-messages",
+    baseUrl: "https://api.moonshot.ai/anthropic",
+    keyVariable: "MOONSHOT_API_KEY",
+    models: ["kimi-k3.1-pro", "kimi-k3.1-pro-highspeed"],
+    tier: "paid",
+  },
+  // why: xAI retired its Anthropic endpoint and marks Chat Completions deprecated in favor of Responses, which no upstream here speaks yet; Chat Completions still answers (docs.x.ai/developers/model-capabilities/legacy/chat-completions, 2026-11-27)
+  {
+    id: "xai",
+    label: "xAI (Grok)",
+    protocol: "openai-chat",
+    baseUrl: "https://api.x.ai/v1",
+    keyVariable: "XAI_API_KEY",
+    models: ["grok-4.7", "grok-4.3"],
+    tier: "paid",
   },
   {
     id: "anthropic",

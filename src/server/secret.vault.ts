@@ -10,6 +10,7 @@ type VaultContents = {
   keys: Record<string, string>;
   accessToken?: string;
   harnesses?: Record<string, unknown>;
+  harnessFiles?: Record<string, unknown>;
 };
 
 type VaultStorage = "keychain" | "file";

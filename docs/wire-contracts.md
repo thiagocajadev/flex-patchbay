@@ -77,6 +77,15 @@ Sources: `hermes-agent.nousresearch.com/docs/integrations/providers` and `/docs/
 - **Stream.** Hermes treats the final usage chunk as proof that the stream finished. **Epic 4:** the proxy always ends with a usage chunk. **Epic 6:** a stream that fails after content ends with the error chunk, a usage chunk and `[DONE]`.
 - **Models.** Unless `context_length` is pinned, Hermes reads the context length from `GET /v1/models`, falling back to 128K. It needs at least 64K.
 
+### OpenCode
+
+Sources: `opencode.ai/docs/config`, `/docs/providers`, `/docs/models`, `/docs/migrate-v1`, `/docs/zen`, and `opencode.ai/v1/docs/cli`, read on 2026-11-27.
+
+- **Config.** Global config in `~/.config/opencode/opencode.json` or `opencode.jsonc` (comments and trailing commas allowed). `OPENCODE_CONFIG` names another file in the V1 CLI docs; whether V2 still reads it is unverified.
+- **Provider (V2).** `providers.<id>` with `name`, `package` (`@opencode/ai/providers/openai-compatible`), `settings.baseURL`, `settings.apiKey` (sent as a bearer token) and `models.<id>` with `modelID`, `name` and `capabilities.tools`. V1's `provider`, `npm` and `options` still load.
+- **Default model.** `model: "<provider>/<model>"`; the provider ends at the first `/`, so `flex-patchbay/zai/glm-4.5-flash` names the proxy's model `zai/glm-4.5-flash`.
+- **Free models.** "Free-tier chat models require OpenCode", so the proxy does not route to them.
+
 ## Upstream: Anthropic Messages
 
 Sources, all under `platform.claude.com/docs/en/`: `api/overview`, `api/versioning`, `api/migration-2026-10-21`, `api/errors`, `api/rate-limits`, `build-with-claude/streaming`, `build-with-claude/thinking`, `build-with-claude/effort`, `api/messages/create`, `build-with-claude/handling-stop-reasons`, `models/overview`, `api/models/list`, `api/messages/count_tokens`.
@@ -196,6 +205,18 @@ Measured live on 2026-11-26 with Ollama 0.40.18 and `qwen3.5:4b-q4_K_M` on a CPU
 - Any bearer value is accepted; the proxy sends none for a provider without a key.
 - The loaded context is 4,096 tokens by default (`/api/ps`), whatever the model allows (`/api/show`, 262,144 here). A longer prompt gets 400 at once: "the prompt is longer than the context length currently available to the model; shorten the prompt, adjust the context length in settings, or use a m...". The OpenAI endpoint takes no `num_ctx`.
 - Headers arrive only after the whole prompt is read: 3,703 prompt tokens took 35 s on a Ryzen 5 8600G, about 105 tokens a second. The proxy's first-byte wait is 600 s for a provider without a key.
+
+## Account quotas (0.12.0)
+
+- A 429 whose `X-RateLimit-Remaining` is `0` and whose `X-RateLimit-Reset` is a time in epoch milliseconds more than 2 minutes away, or whose message names a per-day limit, is a quota of the account (`upstream.failure.ts`). The whole provider rests until the reset, 1 hour when none is given, at most one day (`fallback.policy.ts`).
+- OpenRouter documents the three headers on free-model limit errors, with the reset in epoch milliseconds, and the limits as 20 a minute and 50 or 1,000 a day ([limits](https://openrouter.ai/docs/api/reference/limits)). The message `free-models-per-day` appears in reports outside OpenRouter's docs only.
+- A reset under 2 minutes away, or one given as a duration such as `7.66s`, stays a per-model rate limit.
+
+## Free model lists read from the provider (0.12.0)
+
+- OpenRouter: `GET /api/v1/models` returns `data[]` with `id`, `pricing.prompt`, `pricing.completion`, `context_length` and `supported_parameters` ([models API](https://openrouter.ai/docs/api/api-reference/models/get-models)). The proxy keeps ids ending in `:free` with both prices at zero and `tools` in `supported_parameters` (`provider.freelist.ts`), when the key is saved or tested.
+- NVIDIA NIM: `GET /v1/models` on the hosted endpoint is not documented, so its preset list stays by hand.
+- Ollama: `POST /api/show` with `{ "model": "<id>" }` answers `capabilities`, such as `completion`, `tools` and `embedding`, since Ollama 0.6.4. Activate keeps models with `completion`.
 
 ## Free models measured with an agent-sized request
 

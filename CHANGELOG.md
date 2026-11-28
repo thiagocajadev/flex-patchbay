@@ -8,6 +8,21 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Fixed
 
+## [0.12.0] - 2026-11-28
+
+### Added
+
+- An OpenCode card on **Harnesses**. Connect writes a `flex-patchbay` provider in OpenCode's V2 format into `~/.config/opencode/opencode.json` or `opencode.jsonc` (`OPENCODE_CONFIG` names another file). The provider lists every model the proxy offers, each with tools on, and the model you pick becomes OpenCode's default as `flex-patchbay/<model>`. Comments and spacing elsewhere in the file stay as they were, and Disconnect gives the file back byte for byte. The proxy keeps the model list up to date like it does for Claude Code. Not run yet with a real OpenCode.
+- A used-up account quota rests the whole provider. A 429 with no requests left and a reset more than 2 minutes away, or OpenRouter's `free-models-per-day` message, rests every model of that provider until the reset, 1 hour when none is given, up to one day. Before, the proxy tried each free model of OpenRouter in turn after the daily cap ran out, and each one answered 429.
+- OpenRouter's free models come from OpenRouter. When you save or test the key, the proxy reads OpenRouter's model list and keeps every `:free` model at zero price that supports tools. The preset's models stay first, a free model no longer listed is dropped, and a new one joins at the end, longest context first. `google/gemma-4-31b-it:free` stays out, after it failed every try on 2026-11-27.
+- NVIDIA NIM offers Kimi K3.1 Pro (`moonshotai/kimi-k3.1-pro`) and MiniMax M3.1 Flash (`minimaxai/minimax-m3.1-flash`), after Nemotron Ultra. Not checked live yet with a tool call.
+- Three paid presets, off until you allow paid use: **DeepSeek** (`deepseek-flash`, `deepseek-v4-pro`) and **Moonshot (Kimi)** (`kimi-k3.1-pro`, `kimi-k3.1-pro-highspeed`) through their Anthropic-compatible endpoints, which carry reasoning back as thinking blocks, and **xAI (Grok)** (`grok-4.7`, `grok-4.3`) through Chat Completions, which never receives `stop`. None has been run live yet.
+
+### Fixed
+
+- A harness connected through another folder no longer takes the originals of a different file. The record of the values from before Connect is now kept per file, so Connect and Disconnect on a `HERMES_HOME`, `CLAUDE_CONFIG_DIR` or `OPENCODE_CONFIG` each restore their own file. A record saved by an older version belongs to the harness's default file only.
+- Ollama's embedding models, such as `nomic-embed-text`, no longer reach the pickers or the **Any model** list. Activate and **Update models** ask Ollama's `/api/show` for each model and keep those that chat; a model whose capabilities cannot be read stays.
+
 ## [0.11.0] - 2026-11-28
 
 ### Added

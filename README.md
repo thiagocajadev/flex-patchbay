@@ -14,7 +14,7 @@
 
 <br>
 
-flex-patchbay is an npm package that one command starts. It runs a small web server on your machine, opens a settings page, and proxies requests from agent harnesses such as Claude Code, Codex and Hermes to the model providers you choose. When a provider fails or reaches its limit, the proxy sends the request to the next one in your list, so the harness keeps working without being reconfigured.
+flex-patchbay is an npm package that one command starts. It runs a small web server on your machine, opens a settings page, and proxies requests from agent harnesses such as Claude Code, Codex, Hermes and OpenCode to the model providers you choose. When a provider fails or reaches its limit, the proxy sends the request to the next one in your list, so the harness keeps working without being reconfigured.
 
 If you want to use it, read from [Quick start](#quick-start) to [Security](#security). If you want to change it, [Development](#development) covers the local setup.
 
@@ -22,7 +22,7 @@ If you want to use it, read from [Quick start](#quick-start) to [Security](#secu
 
 | Concept | What it is |
 | :-- | :-- |
-| **Harness** | An agent program that sends requests to a model, such as Claude Code, Codex or Hermes Agent |
+| **Harness** | An agent program that sends requests to a model, such as Claude Code, Codex, Hermes Agent or OpenCode |
 | **Provider** | A service that runs models behind an API key, such as NVIDIA NIM, OpenRouter or Anthropic |
 | **Route** | A rule that maps the model name a harness asks for to a fallback chain. `*` matches every name, and `claude-*` every name that starts with `claude-` |
 | **Fallback chain** | The ordered list of providers a route tries, first to last. An entry on **Automatic** has no model in `settings.json` and takes the provider's preset models, best first |
@@ -51,6 +51,7 @@ Each harness has a guide that shows what Connect writes and how to undo it:
 - [Claude Code](docs/guides/claude-code.md)
 - [Codex](docs/guides/codex.md)
 - [Hermes Agent](docs/guides/hermes.md)
+- [OpenCode](docs/guides/opencode.md)
 
 ## Examples
 
@@ -116,6 +117,7 @@ The proxy tries the entries of the matching route in order. An automatic entry c
 | Failure | Cooldown |
 | :-- | :-- |
 | Rate limit (429) | That entry rests 1 minute, or for the provider's `retry-after` up to one day |
+| Account quota used up (429 with no requests left until a reset more than 2 minutes away, or a per-day limit, such as OpenRouter's free daily cap) | Every entry of that provider rests until the reset, or 1 hour when none is given, up to one day |
 | Server error or network failure | The proxy tries the same entry once more, then that entry rests 30 seconds |
 | No answer in time | The request moves on at once, and that entry rests 5 minutes |
 | Rejected key (401, 402, 403) | Every entry of that provider rests 5 minutes |
@@ -125,9 +127,9 @@ The proxy waits 60 seconds for the first byte (600 for a local provider such as 
 
 When every entry fails, the error names each entry and why it failed. When every entry is cooling down, the proxy answers 429 with `retry-after`.
 
-**Paid providers.** Presets marked paid (Anthropic, Mistral, Cerebras) take part in a chain only after you allow paid use on the **Providers** screen, where you can also set a daily request cap. Past the cap, the provider's entries are skipped until local midnight. A free provider takes a cap too, through `dailyRequestCap` in `settings.json`.
+**Paid providers.** Presets marked paid, such as Anthropic, OpenAI, DeepSeek, Moonshot (Kimi) and xAI, take part in a chain only after you allow paid use on the **Providers** screen, where you can also set a daily request cap. Past the cap, the provider's entries are skipped until local midnight. A free provider takes a cap too, through `dailyRequestCap` in `settings.json`.
 
-**Ollama on your computer.** The Ollama preset needs no key: install Ollama, pull a model, and click **Activate** on its row. Its installed models join the end of the **Any model** list and the harness pickers. Coding agents need Ollama's context length raised to 32k or more; the [provider notes](docs/guides/providers.md) say how.
+**Ollama on your computer.** The Ollama preset needs no key: install Ollama, pull a model, and click **Activate** on its row. Its installed chat models join the end of the **Any model** list and the harness pickers; embedding models are left out. Coding agents need Ollama's context length raised to 32k or more; the [provider notes](docs/guides/providers.md) say how.
 
 ## Protocols
 

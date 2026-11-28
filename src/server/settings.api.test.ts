@@ -240,6 +240,32 @@ describe("settings API", () => {
     expect(actualBody.data.cooldowns).toEqual([]);
   });
 
+  it("saves OpenRouter's free models with its key, and the page shows them", async () => {
+    const listing = {
+      data: [
+        {
+          id: "qwen/qwen4-coder:free",
+          context_length: 262_144,
+          pricing: { prompt: "0", completion: "0" },
+          supported_parameters: ["tools"],
+        },
+      ],
+    };
+    const { api, transport } = createApi(() => jsonResponse(200, listing));
+
+    const response = await api.request(
+      send("PUT", "/api/keys/OPENROUTER_API_KEY", { value: TEST_KEY }),
+    );
+    const settingsText = await fileSystem.readFile(path.join(directory, "settings.json"), "utf8");
+    const actualUrls = transport.requests.map((request) => request.url);
+
+    const expectedUrl = "https://openrouter.ai/api/v1/models";
+
+    expect(response.status).toBe(200);
+    expect(actualUrls).toContain(expectedUrl);
+    expect(settingsText).toContain("qwen/qwen4-coder:free");
+  });
+
   it("serves status details with every known key redacted and long text capped", async () => {
     const { api, recorder } = createApi();
     await api.request(send("PUT", "/api/keys/ZAI_API_KEY", { value: TEST_KEY }));

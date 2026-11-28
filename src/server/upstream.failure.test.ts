@@ -36,6 +36,58 @@ describe("failureFromResponse", () => {
     expect(actual.failure).toEqual(expected);
   });
 
+  it("reads OpenRouter's daily free-model cap as a quota of the account", async () => {
+    const resetsAt = Date.parse("2026-11-28T00:00:00Z");
+    const response = jsonResponse(
+      429,
+      { error: { code: 429, message: "Rate limit exceeded: free-models-per-day" } },
+      {
+        "x-ratelimit-limit": "50",
+        "x-ratelimit-remaining": "0",
+        "x-ratelimit-reset": String(resetsAt),
+      },
+    );
+
+    const expected = { kind: "http", status: 429, quota: { isDaily: true, resetsAt } };
+    const actual = await failureFromResponse(response, CONTEXT);
+
+    expect(actual.failure).toEqual(expected);
+  });
+
+  it("leaves another provider's per-model daily limit to the model", async () => {
+    const response = jsonResponse(429, {
+      error: {
+        message: "Quota exceeded for requests per day per model",
+        status: "RESOURCE_EXHAUSTED",
+      },
+    });
+
+    const expected = { kind: "http", status: 429 };
+    const actual = await failureFromResponse(response, CONTEXT);
+
+    expect(actual.failure).toEqual(expected);
+  });
+
+  it("leaves a rate limit with requests left, or a reset that is not a time, to the model", async () => {
+    const withRequestsLeft = jsonResponse(
+      429,
+      { error: { message: "Rate limit exceeded" } },
+      { "x-ratelimit-remaining": "3", "x-ratelimit-reset": "1795824000000" },
+    );
+    const withDuration = jsonResponse(
+      429,
+      { error: { message: "Rate limit reached" } },
+      { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "7.66s" },
+    );
+
+    const expected = { kind: "http", status: 429 };
+    const actualLeft = await failureFromResponse(withRequestsLeft, CONTEXT);
+    const actualDuration = await failureFromResponse(withDuration, CONTEXT);
+
+    expect(actualLeft.failure).toEqual(expected);
+    expect(actualDuration.failure).toEqual(expected);
+  });
+
   it("names the provider and the message in the detail", async () => {
     const response = jsonResponse(401, {
       error: { message: "Invalid API Key", type: "invalid_request_error", code: "invalid_api_key" },

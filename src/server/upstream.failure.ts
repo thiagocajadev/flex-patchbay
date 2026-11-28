@@ -1,4 +1,4 @@
-import type { UpstreamFailure } from "./fallback.policy.ts";
+import type { AccountQuota, UpstreamFailure } from "./fallback.policy.ts";
 import { parseJson, readPath } from "./json.read.ts";
 import { redactSecrets } from "./secret.redact.ts";
 import type { UpstreamError } from "./upstream.contract.ts";
@@ -13,6 +13,13 @@ const MAX_DETAIL_LENGTH = 500;
 const ABORT_ERROR = "AbortError";
 const TIMEOUT_ERROR = "TimeoutError";
 const RETRY_AFTER_HEADER = "retry-after";
+const REMAINING_HEADER = "x-ratelimit-remaining";
+const RESET_HEADER = "x-ratelimit-reset";
+const STATUS_TOO_MANY = 429;
+// why: other providers word a per-model daily limit the same way ("per day per model"), so only OpenRouter's account-wide wording rests the provider without headers (review 2026-11-27)
+const DAILY_QUOTA_MESSAGE = /free-models-per-day/i;
+// why: OpenRouter sends X-RateLimit-Reset in epoch milliseconds; a smaller number is a duration or seconds of another provider, read by Retry-After instead
+const EARLIEST_EPOCH_MS = 1_000_000_000_000;
 
 const STATUS_OK = 200;
 const STATUS_BAD_REQUEST = 400;
@@ -80,8 +87,13 @@ async function failureFromResponse(
   const summary = summarizeErrorBody(bodyText);
   const status = remapStatus(response.status, summary);
   const retryAfter = response.headers.get(RETRY_AFTER_HEADER) ?? undefined;
-  const failure: UpstreamFailure =
-    retryAfter === undefined ? { kind: "http", status } : { kind: "http", status, retryAfter };
+  const quota = readAccountQuota(status, response.headers, summary);
+  const failure: UpstreamFailure = {
+    kind: "http",
+    status,
+    ...(retryAfter === undefined ? {} : { retryAfter }),
+    ...(quota === undefined ? {} : { quota }),
+  };
   const described = describeFailure(
     failure,
     `HTTP ${response.status}: ${summary.message}`,
@@ -89,6 +101,29 @@ async function failureFromResponse(
   );
 
   return described;
+}
+
+function readAccountQuota(
+  status: number,
+  headers: Headers,
+  summary: ErrorSummary,
+): AccountQuota | undefined {
+  if (status !== STATUS_TOO_MANY) {
+    return undefined;
+  }
+
+  const reset = Number(headers.get(RESET_HEADER) ?? Number.NaN);
+  const resetsAt = Number.isFinite(reset) && reset >= EARLIEST_EPOCH_MS ? reset : undefined;
+  const isExhausted = headers.get(REMAINING_HEADER)?.trim() === "0" && resetsAt !== undefined;
+  const isDaily = DAILY_QUOTA_MESSAGE.test(summary.message);
+
+  if (!isExhausted && !isDaily) {
+    return undefined;
+  }
+
+  const quota: AccountQuota = resetsAt === undefined ? { isDaily } : { isDaily, resetsAt };
+
+  return quota;
 }
 
 function failureFromStreamError(

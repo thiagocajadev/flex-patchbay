@@ -37,6 +37,7 @@ type ChatBody = Record<string, unknown>;
 type ChatDialect = {
   sendsUsageOption: boolean;
   tokenLimitField: "max_tokens" | "max_completion_tokens";
+  sendsStop: boolean;
 };
 
 const TOOL_ERROR_PREFIX = "Error: ";
@@ -46,6 +47,8 @@ const TEXT_SEPARATOR = "\n\n";
 const PRESETS_WITHOUT_USAGE_OPTION: ReadonlySet<string> = new Set(["nvidia-nim"]);
 // why: OpenAI deprecated max_tokens for max_completion_tokens, which its reasoning models require; Azure's v1 route follows OpenAI (developers.openai.com/api/reference)
 const PRESETS_WITH_COMPLETION_TOKENS: ReadonlySet<string> = new Set(["openai", "azure-openai"]);
+// why: xAI's reasoning models answer 400 to stop on Chat Completions, and every model in its preset reasons (docs.x.ai/docs/guides/reasoning)
+const PRESETS_WITHOUT_STOP: ReadonlySet<string> = new Set(["xai"]);
 
 function buildChatBody(request: ConversationRequest, providerId: string): ChatBody {
   const dialect: ChatDialect = {
@@ -53,6 +56,7 @@ function buildChatBody(request: ConversationRequest, providerId: string): ChatBo
     tokenLimitField: PRESETS_WITH_COMPLETION_TOKENS.has(providerId)
       ? "max_completion_tokens"
       : "max_tokens",
+    sendsStop: !PRESETS_WITHOUT_STOP.has(providerId),
   };
   const body: ChatBody = {
     model: request.model,
@@ -73,7 +77,7 @@ function optionalFields(request: ConversationRequest, dialect: ChatDialect): Cha
     [dialect.tokenLimitField]: request.maxOutputTokens,
     temperature: request.temperature,
     top_p: request.topP,
-    stop: request.stopSequences,
+    stop: dialect.sendsStop ? request.stopSequences : undefined,
     reasoning_effort: request.reasoning?.effort,
     tools: request.tools?.map((tool) => ({
       type: "function",

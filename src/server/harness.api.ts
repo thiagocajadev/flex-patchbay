@@ -15,6 +15,7 @@ import type {
   HarnessTarget,
 } from "./harness.contract.ts";
 import { createHermesConnector } from "./harness.hermes.ts";
+import { createOpenCodeConnector } from "./harness.opencode.ts";
 import { isRecord } from "./inbound.contract.ts";
 import type { OfferedModel } from "./proxy.models.ts";
 import { maskSecret } from "./secret.redact.ts";
@@ -44,6 +45,7 @@ function createHarnessConnectors(place: HarnessPlace): HarnessConnector[] {
     createClaudeCodeConnector(place),
     createCodexConnector(place),
     createHermesConnector(place),
+    createOpenCodeConnector(place),
   ];
 
   return connectors;

@@ -1,10 +1,10 @@
+import { createHash } from "node:crypto";
 import fileSystem from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createHarnessApi, createHarnessConnectors } from "./harness.api.ts";
 import type { HarnessConnector, HarnessId } from "./harness.contract.ts";
-import { saveMemory } from "./harness.files.ts";
 import { createHarnessRefresher, watchSettingsChanges } from "./harness.refresh.ts";
 import type { OfferedModel } from "./proxy.models.ts";
 import { createMemoryKeychain } from "./secret.fixtures.ts";
@@ -86,6 +86,23 @@ async function writeHomeFile(relative: string, text: string): Promise<string> {
   await fileSystem.writeFile(file, text);
 
   return file;
+}
+
+// why: a record saved before 0.12.0 sits under the vault's harnesses key and names no file
+async function saveLegacyRecord(id: HarnessId, record: unknown): Promise<void> {
+  await vault.change((contents) => {
+    const changed = { ...contents, harnesses: { ...contents.harnesses, [id]: record } };
+
+    return changed;
+  });
+}
+
+async function sha256Of(file: string): Promise<string> {
+  const digest = createHash("sha256")
+    .update(await fileSystem.readFile(file))
+    .digest("hex");
+
+  return digest;
 }
 
 async function readJson(file: string): Promise<unknown> {
@@ -691,7 +708,7 @@ describe("Hermes connector", () => {
       "",
     ].join("\n");
     const file = await writeHomeFile(".hermes/config.yaml", connectedBy091);
-    await saveMemory({ settingsDirectory, vault }, "hermes", {
+    await saveLegacyRecord("hermes", {
       fileExisted: true,
       createdContainers: [],
       values: {
@@ -800,6 +817,123 @@ describe("Hermes connector", () => {
     });
 
     expect(actual.isOk).toBe(false);
+  });
+});
+
+describe("OpenCode connector", () => {
+  const OPENCODE_FILE = [
+    "{",
+    "  // my own settings",
+    '  "$schema": "https://opencode.ai/config.json",',
+    '  "model": "anthropic/claude-sonnet-5-5",',
+    '  "providers": {',
+    '    "company": { "package": "@opencode/ai/providers/openai-compatible" }, // keep me',
+    "  },",
+    "}",
+    "",
+  ].join("\n");
+
+  it("writes the provider block and model, keeps comments, and Disconnect gives the file back", async () => {
+    const file = await writeHomeFile(".config/opencode/opencode.jsonc", OPENCODE_FILE);
+    const connector = connectorFor("opencode");
+
+    const connected = await connector.connect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: [ROUTE_MODEL, FREE_MODEL],
+      model: "nemotron",
+    });
+    const actualText = await fileSystem.readFile(file, "utf8");
+    const actualView = await connector.inspect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: [ROUTE_MODEL, FREE_MODEL],
+    });
+    const disconnected = await connector.disconnect(ADDRESS);
+    const actualRestored = await fileSystem.readFile(file, "utf8");
+
+    const expectedProvider = {
+      name: "Flex Patchbay",
+      package: "@opencode/ai/providers/openai-compatible",
+      settings: { baseURL: `${ADDRESS}/v1`, apiKey: TOKEN },
+      models: {
+        nemotron: { modelID: "nemotron", name: "nemotron", capabilities: { tools: true } },
+        "zai/glm-4.5-flash": {
+          modelID: "zai/glm-4.5-flash",
+          name: "glm-4.5-flash · Z.ai",
+          capabilities: { tools: true },
+        },
+      },
+    };
+    const { parse } = await import("jsonc-parser");
+    const actualConfig = parse(actualText) as { model: string; providers: Record<string, unknown> };
+
+    expect(connected.isOk).toBe(true);
+    expect(actualText).toContain("// my own settings");
+    expect(actualText).toContain("// keep me");
+    expect(actualConfig.model).toBe("flex-patchbay/nemotron");
+    expect(actualConfig.providers["flex-patchbay"]).toEqual(expectedProvider);
+    expect(actualView.state).toBe("connected");
+    expect(actualView.model).toBe("nemotron");
+    expect(disconnected.isOk).toBe(true);
+    expect(actualRestored).toBe(OPENCODE_FILE);
+  });
+
+  it("creates opencode.json when there is none, and removes it on Disconnect", async () => {
+    const file = path.join(home, ".config", "opencode", "opencode.json");
+    const connector = connectorFor("opencode");
+
+    await connector.connect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: [ROUTE_MODEL],
+      model: undefined,
+    });
+    const actualCreated = await readJson(file);
+    await connector.disconnect(ADDRESS);
+    const actualExists = await fileSystem.stat(file).then(
+      () => true,
+      () => false,
+    );
+
+    expect(actualCreated).toHaveProperty(["providers", "flex-patchbay", "package"]);
+    expect(actualCreated).not.toHaveProperty("model");
+    expect(actualExists).toBe(false);
+  });
+
+  it("shows the file as outdated when the offered models change", async () => {
+    await writeHomeFile(".config/opencode/opencode.json", "{}\n");
+    const connector = connectorFor("opencode");
+
+    await connector.connect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: [ROUTE_MODEL],
+      model: undefined,
+    });
+    const actualView = await connector.inspect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: [ROUTE_MODEL, FREE_MODEL],
+    });
+
+    expect(actualView.state).toBe("outdated-setup");
+  });
+
+  it("follows OPENCODE_CONFIG and refuses a providers key that is not an object", async () => {
+    const file = await writeHomeFile("elsewhere/opencode.json", '{ "providers": "none" }\n');
+    const connector = connectorFor("opencode", { OPENCODE_CONFIG: file });
+
+    const actual = await connector.connect({
+      address: ADDRESS,
+      token: TOKEN,
+      models: [ROUTE_MODEL],
+      model: undefined,
+    });
+    const actualText = await fileSystem.readFile(file, "utf8");
+
+    expect(actual.isOk).toBe(false);
+    expect(actualText).toBe('{ "providers": "none" }\n');
   });
 });
 
@@ -1005,7 +1139,7 @@ describe("Codex connector", () => {
 });
 
 describe("harness API", () => {
-  it("lists the three harnesses and connects one by id", async () => {
+  it("lists the four harnesses and connects one by id", async () => {
     const api = createHarnessApi({
       address: ADDRESS,
       readToken: async () => ({ isOk: true as const, value: TOKEN }),
@@ -1034,7 +1168,7 @@ describe("harness API", () => {
       body: JSON.stringify({ model: "fast\nevil: 1" }),
     });
 
-    const expectedIds = ["claude-code", "codex", "hermes"];
+    const expectedIds = ["claude-code", "codex", "hermes", "opencode"];
     const actualIds = listed.data.map((harness) => harness.id);
     const expectedOffered = [ROUTE_MODEL];
 
@@ -1150,6 +1284,76 @@ describe("harness record in the vault", () => {
     expect(disconnected.isOk).toBe(true);
     expect(actualHermes).toContain("api_key: orig-hermes-key");
     expect(actualHermes).not.toContain(TOKEN);
+  });
+});
+
+describe("harness record per file", () => {
+  const HERMES_FILE = ["model:", "  default: old-model", "  provider: openrouter", ""].join("\n");
+  const CONNECT_FAST = { address: ADDRESS, token: TOKEN, models: NO_MODELS, model: "fast" };
+  const TARGET = { address: ADDRESS, token: TOKEN, models: NO_MODELS };
+
+  it("keeps a record for each HERMES_HOME, and each file comes back byte for byte", async () => {
+    const first = await writeHomeFile("first/config.yaml", HERMES_FILE);
+    const second = await writeHomeFile("second/config.yaml", `# second\n${HERMES_FILE}`);
+    const expectedFirst = await sha256Of(first);
+    const expectedSecond = await sha256Of(second);
+    const firstConnector = connectorFor("hermes", { HERMES_HOME: path.dirname(first) });
+    const secondConnector = connectorFor("hermes", { HERMES_HOME: path.dirname(second) });
+
+    await firstConnector.connect(CONNECT_FAST);
+    await secondConnector.connect(CONNECT_FAST);
+    const firstDisconnect = await firstConnector.disconnect(ADDRESS);
+    const secondDisconnect = await secondConnector.disconnect(ADDRESS);
+    const actualFirst = await sha256Of(first);
+    const actualSecond = await sha256Of(second);
+
+    expect(firstDisconnect.isOk).toBe(true);
+    expect(secondDisconnect.isOk).toBe(true);
+    expect(actualFirst).toBe(expectedFirst);
+    expect(actualSecond).toBe(expectedSecond);
+  });
+
+  it("does not apply a record of one HERMES_HOME to another file", async () => {
+    const first = await writeHomeFile("first/config.yaml", HERMES_FILE);
+    const other = await writeHomeFile("other/config.yaml", HERMES_FILE);
+    const firstConnector = connectorFor("hermes", { HERMES_HOME: path.dirname(first) });
+    const otherConnector = connectorFor("hermes", { HERMES_HOME: path.dirname(other) });
+
+    await firstConnector.connect(CONNECT_FAST);
+    const actualView = await otherConnector.inspect(TARGET);
+    const actualDisconnect = await otherConnector.disconnect(ADDRESS);
+    const actualOther = await fileSystem.readFile(other, "utf8");
+
+    expect(actualView.state).toBe("not-connected");
+    expect(actualDisconnect.isOk).toBe(true);
+    expect(actualOther).toBe(HERMES_FILE);
+  });
+
+  it("gives a record from before 0.12.0 to the default file only", async () => {
+    const defaultFile = await writeHomeFile(".hermes/config.yaml", HERMES_FILE);
+    const moved = path.join(home, "moved", "config.yaml");
+    const defaultConnector = connectorFor("hermes");
+    const movedConnector = connectorFor("hermes", { HERMES_HOME: path.dirname(moved) });
+
+    await defaultConnector.connect(CONNECT_FAST);
+    const connected = await fileSystem.readFile(defaultFile, "utf8");
+    const sealed = await vault.read();
+    const perFile = sealed.isOk
+      ? (sealed.value.harnessFiles?.hermes as Record<string, unknown>)
+      : {};
+    await vault.change(({ harnessFiles: _perFile, ...contents }) => {
+      const legacy = { ...contents, harnesses: { hermes: Object.values(perFile)[0] } };
+
+      return legacy;
+    });
+    await writeHomeFile("moved/config.yaml", connected);
+    const actualMoved = await movedConnector.disconnect(ADDRESS);
+    const actualDefault = await defaultConnector.disconnect(ADDRESS);
+    const actualText = await fileSystem.readFile(defaultFile, "utf8");
+
+    expect(actualMoved.isOk).toBe(false);
+    expect(actualDefault.isOk).toBe(true);
+    expect(actualText).toBe(HERMES_FILE);
   });
 });
 

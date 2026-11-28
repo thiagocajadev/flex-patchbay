@@ -27,11 +27,16 @@ const OWNED_PATHS: ReadonlyArray<readonly string[]> = [
 // why: HERMES_HOME moves the folder; on Windows the docs name both %LOCALAPPDATA%\hermes and ~/.hermes, so an existing LOCALAPPDATA folder wins
 function createHermesConnector(place: HarnessPlace): HarnessConnector {
   const folder = resolveHermesFolder(place);
+  const defaultFolder = resolveHermesFolder({
+    ...place,
+    environment: { ...place.environment, HERMES_HOME: undefined },
+  });
   const connector = createDocumentConnector({
     id: "hermes",
     name: "Hermes Agent",
     needsModel: true,
     file: path.join(folder, "config.yaml"),
+    defaultFile: path.join(defaultFolder, "config.yaml"),
     settingsDirectory: place.settingsDirectory,
     vault: place.vault,
     parse: parseYamlConfig,

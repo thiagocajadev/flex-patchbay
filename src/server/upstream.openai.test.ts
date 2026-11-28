@@ -372,6 +372,21 @@ describe("buildChatBody", () => {
   });
 
   it.each([
+    ["xai", false],
+    ["zai", true],
+  ])("sends stop sequences to %s: %s", (providerId, expectedStop) => {
+    const turn: Message[] = [{ role: "user", content: [{ type: "text", text: "Hi" }] }];
+
+    const actual = buildChatBody(
+      { model: "m", messages: turn, stream: true, stopSequences: ["END"] },
+      providerId,
+    );
+    const actualStop = "stop" in actual;
+
+    expect(actualStop).toBe(expectedStop);
+  });
+
+  it.each([
     ["openai", "max_completion_tokens", "max_tokens"],
     ["azure-openai", "max_completion_tokens", "max_tokens"],
     ["zai", "max_tokens", "max_completion_tokens"],

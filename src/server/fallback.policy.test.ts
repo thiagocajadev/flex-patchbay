@@ -99,6 +99,52 @@ describe("decideNextStep", () => {
     expect(actual).toEqual(expected);
   });
 
+  it("rests the whole provider until an account quota resets", () => {
+    const resetsAt = NOW + 12 * 3_600_000;
+    const failed = firstAttempt({
+      kind: "http",
+      status: 429,
+      quota: { isDaily: false, resetsAt },
+    });
+
+    const expected = {
+      action: "next_entry",
+      cooldown: { scope: "provider", durationMs: 12 * 3_600_000 },
+    };
+    const actual = decideNextStep(failed);
+
+    expect(actual).toEqual(expected);
+  });
+
+  it.each([
+    ["no reset", undefined],
+    ["a reset already past", NOW - 5_000],
+  ])("rests the provider an hour for a daily quota with %s", (_, resetsAt) => {
+    const quota = resetsAt === undefined ? { isDaily: true } : { isDaily: true, resetsAt };
+    const failed = firstAttempt({ kind: "http", status: 429, quota });
+
+    const expected = {
+      action: "next_entry",
+      cooldown: { scope: "provider", durationMs: 3_600_000 },
+    };
+    const actual = decideNextStep(failed);
+
+    expect(actual).toEqual(expected);
+  });
+
+  it("rests only the model when an exhausted window resets within two minutes", () => {
+    const failed = firstAttempt({
+      kind: "http",
+      status: 429,
+      quota: { isDaily: false, resetsAt: NOW + 40_000 },
+    });
+
+    const expected = { action: "next_entry", cooldown: { scope: "entry", durationMs: 60_000 } };
+    const actual = decideNextStep(failed);
+
+    expect(actual).toEqual(expected);
+  });
+
   it("caps a rate limit cooldown at 24 hours", () => {
     const failed = firstAttempt({ kind: "http", status: 429, retryAfter: "604800" });
 

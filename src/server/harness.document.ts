@@ -10,20 +10,18 @@ import {
   applyManagedValues,
   applyShape,
   failFile,
-  type HarnessMemory,
   type HarnessRecord,
   joinPath,
   type ListWrite,
   readFileText,
-  readMemory,
   readShape,
   removeHarnessFile,
   restoreManagedValues,
-  saveMemory,
   type TextShape,
   type ValueDocument,
   writeHarnessFile,
 } from "./harness.files.ts";
+import { type RecordPlace, readRecord, saveRecord } from "./harness.memory.ts";
 import type { SecretVault } from "./secret.vault.ts";
 import type { SettingsResult } from "./settings.contract.ts";
 
@@ -34,6 +32,8 @@ type ParseResult = { isOk: true; value: ParsedDocument } | { isOk: false; reason
 type LoadedDocument = { document: ParsedDocument; shape: TextShape; existed: boolean };
 
 type WriteBase = { values: ValueDocument; record: HarnessRecord | undefined };
+
+type RecordedDocument = { loaded: LoadedDocument; record: HarnessRecord | undefined };
 
 type DocumentState = {
   isConnected: boolean;
@@ -47,6 +47,7 @@ type DocumentHarness = {
   name: string;
   needsModel: boolean;
   file: string;
+  defaultFile: string;
   settingsDirectory: string;
   vault: SecretVault;
   parse: (text: string | undefined) => ParseResult;
@@ -58,6 +59,8 @@ type DocumentHarness = {
   modelPath: readonly string[];
   tokenPath: readonly string[];
   addressFor: (address: string) => string;
+  // why: a harness may store the model with a prefix of its own, which the card must not show or write twice
+  modelFrom?: (stored: string) => string | undefined;
 };
 
 const PLAIN_SHAPE: TextShape = { hasByteOrderMark: false, isCrlf: false };
@@ -95,8 +98,8 @@ async function inspectDocument(spec: DocumentHarness, target: HarnessTarget): Pr
     return unreadable;
   }
 
-  const memory = await readMemory(spec.settingsDirectory, spec.vault);
-  const record = memory.isOk ? memory.value[spec.id] : undefined;
+  const remembered = await readRecord(placeOf(spec));
+  const record = remembered.isOk ? remembered.value : undefined;
   const values = loaded.value.document.values;
   const current = values.read(spec.addressPath);
   const model = values.read(spec.modelPath);
@@ -113,10 +116,19 @@ async function inspectDocument(spec: DocumentHarness, target: HarnessTarget): Pr
       hasRecord: record !== undefined,
       isOutdated,
     }),
-    model: isConnected && model.isSet && typeof model.value === "string" ? model.value : undefined,
+    model:
+      isConnected && model.isSet && typeof model.value === "string"
+        ? readModel(spec, model.value)
+        : undefined,
   };
 
   return view;
+}
+
+function readModel(spec: DocumentHarness, stored: string): string | undefined {
+  const model = spec.modelFrom === undefined ? stored : spec.modelFrom(stored);
+
+  return model;
 }
 
 // why: a file Connect wrote before Epic 6 points here with the old placeholder, which the access guard now refuses; one written for older routes or by an older Connect needs Apply again
@@ -154,14 +166,13 @@ async function connectDocument(
     return needsModel;
   }
 
-  const prepared = await loadWithMemory(spec);
+  const prepared = await loadWithRecord(spec);
 
   if (!prepared.isOk) {
     return prepared;
   }
 
-  const { loaded, memory } = prepared.value;
-  const record = memory[spec.id];
+  const { loaded, record } = prepared.value;
   const writes = new Map(
     spec.writesFor(request).map(([keyPath, value]) => [joinPath(keyPath), value]),
   );
@@ -182,7 +193,7 @@ async function connectDocument(
     return written;
   }
 
-  const saved = await saveMemory(spec, spec.id, remembered);
+  const saved = await saveRecord(placeOf(spec), remembered);
 
   return saved;
 }
@@ -191,14 +202,13 @@ async function disconnectDocument(
   spec: DocumentHarness,
   address: string,
 ): Promise<SettingsResult<undefined>> {
-  const prepared = await loadWithMemory(spec);
+  const prepared = await loadWithRecord(spec);
 
   if (!prepared.isOk) {
     return prepared;
   }
 
-  const { loaded, memory } = prepared.value;
-  const record = memory[spec.id];
+  const { loaded, record } = prepared.value;
 
   if (record === undefined) {
     const current = loaded.document.values.read(spec.addressPath);
@@ -229,18 +239,16 @@ async function disconnectDocument(
     return changed;
   }
 
-  const saved = await saveMemory(spec, spec.id, undefined);
+  const saved = await saveRecord(placeOf(spec), undefined);
 
   return saved;
 }
 
-async function loadWithMemory(
-  spec: DocumentHarness,
-): Promise<SettingsResult<{ loaded: LoadedDocument; memory: HarnessMemory }>> {
-  const memory = await readMemory(spec.settingsDirectory, spec.vault);
+async function loadWithRecord(spec: DocumentHarness): Promise<SettingsResult<RecordedDocument>> {
+  const remembered = await readRecord(placeOf(spec));
 
-  if (!memory.isOk) {
-    return memory;
+  if (!remembered.isOk) {
+    return remembered;
   }
 
   const loaded = await loadDocument(spec);
@@ -249,12 +257,24 @@ async function loadWithMemory(
     return loaded;
   }
 
-  const prepared: SettingsResult<{ loaded: LoadedDocument; memory: HarnessMemory }> = {
+  const prepared: SettingsResult<RecordedDocument> = {
     isOk: true,
-    value: { loaded: loaded.value, memory: memory.value },
+    value: { loaded: loaded.value, record: remembered.value },
   };
 
   return prepared;
+}
+
+function placeOf(spec: DocumentHarness): RecordPlace {
+  const place: RecordPlace = {
+    id: spec.id,
+    file: spec.file,
+    defaultFile: spec.defaultFile,
+    settingsDirectory: spec.settingsDirectory,
+    vault: spec.vault,
+  };
+
+  return place;
 }
 
 async function loadDocument(spec: DocumentHarness): Promise<SettingsResult<LoadedDocument>> {

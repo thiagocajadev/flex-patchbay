@@ -2,7 +2,7 @@ import type { OfferedModel } from "./proxy.models.ts";
 import type { SecretVault } from "./secret.vault.ts";
 import type { SettingsResult } from "./settings.contract.ts";
 
-type HarnessId = "claude-code" | "codex" | "hermes";
+type HarnessId = "claude-code" | "codex" | "hermes" | "opencode";
 
 type HarnessState =
   | "connected"
