@@ -10,11 +10,6 @@
 
 <!-- - [TODO] description -->
 
-### Follow-ups
-
-- [TODO] feat: the Windows tray icon from the logo (`assets/logo/flex-patchbay-16.png` and `-32.png`, or the `.ico`); `assets/logo/README.md` maps each file. The settings page already shows the logo and the favicon since 0.13.0; an Apple touch icon was left out, since the page runs on localhost
-- [TODO] feat: an xAI upstream on the Responses API, since xAI marks Chat Completions deprecated and "strictly worse" (docs.x.ai, 2026-11-27); the preset uses Chat Completions until then
-
 ## Done
 
 <!-- - [DONE] description -->
