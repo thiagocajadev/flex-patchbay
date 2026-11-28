@@ -1,6 +1,10 @@
 # Hermes with Claude
 
-This example sends every Hermes request for `claude-sonnet-5-5` to Anthropic. When Claude Sonnet fails or reaches its limit, Claude Haiku answers. When Anthropic is down altogether, the free Nemotron model on OpenRouter answers.
+This example sends every Hermes request for `claude-sonnet-5-5` down three entries, in order:
+
+1. Claude Sonnet on Anthropic.
+2. Claude Haiku, when Claude Sonnet fails or reaches its limit.
+3. The free Nemotron model on OpenRouter, when Anthropic is down altogether.
 
 Anthropic is a paid provider, so `settings.json` opts in with `allowPaid` and caps it at 200 requests a day. Past the cap, the chain moves to OpenRouter.
 

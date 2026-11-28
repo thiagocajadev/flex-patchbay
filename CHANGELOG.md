@@ -6,9 +6,17 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Added
 
+### Fixed
+
+## [0.12.1] - 2026-11-28
+
+### Added
+
 - A logo. A friendly robot patches a cable from its head into a patchbay of four model jacks, each marked with a generic shape. The files live in `assets/logo/`: the symbol and app icon as SVG, with light and dark versions, PNGs from 16 to 512 px, a `favicon.ico`, and the name lockups. `assets/logo/README.md` says which file is for what. The English and Portuguese READMEs show the icon above the title.
 
 ### Fixed
+
+- The documentation is easier to read. Reference tables, config samples and error tables sit in collapsed blocks under headings that stay in view, so every link to a heading still lands. Both READMEs open with a diagram of the harness, the proxy and the fallback chain, and `providers.md` gives each provider its own block, keeping the old anchors. The Portuguese README had fallen behind: it now names OpenCode, lists the account-quota row, the current paid presets and the embedding models, and its accented headings have ASCII anchors such as `#comeco-rapido`. `providers.md` said twelve presets where the code has fifteen. No command, path or number changed.
 
 ## [0.12.0] - 2026-11-28
 

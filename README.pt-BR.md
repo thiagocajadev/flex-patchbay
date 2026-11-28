@@ -15,20 +15,32 @@
 
 <br>
 
-O flex-patchbay é um pacote npm que sobe com um comando. Ele roda um servidor web pequeno na sua máquina, abre uma página de configuração e repassa as requisições de harnesses de agente, como Claude Code, Codex e Hermes, para os provedores de modelos que você escolher. Quando um provedor falha ou atinge o limite, o proxy manda a requisição para o próximo da sua lista, e o harness continua funcionando sem que você precise reconfigurá-lo.
+O flex-patchbay é um pacote npm que sobe com um comando. Ele roda um servidor web pequeno na sua máquina e abre uma página de configuração. A partir daí, harnesses de agente como Claude Code, Codex, Hermes e OpenCode mandam as requisições para esse proxy, e o proxy repassa cada uma para os provedores de modelos que você escolheu.
 
-Quem vai usar lê de [Começo rápido](#começo-rápido) até [Segurança](#segurança). Quem vai alterar o código encontra a preparação local em [Desenvolvimento](#desenvolvimento). Os guias por harness e as notas de provedores estão em inglês.
+Quando um provedor falha ou atinge o limite, o proxy manda a requisição para o próximo da sua lista. O harness continua funcionando, e você não reconfigura nada.
+
+```mermaid
+flowchart LR
+    H["Harness<br>Claude Code, Codex,<br>Hermes, OpenCode"] -->|"requisição + token de acesso"| P["flex-patchbay<br>127.0.0.1:4180"]
+    P -->|"1º"| A["Provedor A"]
+    P -.->|"A falhou"| B["Provedor B"]
+    P -.->|"B falhou"| C["Provedor C"]
+```
+
+Quem vai usar lê de [Começo rápido](#comeco-rapido) até [Segurança](#seguranca). Quem vai alterar o código encontra a preparação local em [Desenvolvimento](#desenvolvimento). As tabelas de consulta ficam em blocos recolhidos: clique no título de um bloco para abri-lo. Os guias por harness e as notas de provedores estão em inglês.
 
 ## Conceitos fundamentais
 
 | Conceito | O que é |
 | :-- | :-- |
-| **Harness** (programa de agente) | Um programa de agente que envia requisições a um modelo, como Claude Code, Codex ou Hermes Agent |
+| **Harness** (programa de agente) | Um programa de agente que envia requisições a um modelo, como Claude Code, Codex, Hermes Agent ou OpenCode |
 | **Provider** (provedor) | Um serviço que roda modelos atrás de uma chave de API, como NVIDIA NIM, OpenRouter ou Anthropic |
 | **Route** (rota) | Uma regra que liga o nome de modelo pedido pelo harness a uma cadeia de fallback. `*` vale para qualquer nome, e `claude-*` para todo nome que começa com `claude-` |
 | **Fallback chain** (cadeia de fallback) | A lista ordenada de provedores que uma rota tenta, do primeiro ao último. Uma entrada em **Automático** não tem modelo no `settings.json` e usa os modelos do preset do provedor, do melhor para o seguinte |
 | **Access token** (token de acesso) | Um segredo que o proxy cria. O harness o envia em cada requisição, e assim outros programas e páginas web não conseguem usar o proxy |
 | **Settings folder** (pasta de configuração) | A pasta onde o flex-patchbay guarda as configurações e as chaves criptografadas |
+
+<a id="comeco-rapido"></a>
 
 ## Começo rápido
 
@@ -40,11 +52,17 @@ Você precisa do Node.js 24.12 ou superior e de uma chave de API de pelo menos u
    npx flex-patchbay
    ```
 
-   Ele sobe o proxy em segundo plano em `http://127.0.0.1:4180`, abre a página de configuração no navegador e devolve o terminal. Você pode fechar o terminal e o navegador: os harnesses alcançam o proxy até você pará-lo ou sair do sistema. Veja [Serviço em segundo plano](#serviço-em-segundo-plano). O botão **PT-BR** no topo mostra a página em português.
+   Ele sobe o proxy em segundo plano em `http://127.0.0.1:4180`, abre a página de configuração no navegador e devolve o terminal. Você pode fechar o terminal e o navegador: os harnesses alcançam o proxy até você pará-lo ou sair do sistema. Veja [Serviço em segundo plano](#servico-em-segundo-plano). O botão **PT-BR** no topo mostra a página em português.
 
 2. Em **Provedores**, cole uma chave, clique em **Testar** e salve.
-3. Em **Rotas**, coloque seus provedores em ordem em **Qualquer modelo**. Sem nenhuma rota ainda, a página propõe todos os provedores grátis com chave, mais os pagos que você liberou, cada um em **Automático (melhor)**, e não grava nada até você clicar em **Salvar rotas**. Salvar a chave de um provedor grátis põe esse provedor no fim da lista em **Automático (melhor)** quando ele ainda não está nela, e cria a lista quando ainda não há rota. Rotas para um nome de modelo ficam em **Rotas avançadas**.
-4. Em **Harnesses**, clique em **Conectar** no seu harness. Codex e Hermes pedem um único nome de modelo: escolha `auto`, que desce pela lista **Qualquer modelo**, uma rota ou um modelo gratuito. O Conectar grava o endereço do proxy e o token de acesso no arquivo de configuração do próprio harness e guarda uma cópia do arquivo. Depois disso, o proxy mantém o harness conectado em dia sozinho quando você salva chaves, provedores ou rotas, e quando ele inicia.
+3. Em **Rotas**, coloque seus provedores em ordem em **Qualquer modelo**.
+   - Sem nenhuma rota ainda, a página propõe todos os provedores grátis com chave, mais os pagos que você liberou, cada um em **Automático (melhor)**. Ela não grava nada até você clicar em **Salvar rotas**.
+   - Salvar a chave de um provedor grátis põe esse provedor no fim da lista em **Automático (melhor)** quando ele ainda não está nela. Sem nenhuma rota ainda, isso cria a lista.
+   - Rotas para um nome de modelo ficam em **Rotas avançadas**.
+4. Em **Harnesses**, clique em **Conectar** no seu harness.
+   - Codex e Hermes pedem um único nome de modelo. Escolha `auto` para descer pela lista **Qualquer modelo**, ou escolha uma rota ou um modelo gratuito.
+   - O Conectar grava o endereço do proxy e o token de acesso no arquivo de configuração do próprio harness, e guarda uma cópia desse arquivo.
+   - Daí em diante, o proxy atualiza sozinho o harness conectado quando você salva chaves, provedores ou rotas, e cada vez que o proxy inicia.
 5. Rode o harness como sempre. **Status** lista cada requisição, o provedor que respondeu e os provedores em descanso depois de uma falha.
 
 Cada harness tem um guia, em inglês, que mostra o que o Conectar grava e como desfazer:
@@ -52,10 +70,11 @@ Cada harness tem um guia, em inglês, que mostra o que o Conectar grava e como d
 - [Claude Code](docs/guides/claude-code.md)
 - [Codex](docs/guides/codex.md)
 - [Hermes Agent](docs/guides/hermes.md)
+- [OpenCode](docs/guides/opencode.md)
 
 ## Exemplos
 
-Cada exemplo é um `settings.json` com um README curto. Copie para a sua [pasta de configuração](#pasta-de-configuração) ou monte a mesma rota na tela **Rotas**.
+Cada exemplo é um `settings.json` com um README curto. Copie para a sua [pasta de configuração](#pasta-de-configuracao) ou monte a mesma rota na tela **Rotas**.
 
 | Exemplo | Harness | Cadeia |
 | :-- | :-- | :-- |
@@ -63,16 +82,27 @@ Cada exemplo é um `settings.json` com um README curto. Copie para a sua [pasta 
 | [Claude Code com Nemotron](examples/claude-code-nemotron/README.md) | Claude Code | Nemotron na NVIDIA NIM, depois no OpenRouter, depois Nemotron Bolt |
 | [Codex com Mistral](examples/codex-mistral/README.md) | Codex | Mistral Large, depois Mistral Small, depois Nemotron na NVIDIA NIM |
 
+<a id="servico-em-segundo-plano"></a>
+
 ## Serviço em segundo plano
 
-`flex-patchbay` sem comando roda o proxy como um processo escondido em segundo plano e volta. Rode de novo e ele abre a página do proxy que já está rodando; se esse proxy for de outra versão, ele o para e sobe o instalado. Ele nunca sobe um segundo proxy para a mesma pasta de configuração.
+`flex-patchbay` sem comando roda o proxy como um processo escondido em segundo plano e volta.
+
+- Rode de novo e ele abre a página do proxy que já está rodando.
+- Se esse proxy for de outra versão, ele o para e sobe o instalado.
+- Ele nunca sobe um segundo proxy para a mesma pasta de configuração.
 
 ```sh
 flex-patchbay status   # versão, endereço, processo, desde quando, e se inicia com o sistema
 flex-patchbay stop     # para o proxy; sai com 0 quando nada está rodando
 ```
 
-**Iniciar com o sistema.** Instale o pacote globalmente e ligue pela linha de comando ou pelo botão **Iniciar com o sistema** na tela **Status**:
+O proxy não se reinicia depois de uma queda, e a página de configuração não o para: parar fica na linha de comando e na bandeja.
+
+<details>
+<summary><strong>Iniciar com o sistema</strong>: precisa de instalação global</summary>
+
+Instale o pacote globalmente e ligue pela linha de comando ou pelo botão **Iniciar com o sistema** na tela **Status**:
 
 ```sh
 npm i -g flex-patchbay
@@ -89,13 +119,21 @@ Precisa de instalação global porque o `npx` roda o pacote de um cache que pode
 
 As entradas de macOS e Linux seguem o que a documentação de cada sistema descreve, mas até agora só a entrada do Windows foi testada numa máquina de verdade.
 
+</details>
+
+<details>
+<summary><strong>Ícone na bandeja e log</strong></summary>
+
 **Ícone na bandeja (Windows).** Enquanto o proxy roda, um ícone na área de notificação oferece **Open settings**, **Status**, **Start with Windows** e **Quit**. **Quit** faz o mesmo que `flex-patchbay stop`. macOS e Linux não têm ícone na bandeja.
 
-**Log.** O proxy em segundo plano grava início, parada e erros inesperados em `proxy.log` na [pasta de configuração](#pasta-de-configuração), com toda chave salva mascarada. Passando de 1 MB, o arquivo vira `proxy.log.1`, e só essa cópia anterior fica.
+**Log.** O proxy em segundo plano grava início, parada e erros inesperados em `proxy.log` na [pasta de configuração](#pasta-de-configuracao), com toda chave salva mascarada. Passando de 1 MB, o arquivo vira `proxy.log.1`, e só essa cópia anterior fica.
 
-O proxy não se reinicia depois de uma queda, e a página de configuração não o para: parar fica na linha de comando e na bandeja.
+</details>
 
 ## Opções de linha de comando
+
+<details>
+<summary>Todos os comandos e opções do <code>flex-patchbay</code></summary>
 
 | Comando ou opção | O que faz |
 | :-- | :-- |
@@ -110,27 +148,43 @@ O proxy não se reinicia depois de uma queda, e a página de configuração não
 
 `FLEX_PATCHBAY_HOME` muda a pasta de configuração. Ela recebe um caminho absoluto.
 
+</details>
+
 ## Como o fallback funciona
 
-O proxy tenta as entradas da rota correspondente em ordem. Uma entrada automática conta como uma entrada por modelo do preset do provedor, do melhor para o seguinte, então um modelo sem cota ou retirado passa para o próximo modelo do mesmo provedor antes do provedor seguinte. Uma entrada que responde com limite de taxa, erro de servidor, chave recusada ou modelo desconhecido entra em descanso, e a requisição passa para a próxima entrada:
+O proxy tenta as entradas da rota correspondente em ordem.
+
+- Uma entrada automática conta como uma entrada por modelo do preset do provedor, do melhor para o seguinte. Um modelo sem cota ou retirado passa para o próximo modelo do mesmo provedor antes do provedor seguinte.
+- Uma entrada que responde com limite de taxa, erro de servidor, chave recusada ou modelo desconhecido entra em descanso, e a requisição passa para a próxima entrada.
+- Depois que o primeiro byte de uma resposta chega ao harness, o proxy fica com aquele provedor, porque o harness já começou a ler.
+- Quando todas as entradas falham, o erro cita cada entrada e o motivo da falha. Quando todas estão em descanso, o proxy responde 429 com `retry-after`.
+
+<details>
+<summary>Quanto tempo cada falha descansa, e quanto o proxy espera</summary>
 
 | Falha | Descanso |
 | :-- | :-- |
 | Limite de taxa (429) | A entrada descansa 1 minuto, ou o `retry-after` do provedor, até um dia |
+| Cota da conta esgotada (429 sem requisições restantes até um reset a mais de 2 minutos, ou um limite por dia, como o limite diário gratuito do OpenRouter) | Todas as entradas daquele provedor descansam até o reset, ou 1 hora quando nenhum é informado, até um dia |
 | Erro de servidor ou de rede | O proxy tenta a mesma entrada mais uma vez; depois ela descansa 30 segundos |
 | Sem resposta a tempo | A requisição passa adiante na hora, e a entrada descansa 5 minutos |
 | Chave recusada (401, 402, 403) | Todas as entradas daquele provedor descansam 5 minutos |
 | Modelo desconhecido (404) | A entrada descansa 5 minutos |
 
-O proxy espera 60 segundos pelo primeiro byte (600 para um provedor local como o Ollama) e 120 segundos entre bytes antes de passar adiante. Depois que o primeiro byte de uma resposta chega ao harness, o proxy fica com aquele provedor, porque o harness já começou a ler.
+O proxy espera 60 segundos pelo primeiro byte (600 para um provedor local como o Ollama) e 120 segundos entre bytes antes de passar adiante.
 
-Quando todas as entradas falham, o erro cita cada entrada e o motivo da falha. Quando todas estão em descanso, o proxy responde 429 com `retry-after`.
+</details>
 
-**Provedores pagos.** Os presets marcados como pagos (Anthropic, Mistral, Cerebras) só entram numa cadeia depois que você libera o uso pago na tela **Provedores**, onde também dá para definir um limite diário de requisições. Passado o limite, as entradas do provedor ficam de fora até a meia-noite local. Um provedor gratuito também aceita limite, pelo campo `dailyRequestCap` do `settings.json`.
+**Provedores pagos.** Os presets marcados como pagos, como Anthropic, OpenAI, DeepSeek, Moonshot (Kimi) e xAI, só entram numa cadeia depois que você libera o uso pago na tela **Provedores**. Lá também dá para definir um limite diário de requisições. Passado o limite, as entradas do provedor ficam de fora até a meia-noite local. Um provedor gratuito também aceita limite, pelo campo `dailyRequestCap` do `settings.json`.
 
-**Ollama no seu computador.** O preset do Ollama não precisa de chave: instale o Ollama, baixe um modelo e clique em **Ativar** na linha dele. Os modelos instalados entram no fim da lista **Qualquer modelo** e nos seletores dos harnesses. Agentes de código precisam do contexto do Ollama em 32k ou mais; as [notas dos provedores](docs/guides/providers.md) explicam como.
+**Ollama no seu computador.** O preset do Ollama não precisa de chave: instale o Ollama, baixe um modelo e clique em **Ativar** na linha dele. Os modelos de chat instalados entram no fim da lista **Qualquer modelo** e nos seletores dos harnesses; os modelos de embedding ficam de fora. Agentes de código precisam do contexto do Ollama em 32k ou mais; as [notas dos provedores](docs/guides/providers.md) explicam como.
 
 ## Protocolos
+
+Para usar outro harness, aponte a URL base dele para `http://127.0.0.1:4180/v1` (ou `http://127.0.0.1:4180` em clientes da Anthropic) e cole o token de acesso da tela **Harnesses** como chave de API. Do outro lado, o proxy conversa com qualquer provedor que fale OpenAI Chat Completions ou Anthropic Messages.
+
+<details>
+<summary>Os caminhos que o proxy atende, e qual harness usa cada um</summary>
 
 O proxy fala os três formatos de requisição que os harnesses usam, nestes caminhos:
 
@@ -142,7 +196,9 @@ O proxy fala os três formatos de requisição que os harnesses usam, nestes cam
 | `/v1/responses` | OpenAI Responses | Codex |
 | `/v1/models` | Lista de modelos: os nomes das rotas, `auto` e cada modelo de um provedor gratuito com chave salva, como `<provedor>/<modelo>` | Qualquer harness que lista modelos |
 
-Do outro lado, ele conversa com qualquer provedor que fale OpenAI Chat Completions ou Anthropic Messages. Para usar outro harness, aponte a URL base dele para `http://127.0.0.1:4180/v1` (ou `http://127.0.0.1:4180` em clientes da Anthropic) e cole o token de acesso da tela **Harnesses** como chave de API.
+</details>
+
+<a id="pasta-de-configuracao"></a>
 
 ## Pasta de configuração
 
@@ -152,7 +208,8 @@ Do outro lado, ele conversa com qualquer provedor que fale OpenAI Chat Completio
 | macOS | `~/Library/Application Support/flex-patchbay` |
 | Linux | `$XDG_CONFIG_HOME/flex-patchbay`, ou `~/.config/flex-patchbay` |
 
-A pasta guarda:
+<details>
+<summary>O que cada arquivo da pasta guarda</summary>
 
 - `settings.json`: os provedores que você adicionou ou alterou, e as rotas;
 - `secrets.enc`: as chaves salvas, o token de acesso e os registros dos harnesses, criptografados;
@@ -162,9 +219,13 @@ A pasta guarda:
 - `proxy.pid`: o processo, a porta e a versão do proxy que está rodando;
 - `proxy.log` e `proxy.log.1`: o log do proxy e a cópia anterior dele.
 
+</details>
+
+<a id="seguranca"></a>
+
 ## Segurança
 
-- **Chaves em repouso.** A página criptografa as chaves salvas (AES-256-GCM) em `secrets.enc`, com uma chave mestra de 32 bytes guardada no chaveiro do sistema: Gerenciador de Credenciais do Windows, Keychain do macOS ou Secret Service no Linux. Sem chaveiro, como num servidor Linux sem interface gráfica, as chaves ficam no `.env` e o resto no `secrets.json`, os dois legíveis só pelo seu usuário.
+- **Chaves em repouso.** A página criptografa as chaves salvas (AES-256-GCM) em `secrets.enc`. A chave mestra de 32 bytes fica no chaveiro do sistema: Gerenciador de Credenciais do Windows, Keychain do macOS ou Secret Service no Linux. Sem chaveiro, como num servidor Linux sem interface gráfica, as chaves ficam no `.env` e o resto no `secrets.json`, os dois legíveis só pelo seu usuário.
 - **De onde vem uma chave.** O proxy lê a chave primeiro das variáveis de ambiente do processo, depois do `secrets.enc`, depois do `.env`. Salvar uma chave pela página tira essa chave do `.env`.
 - **Chaves fora de vista.** A página mostra no máximo os quatro últimos caracteres de uma chave. As chaves nunca aparecem em URLs, logs, mensagens de erro ou respostas da API de configuração, e o proxy remove a chave de um erro do provedor antes de repassá-lo.
 - **Só local.** O proxy escuta em `127.0.0.1`. Ele recusa requisições sem o token de acesso, requisições cujo Host não é loopback e requisições vindas de outras páginas web.

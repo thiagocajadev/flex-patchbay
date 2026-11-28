@@ -15,9 +15,19 @@
 
 <br>
 
-flex-patchbay is an npm package that one command starts. It runs a small web server on your machine, opens a settings page, and proxies requests from agent harnesses such as Claude Code, Codex, Hermes and OpenCode to the model providers you choose. When a provider fails or reaches its limit, the proxy sends the request to the next one in your list, so the harness keeps working without being reconfigured.
+flex-patchbay is an npm package that one command starts. It runs a small web server on your machine and opens a settings page. From then on, agent harnesses such as Claude Code, Codex, Hermes and OpenCode send their requests to this proxy, and the proxy passes each one to the model providers you chose.
 
-If you want to use it, read from [Quick start](#quick-start) to [Security](#security). If you want to change it, [Development](#development) covers the local setup.
+When a provider fails or reaches its limit, the proxy sends the request to the next one in your list. The harness keeps working, and you reconfigure nothing.
+
+```mermaid
+flowchart LR
+    H["Harness<br>Claude Code, Codex,<br>Hermes, OpenCode"] -->|"request + access token"| P["flex-patchbay<br>127.0.0.1:4180"]
+    P -->|"1st"| A["Provider A"]
+    P -.->|"A failed"| B["Provider B"]
+    P -.->|"B failed"| C["Provider C"]
+```
+
+If you want to use it, read from [Quick start](#quick-start) to [Security](#security). If you want to change it, [Development](#development) covers the local setup. Reference tables are in collapsed blocks: click a block's title to open it.
 
 ## Fundamental concepts
 
@@ -43,8 +53,14 @@ You need Node.js 24.12 or later and an API key from at least one provider. The [
    It starts the proxy in the background on `http://127.0.0.1:4180`, opens the settings page in your browser and gives the terminal back. You can close the terminal and the browser: harnesses reach the proxy until you stop it or log off. See [Background service](#background-service).
 
 2. On **Providers**, paste a key, click **Test**, and save it.
-3. On **Routes**, put your providers in order under **Any model**. With no route yet, the page proposes every free provider with a key, plus the paid ones you allowed, each on **Automatic (best)**, and writes nothing until you click **Save routes**. Saving the key of a free provider adds that provider to the end of the list on **Automatic (best)** when it is not there yet, and creates the list when there is no route yet. Routes for one model name are under **Advanced routes**.
-4. On **Harnesses**, click **Connect** on your harness. Codex and Hermes ask for one model name: pick `auto`, which goes down the **Any model** list, a route, or one free model. Connect writes the proxy address and the access token into the harness's own settings file and keeps a copy of the file. After that, the proxy keeps a connected harness up to date by itself when you save keys, providers or routes, and when it starts.
+3. On **Routes**, put your providers in order under **Any model**.
+   - With no route yet, the page proposes every free provider with a key, plus the paid ones you allowed, each on **Automatic (best)**. It writes nothing until you click **Save routes**.
+   - Saving the key of a free provider adds that provider to the end of the list on **Automatic (best)** when it is not there yet. With no route yet, it creates the list.
+   - Routes for one model name are under **Advanced routes**.
+4. On **Harnesses**, click **Connect** on your harness.
+   - Codex and Hermes ask for one model name. Pick `auto` to go down the **Any model** list, or pick a route or one free model.
+   - Connect writes the proxy address and the access token into the harness's own settings file, and keeps a copy of that file.
+   - From then on, the proxy updates a connected harness by itself when you save keys, providers or routes, and each time it starts.
 5. Run the harness as usual. **Status** lists each request, the provider that answered it, and the providers resting after a failure.
 
 Each harness has a guide that shows what Connect writes and how to undo it:
@@ -66,14 +82,23 @@ Each example is a `settings.json` with a short README. Copy it into your [settin
 
 ## Background service
 
-`flex-patchbay` with no command runs the proxy as a hidden background process and returns. Run it again and it opens the settings page of the proxy already running; if that proxy is another version, it stops it and starts the installed one. It never starts a second proxy for the same settings folder.
+`flex-patchbay` with no command runs the proxy as a hidden background process and returns.
+
+- Run it again and it opens the settings page of the proxy already running.
+- If that proxy is another version, it stops it and starts the installed one.
+- It never starts a second proxy for the same settings folder.
 
 ```sh
 flex-patchbay status   # version, address, process, since when, and start with the system
 flex-patchbay stop     # stops the proxy; exits 0 when nothing runs
 ```
 
-**Start with the system.** Install the package globally, then turn it on from the command line or with the **Start with the system** switch on the **Status** screen:
+The proxy does not restart itself after a crash, and the settings page does not stop it: stopping stays in the command line and the tray.
+
+<details>
+<summary><strong>Start with the system</strong>: needs a global install</summary>
+
+Install the package globally, then turn it on from the command line or with the **Start with the system** switch on the **Status** screen:
 
 ```sh
 npm i -g flex-patchbay
@@ -90,13 +115,21 @@ It needs a global install because `npx` runs the package from a cache that can b
 
 The macOS and Linux entries follow what each system documents, but only the Windows entry has been tried on a real machine so far.
 
+</details>
+
+<details>
+<summary><strong>Tray icon and log</strong></summary>
+
 **Tray icon (Windows).** While the proxy runs, an icon in the notification area offers **Open settings**, **Status**, **Start with Windows** and **Quit**. **Quit** does what `flex-patchbay stop` does. macOS and Linux have no tray icon.
 
 **Log.** The background proxy writes its start, stop and unexpected errors to `proxy.log` in the [settings folder](#settings-folder), with every saved key masked. Past 1 MB the file moves to `proxy.log.1`, and only that one previous copy is kept.
 
-The proxy does not restart itself after a crash, and the settings page does not stop it: stopping stays in the command line and the tray.
+</details>
 
 ## Command-line options
+
+<details>
+<summary>Every command and option of <code>flex-patchbay</code></summary>
 
 | Command or option | What it does |
 | :-- | :-- |
@@ -111,9 +144,19 @@ The proxy does not restart itself after a crash, and the settings page does not 
 
 `FLEX_PATCHBAY_HOME` moves the settings folder. It takes an absolute path.
 
+</details>
+
 ## How fallback works
 
-The proxy tries the entries of the matching route in order. An automatic entry counts as one entry per preset model of its provider, best first, so a model that is out of quota or retired moves on to the provider's next model before the next provider. An entry that answers with a rate limit, a server error, a bad key or an unknown model goes on a cooldown and the request moves to the next entry:
+The proxy tries the entries of the matching route in order.
+
+- An automatic entry counts as one entry per preset model of its provider, best first. A model that is out of quota or retired moves on to the provider's next model before the next provider.
+- An entry that answers with a rate limit, a server error, a bad key or an unknown model goes on a cooldown, and the request moves to the next entry.
+- Once the first byte of an answer has reached the harness, the proxy stays with that provider, because the harness has already started reading.
+- When every entry fails, the error names each entry and why it failed. When every entry is cooling down, the proxy answers 429 with `retry-after`.
+
+<details>
+<summary>How long each failure rests, and how long the proxy waits</summary>
 
 | Failure | Cooldown |
 | :-- | :-- |
@@ -124,15 +167,20 @@ The proxy tries the entries of the matching route in order. An automatic entry c
 | Rejected key (401, 402, 403) | Every entry of that provider rests 5 minutes |
 | Unknown model (404) | That entry rests 5 minutes |
 
-The proxy waits 60 seconds for the first byte (600 for a local provider such as Ollama) and 120 seconds between bytes before it moves on. Once the first byte of an answer has reached the harness, the proxy stays with that provider, because the harness has already started reading.
+The proxy waits 60 seconds for the first byte (600 for a local provider such as Ollama) and 120 seconds between bytes before it moves on.
 
-When every entry fails, the error names each entry and why it failed. When every entry is cooling down, the proxy answers 429 with `retry-after`.
+</details>
 
-**Paid providers.** Presets marked paid, such as Anthropic, OpenAI, DeepSeek, Moonshot (Kimi) and xAI, take part in a chain only after you allow paid use on the **Providers** screen, where you can also set a daily request cap. Past the cap, the provider's entries are skipped until local midnight. A free provider takes a cap too, through `dailyRequestCap` in `settings.json`.
+**Paid providers.** Presets marked paid, such as Anthropic, OpenAI, DeepSeek, Moonshot (Kimi) and xAI, take part in a chain only after you allow paid use on the **Providers** screen. There you can also set a daily request cap. Past the cap, the provider's entries are skipped until local midnight. A free provider takes a cap too, through `dailyRequestCap` in `settings.json`.
 
 **Ollama on your computer.** The Ollama preset needs no key: install Ollama, pull a model, and click **Activate** on its row. Its installed chat models join the end of the **Any model** list and the harness pickers; embedding models are left out. Coding agents need Ollama's context length raised to 32k or more; the [provider notes](docs/guides/providers.md) say how.
 
 ## Protocols
+
+To use another harness, set its base URL to `http://127.0.0.1:4180/v1` (or `http://127.0.0.1:4180` for Anthropic clients) and paste the access token from **Harnesses** as its API key. Upstream, the proxy talks to any provider that speaks OpenAI Chat Completions or Anthropic Messages.
+
+<details>
+<summary>The paths the proxy answers, and which harness uses each</summary>
 
 The proxy speaks the three request formats harnesses use, on these paths:
 
@@ -144,7 +192,7 @@ The proxy speaks the three request formats harnesses use, on these paths:
 | `/v1/responses` | OpenAI Responses | Codex |
 | `/v1/models` | Model list: the route names, `auto`, and each model of a free provider whose key is saved, as `<provider>/<model>` | Any harness that lists models |
 
-Upstream, it talks to any provider that speaks OpenAI Chat Completions or Anthropic Messages. To use another harness, set its base URL to `http://127.0.0.1:4180/v1` (or `http://127.0.0.1:4180` for Anthropic clients) and paste the access token from **Harnesses** as its API key.
+</details>
 
 ## Settings folder
 
@@ -154,7 +202,8 @@ Upstream, it talks to any provider that speaks OpenAI Chat Completions or Anthro
 | macOS | `~/Library/Application Support/flex-patchbay` |
 | Linux | `$XDG_CONFIG_HOME/flex-patchbay`, or `~/.config/flex-patchbay` |
 
-The folder holds:
+<details>
+<summary>What each file in the folder holds</summary>
 
 - `settings.json`: providers you added or changed, and routes;
 - `secrets.enc`: saved keys, the access token and the harness records, encrypted;
@@ -164,9 +213,11 @@ The folder holds:
 - `proxy.pid`: the process, port and version of the running proxy;
 - `proxy.log` and `proxy.log.1`: the proxy's log and its one previous copy.
 
+</details>
+
 ## Security
 
-- **Keys at rest.** The page encrypts saved keys (AES-256-GCM) into `secrets.enc`, with a 32-byte master key kept in the system keychain: Windows Credential Manager, macOS Keychain or the Linux Secret Service. Without a keychain, as on a headless Linux server, keys stay in `.env` and the rest in `secrets.json`, both readable by your user alone.
+- **Keys at rest.** The page encrypts saved keys (AES-256-GCM) into `secrets.enc`. The 32-byte master key stays in the system keychain: Windows Credential Manager, macOS Keychain or the Linux Secret Service. Without a keychain, as on a headless Linux server, keys stay in `.env` and the rest in `secrets.json`, both readable by your user alone.
 - **Where a key comes from.** The proxy reads a key from the process environment first, then from `secrets.enc`, then from `.env`. Saving a key on the page moves it out of `.env`.
 - **Keys stay out of sight.** The page shows a key's last four characters at most. Keys never appear in URLs, logs, error messages or settings responses, and the proxy removes a key from a provider error before passing it on.
 - **Local only.** The proxy listens on `127.0.0.1`. It refuses requests without the access token, requests whose Host is not loopback, and requests from other web pages.

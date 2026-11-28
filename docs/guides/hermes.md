@@ -6,7 +6,10 @@ This guide connects Hermes Agent to flex-patchbay as a named custom provider, Fl
 
 1. Start flex-patchbay with `npx flex-patchbay`. The proxy starts in the background and the settings page opens in your browser.
 2. On **Providers**, save a key for each provider your route uses.
-3. On **Routes**, put your providers in order under **Any model** and save. Hermes asks for one default model, and `auto` reaches that list. A route for one name under **Advanced routes**, such as `claude-sonnet-5-5`, works too. Until the **Any model** list or a route for one name exists, the Hermes card shows "Add a route first".
+3. On **Routes**, put your providers in order under **Any model** and save.
+   - Hermes asks for one default model, and `auto` reaches that list.
+   - A route for one name under **Advanced routes**, such as `claude-sonnet-5-5`, works too.
+   - Until the **Any model** list or a route for one name exists, the Hermes card shows "Add a route first".
 
 The [Hermes with Claude example](../../examples/hermes-claude/README.md) is a ready route for this.
 
@@ -24,12 +27,6 @@ On **Harnesses**, open the Hermes card, pick `auto`, a route name or a free mode
 
 This is the Hermes form for a named custom provider, described under "Named Custom Providers" in the Hermes provider docs.
 
-Connect changes only these lines. A value it replaces keeps its quotes, a key it adds goes at the end of its block with the indentation of its neighbours, and a new `providers` block goes at the end of the file; every other byte, comments and spacing included, stays as it was. Before its first change, Connect copies the file to `config.yaml.flex-patchbay.bak` beside it.
-
-To switch routes inside a Hermes session, name the provider and the route: `/model custom:flex-patchbay:nemotron`. The picker lists what the proxy offers on `/v1/models`: the route names, `auto`, and each model of a free provider whose key is saved, named `<provider>/<model>`.
-
-**Connected with 0.9.1 or earlier?** Those versions wrote `provider: custom` with `base_url` and `api_key` under `model`. The card then shows **Points to another address**: click **Connect** once. It moves the file to the form above and puts `model.base_url` and `model.api_key` back to what they were before your first Connect.
-
 The file is `config.yaml` inside the Hermes folder:
 
 - the folder that `HERMES_HOME` names, when it is set;
@@ -38,11 +35,42 @@ The file is `config.yaml` inside the Hermes folder:
 
 Then run `hermes` as usual. The **Status** screen lists each request and the provider that answered it.
 
+To switch routes inside a Hermes session, name the provider and the route: `/model custom:flex-patchbay:nemotron`. The picker lists what the proxy offers on `/v1/models`: the route names, `auto`, and each model of a free provider whose key is saved, named `<provider>/<model>`.
+
+<details>
+<summary>How Connect edits <code>config.yaml</code> without touching the rest</summary>
+
+Connect changes only the lines in the table:
+
+- A value it replaces keeps its quotes.
+- A key it adds goes at the end of its block, with the indentation of its neighbours.
+- A new `providers` block goes at the end of the file.
+- Every other byte, comments and spacing included, stays as it was.
+
+Before its first change, Connect copies the file to `config.yaml.flex-patchbay.bak` beside it.
+
+</details>
+
+<details>
+<summary>Connected with 0.9.1 or earlier?</summary>
+
+Those versions wrote `provider: custom` with `base_url` and `api_key` under `model`. The card then shows **Points to another address**: click **Connect** once. It moves the file to the form in the table and puts `model.base_url` and `model.api_key` back to what they were before your first Connect.
+
+</details>
+
 ## Disconnect
 
-Click **Disconnect** on the same card, then click again to confirm. Each key Connect wrote goes back to the value it had before, or goes away if it did not exist, and the `providers.flex-patchbay` entry goes away with it, along with a `providers` block Connect created. When nothing was edited by hand in between, the file comes back byte for byte. A key you edited by hand after Connect is yours, so Disconnect leaves it alone.
+Click **Disconnect** on the same card, then click again to confirm.
+
+- Each key Connect wrote goes back to the value it had before, or goes away if it did not exist.
+- The `providers.flex-patchbay` entry goes away with it, along with a `providers` block Connect created.
+- When nothing was edited by hand in between, the file comes back byte for byte.
+- A key you edited by hand after Connect is yours, so Disconnect leaves it alone.
 
 ## When something fails
+
+<details>
+<summary>Each error, its cause and the fix</summary>
 
 | What you see | Cause | Fix |
 | :-- | :-- | :-- |
@@ -52,5 +80,7 @@ Click **Disconnect** on the same card, then click again to confirm. Each key Con
 | 404, `MODEL_NOT_ROUTED` | The default model has no route | Add the route, or pick another model and click **Apply again** |
 | 503, `PROVIDER_NOT_SET_UP` | No entry of the route has a key | Save a key on **Providers** |
 | 429, `ROUTE_COOLING_DOWN` | Every entry failed recently and is resting | Wait for the time in `retry-after`, or add another provider to the chain |
+
+</details>
 
 Back to the [README](../../README.md).

@@ -14,13 +14,23 @@ This guide connects the Codex CLI to flex-patchbay through a Codex profile, so t
 
 1. Start flex-patchbay with `npx flex-patchbay`. The proxy starts in the background and the settings page opens in your browser.
 2. On **Providers**, save a key for each provider your route uses.
-3. On **Routes**, put your providers in order under **Any model** and save. Codex has to ask for one name, and `auto` reaches that list. A route for one name under **Advanced routes**, such as `mistral-large-4`, works too. Until the **Any model** list or a route for one name exists, the Codex card shows "Add a route first".
+3. On **Routes**, put your providers in order under **Any model** and save.
+   - Codex has to ask for one name, and `auto` reaches that list.
+   - A route for one name under **Advanced routes**, such as `mistral-large-4`, works too.
+   - Until the **Any model** list or a route for one name exists, the Codex card shows "Add a route first".
 
 The [Codex with Mistral example](../../examples/codex-mistral/README.md) is a ready route for this.
 
 ## Connect
 
-On **Harnesses**, open the Codex card, pick `auto`, a route name or a free model under **Model**, and click **Connect**. A free model is named `<provider>/<model>`, such as `zai/glm-4.5-flash`; the proxy sends it to that provider first and then down the **Any model** list. Connect writes two things into the Codex folder, which is `~/.codex`, or the folder that `CODEX_HOME` names.
+On **Harnesses**, open the Codex card, pick `auto`, a route name or a free model under **Model**, and click **Connect**.
+
+A free model is named `<provider>/<model>`, such as `zai/glm-4.5-flash`. The proxy sends it to that provider first and then down the **Any model** list.
+
+Connect writes two things into the Codex folder, which is `~/.codex`, or the folder that `CODEX_HOME` names:
+
+1. a provider block, appended to `config.toml`;
+2. a profile, `flex-patchbay.config.toml`, that selects that provider and your model.
 
 <details>
 <summary>The provider block, appended to <code>config.toml</code></summary>
@@ -63,11 +73,17 @@ Codex may print "Model metadata for `<name>` not found" when the route name is n
 
 ## Disconnect
 
-Click **Disconnect** on the same card, then click again to confirm. Connect's block leaves `config.toml`, and the profile file is deleted. If nothing but Connect's block remains in `config.toml`, Disconnect deletes the file.
+Click **Disconnect** on the same card, then click again to confirm.
+
+- Disconnect removes Connect's block from `config.toml` and deletes the profile file.
+- If nothing but Connect's block remains in `config.toml`, Disconnect deletes the file.
 
 After Disconnect, `codex --profile flex-patchbay` does not fail on the missing profile. Codex 0.171 falls back to its default provider, OpenAI, and fails there with a 401 if you are not signed in. Use a plain `codex` instead.
 
 ## When something fails
+
+<details>
+<summary>Each error, its cause and the fix</summary>
 
 | What you see | Cause | Fix |
 | :-- | :-- | :-- |
@@ -78,5 +94,7 @@ After Disconnect, `codex --profile flex-patchbay` does not fail on the missing p
 | 404, `MODEL_NOT_ROUTED` | The profile's model has no route | Add the route, or pick another model and click **Apply again** |
 | 503, `PROVIDER_NOT_SET_UP` | No entry of the route has a key | Save a key on **Providers** |
 | "Reconnecting... 1/5" and then a connection error | The proxy is not running | Start `npx flex-patchbay` again |
+
+</details>
 
 Back to the [README](../../README.md).
