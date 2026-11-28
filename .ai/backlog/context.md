@@ -19,6 +19,7 @@ lint: `npm run lint` (Biome with auto-fix, then `tsc` typecheck of server and we
 build: `npm run build` (`tsc` for the server, then `vite build` for the page)
 release: `manual`. Solo development for now (developer, 2026-11-21): the bump runs locally and the release commit carries the version. See `versioning.md`, `VersionControl`.
 bump: `npm run bump <type>`, which runs `scripts/bump.mjs`, a versioned copy of `.ai/kit/tooling/scripts/bump.mjs`, so a fresh clone bumps without `restore`.
+publish: on the developer's word, from a pushed commit with CI green and a clean tree: `npm publish` (2FA in the browser, then a staged release the developer approves on npmjs.com), then `npm run deprecate:old` once the new version is `latest`, which deprecates every older version with one range so npm offers only `latest` (developer, 2026-11-28), then the tag `v<version>` and its GitHub release with the CHANGELOG section. `scripts/deprecate.mjs` refuses while `latest` is not the version in package.json.
 eol: `lf`, declared by `.gitattributes` (`* text=auto eol=lf`) and `.editorconfig`. Every checkout is LF, `core.autocrlf` included, so code never normalizes CRLF. The same file keeps `.bat` and `.cmd` on CRLF.
 
 ## Decisions

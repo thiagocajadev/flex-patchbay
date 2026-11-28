@@ -58,7 +58,8 @@
     "check": "npm run lint:ci && npm test && npm run build",
     "prepare": "node scripts/hooks.install.mjs",
     "prepublishOnly": "npm run check",
-    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
+    "deprecate:old": "node scripts/deprecate.mjs"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
