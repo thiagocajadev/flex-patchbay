@@ -8,6 +8,12 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Fixed
 
+## [0.12.4] - 2026-11-28
+
+### Fixed
+
+- The CLI test that starts the server in the foreground no longer fails at random on Linux. It removed its settings folder right after `kill`, while the server could still be writing there, and the removal failed with `ENOTEMPTY`. It now waits for the process to exit first.
+
 ## [0.12.3] - 2026-11-28
 
 ### Fixed

@@ -1,4 +1,5 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import fileSystem from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -183,7 +184,10 @@ describe("flex-patchbay bin", () => {
       });
     });
 
+    const exited = once(child, "exit");
     child.kill();
+    // why: on Linux kill only sends SIGTERM, and a folder removed while the server still writes into it fails with ENOTEMPTY
+    await exited;
     fileSystem.rmSync(home, { recursive: true, force: true });
 
     const expectedAddress = /is running at http:\/\/127\.0\.0\.1:\d+/;
