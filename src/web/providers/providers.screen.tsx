@@ -59,8 +59,12 @@ function ProvidersScreen({ settingsDirectory }: { settingsDirectory: string | un
                 <ProviderRow
                   key={row.id}
                   row={row}
-                  isOpen={viewModel.openId === row.id}
-                  onToggle={viewModel.toggle}
+                  openPanel={
+                    viewModel.openPanel?.providerId === row.id
+                      ? viewModel.openPanel.panel
+                      : undefined
+                  }
+                  onToggle={(panel) => viewModel.toggle({ providerId: row.id, panel })}
                   applyPage={viewModel.applyPage}
                   overrides={viewModel.overrides}
                 />

@@ -10,6 +10,8 @@ import {
   buildPaidSetting,
   buildProviderRows,
   type CustomProviderForm,
+  nextOpenPanel,
+  type OpenPanel,
   type PaidGuardForm,
   type ProviderRowView,
   removeProviderSetting,
@@ -43,14 +45,13 @@ const EMPTY_FORM: CustomProviderForm = {
 
 function useProvidersVM() {
   const settings = useApi(settingsApi.fetchSettings);
-  const [openId, setOpenId] = useState<string | undefined>(undefined);
+  const [openPanel, setOpenPanel] = useState<OpenPanel | undefined>(undefined);
   const [filter, setFilter] = useState<ProviderFilter>("all");
   const rows: ProviderRowView[] =
     settings.data === undefined ? [] : buildProviderRows(settings.data);
   const customRows = rows.filter((row) => row.isCustom);
   const toggle = useCallback(
-    (providerId: string) =>
-      setOpenId((current) => (current === providerId ? undefined : providerId)),
+    (requested: OpenPanel) => setOpenPanel((current) => nextOpenPanel(current, requested)),
     [],
   );
   const viewModel = {
@@ -66,7 +67,7 @@ function useProvidersVM() {
     error: settings.data === undefined ? settings.error : undefined,
     reload: settings.reload,
     applyPage: settings.replace,
-    openId,
+    openPanel,
     toggle,
   };
 

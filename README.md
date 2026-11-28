@@ -182,7 +182,7 @@ The proxy waits 60 seconds for the first byte (600 for a local provider such as 
 
 </details>
 
-**Paid providers.** Presets marked paid, such as Anthropic, OpenAI, DeepSeek, Moonshot (Kimi) and xAI, take part in a chain only after you allow paid use on the **Providers** screen. There you can also set a daily request cap. Past the cap, the provider's entries are skipped until local midnight. A free provider takes a cap too, through `dailyRequestCap` in `settings.json`.
+**Paid providers.** Presets marked paid, such as Anthropic, OpenAI, DeepSeek, Moonshot (Kimi) and xAI, take part in a chain only after you allow paid use with **Enable paid use** on their row of the **Providers** screen. Its panel also sets a daily request cap. Past the cap, the provider's entries are skipped until local midnight. A free provider takes a cap too, through `dailyRequestCap` in `settings.json`.
 
 **Ollama on your computer.** The Ollama preset needs no key: install Ollama, pull a model, and click **Activate** on its row. Its installed chat models join the end of the **Any model** list and the harness pickers; embedding models are left out. Coding agents need Ollama's context length raised to 32k or more; the [provider notes](docs/guides/providers.md) say how.
 

@@ -6,6 +6,8 @@ import {
   buildLocalSetting,
   buildPaidSetting,
   buildProviderRows,
+  nextOpenPanel,
+  type OpenPanel,
   removeProviderSetting,
 } from "./providers.view.ts";
 
@@ -241,5 +243,30 @@ describe("key source and tier labels", () => {
     const actual = buildProviderRows({ ...PAGE, providers: allowed })[2]?.tierLabel;
 
     expect(actual).toBe("providers.tierPaidAllowed");
+  });
+});
+
+describe("nextOpenPanel", () => {
+  const KEY_OF_ZAI: OpenPanel = { providerId: "zai", panel: "key" };
+
+  it.each([
+    ["opens a panel when none is open", undefined, KEY_OF_ZAI, KEY_OF_ZAI],
+    ["closes the open panel asked again", KEY_OF_ZAI, KEY_OF_ZAI, undefined],
+    [
+      "swaps to the other panel of the same row",
+      KEY_OF_ZAI,
+      { providerId: "zai", panel: "paid" },
+      { providerId: "zai", panel: "paid" },
+    ],
+    [
+      "closes another row's panel when one opens",
+      KEY_OF_ZAI,
+      { providerId: "ollama", panel: "details" },
+      { providerId: "ollama", panel: "details" },
+    ],
+  ] as const)("%s", (_, current, requested, expected) => {
+    const actual = nextOpenPanel(current, requested);
+
+    expect(actual).toEqual(expected);
   });
 });

@@ -45,6 +45,10 @@ type CustomProviderForm = {
 
 type PaidGuardForm = { allowPaid: boolean; dailyCap: string };
 
+type ProviderPanel = "key" | "paid" | "details";
+
+type OpenPanel = { providerId: string; panel: ProviderPanel };
+
 type PaidSettingResult = { isOk: true; value: ProviderSetting[] } | { isOk: false };
 
 type CustomProviderResult =
@@ -115,6 +119,17 @@ function buildProviderRows(page: SettingsPage): ProviderRowView[] {
   });
 
   return rows;
+}
+
+// why: one panel is open on the whole page, so opening another closes it and asking for the open one again closes it (Providers UX SPEC)
+function nextOpenPanel(
+  current: OpenPanel | undefined,
+  requested: OpenPanel,
+): OpenPanel | undefined {
+  const isSame = current?.providerId === requested.providerId && current.panel === requested.panel;
+  const next = isSame ? undefined : requested;
+
+  return next;
 }
 
 // why: without a keychain a key saved again stays in .env, so its label must not promise encryption
@@ -280,7 +295,9 @@ export type {
   CustomProviderForm,
   CustomProviderResult,
   KeyFieldView,
+  OpenPanel,
   PaidGuardForm,
+  ProviderPanel,
   ProviderRowView,
 };
 export {
@@ -293,5 +310,6 @@ export {
   CHECK_TONES,
   listProviderVariables,
   MODEL_LABELS,
+  nextOpenPanel,
   removeProviderSetting,
 };

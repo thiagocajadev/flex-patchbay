@@ -25,17 +25,19 @@
   --zinc-900: oklch(21% 0.006 285.9);
   --zinc-950: oklch(14.1% 0.005 285.8);
 
-  --background: var(--zinc-50);
+  /* why: page, sidebar and card used to share one tone, so cards had nothing to stand on; each surface now sits one step from its neighbor, card highest, with no pure white */
+  --background: oklch(96.2% 0.002 286);
   --foreground: var(--zinc-900);
-  --muted: var(--zinc-100);
+  --muted: oklch(93.6% 0.003 286);
   --muted-foreground: var(--zinc-600);
-  --card: var(--zinc-50);
+  --card: oklch(99.2% 0.001 286);
   --card-foreground: var(--zinc-900);
-  --popover: var(--zinc-50);
+  --popover: oklch(99.2% 0.001 286);
   --popover-foreground: var(--zinc-900);
-  --border: var(--zinc-200);
-  --field: var(--zinc-100);
-  --field-border: var(--zinc-300);
+  --border: oklch(89.5% 0.004 286);
+  /* why: a field is the brightest surface, above the card and the inset panel, or it reads as disabled */
+  --field: oklch(99.6% 0.001 286);
+  --field-border: oklch(84% 0.006 286);
   --primary: oklch(50% 0.14 250);
   --primary-hover: oklch(45% 0.13 250);
   --primary-foreground: var(--zinc-50);

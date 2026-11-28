@@ -186,7 +186,7 @@ O proxy espera 60 segundos pelo primeiro byte (600 para um provedor local como o
 
 </details>
 
-**Provedores pagos.** Os presets marcados como pagos, como Anthropic, OpenAI, DeepSeek, Moonshot (Kimi) e xAI, só entram numa cadeia depois que você libera o uso pago na tela **Provedores**. Lá também dá para definir um limite diário de requisições. Passado o limite, as entradas do provedor ficam de fora até a meia-noite local. Um provedor gratuito também aceita limite, pelo campo `dailyRequestCap` do `settings.json`.
+**Provedores pagos.** Os presets marcados como pagos, como Anthropic, OpenAI, DeepSeek, Moonshot (Kimi) e xAI, só entram numa cadeia depois que você libera o uso pago em **Habilitar uso pago**, na linha deles da tela **Provedores**. O mesmo painel define um limite diário de requisições. Passado o limite, as entradas do provedor ficam de fora até a meia-noite local. Um provedor gratuito também aceita limite, pelo campo `dailyRequestCap` do `settings.json`.
 
 **Ollama no seu computador.** O preset do Ollama não precisa de chave: instale o Ollama, baixe um modelo e clique em **Ativar** na linha dele. Os modelos de chat instalados entram no fim da lista **Qualquer modelo** e nos seletores dos harnesses; os modelos de embedding ficam de fora. Agentes de código precisam do contexto do Ollama em 32k ou mais; as [notas dos provedores](docs/guides/providers.md) explicam como.
 

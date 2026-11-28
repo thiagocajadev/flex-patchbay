@@ -1,5 +1,4 @@
-import { Check, RefreshCw } from "lucide-react";
-import { Badge } from "@/components/ui/badge.tsx";
+import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button.tsx";
 import { useText } from "@/i18n/language.context.tsx";
 import { ProblemAlert } from "@/shell/screen.frame.tsx";
@@ -8,40 +7,36 @@ import type { LocalProviderViewModel } from "./providers.vm.ts";
 
 type LocalProviderProps = { row: ProviderRowView; viewModel: LocalProviderViewModel };
 
-// why: a local runtime has no key to type, so its row switches it on and reads its models instead
-function LocalProviderControls({ row, viewModel }: LocalProviderProps) {
+// why: a local runtime has no key to type, so its panel switches it on and reads its models instead, next to what it needs to run agents
+function LocalProviderPanel({ row, viewModel }: LocalProviderProps) {
   const { text } = useText();
   const activateLabel = viewModel.isReading
     ? text("providers.localReading")
     : text(row.isEnabled ? "providers.localUpdate" : "providers.localActivate");
   const view = (
-    <>
-      {row.isEnabled ? (
-        <Badge tone="success">
-          <Check aria-hidden />
-          {text("providers.localActive")}
-        </Badge>
-      ) : null}
-      <Button
-        size="small"
-        variant={row.isEnabled ? "ghost" : "secondary"}
-        disabled={viewModel.isBusy}
-        onClick={() => void viewModel.activate()}
-      >
-        {row.isEnabled ? <RefreshCw aria-hidden /> : null}
-        {activateLabel}
-      </Button>
-      {row.isEnabled ? (
+    <div className="flex flex-col gap-4">
+      <p className="text-sm text-muted-foreground">{text("providers.localNote")}</p>
+      <div className="flex flex-wrap items-center gap-2">
         <Button
-          size="small"
-          variant="ghost"
+          variant={row.isEnabled ? "secondary" : "primary"}
           disabled={viewModel.isBusy}
-          onClick={() => void viewModel.deactivate()}
+          onClick={() => void viewModel.activate()}
         >
-          {text("providers.localDeactivate")}
+          {row.isEnabled ? <RefreshCw aria-hidden /> : null}
+          {activateLabel}
         </Button>
-      ) : null}
-    </>
+        {row.isEnabled ? (
+          <Button
+            variant="destructive"
+            className="sm:ml-auto"
+            disabled={viewModel.isBusy}
+            onClick={() => void viewModel.deactivate()}
+          >
+            {text("providers.localDeactivate")}
+          </Button>
+        ) : null}
+      </div>
+    </div>
   );
 
   return view;
@@ -69,13 +64,4 @@ function LocalProviderProblem({ viewModel }: { viewModel: LocalProviderViewModel
   return view;
 }
 
-function LocalProviderNote() {
-  const { text } = useText();
-  const note = (
-    <p className="px-4 pb-3 text-xs text-muted-foreground">{text("providers.localNote")}</p>
-  );
-
-  return note;
-}
-
-export { LocalProviderControls, LocalProviderNote, LocalProviderProblem };
+export { LocalProviderPanel, LocalProviderProblem };

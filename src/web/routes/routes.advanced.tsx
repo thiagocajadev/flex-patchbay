@@ -1,7 +1,6 @@
-import { Plus } from "lucide-react";
+import { ChevronDown, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge.tsx";
 import { Button } from "@/components/ui/button.tsx";
-import { Card } from "@/components/ui/card.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { Label } from "@/components/ui/label.tsx";
 import { Select } from "@/components/ui/select.tsx";
@@ -20,9 +19,16 @@ function AdvancedRoutes({ viewModel }: { viewModel: RoutesViewModel }) {
     </datalist>
   ));
   const view = (
-    <details className="rounded-lg border border-border">
-      <summary className="cursor-pointer px-4 py-3 font-medium">
-        {text("routes.advanced", { count: viewModel.advanced.length })}
+    // why: a section that folds is still a card like the others, and its chevron turns like a provider row's, instead of the browser's own triangle
+    <details className="group rounded-lg border border-border bg-card text-card-foreground shadow-sm dark:shadow-none">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-4 py-3 hover:bg-muted/50 [&::-webkit-details-marker]:hidden">
+        <h2 className="text-base font-semibold">
+          {text("routes.advanced", { count: viewModel.advanced.length })}
+        </h2>
+        <ChevronDown
+          aria-hidden
+          className="size-4 flex-none text-muted-foreground transition-transform group-open:rotate-180"
+        />
       </summary>
       <div className="flex flex-col gap-4 border-t border-border p-4">
         <p className="text-sm text-muted-foreground">{text("routes.advancedHelp")}</p>
@@ -48,7 +54,7 @@ function RouteCard({ draft, viewModel }: { draft: RouteDraft; viewModel: RoutesV
   const nameId = `${draft.key}-name`;
   const isConfirming = viewModel.confirmingKey === draft.key;
   const view = (
-    <Card className="flex flex-col gap-4 p-4">
+    <div className="flex flex-col gap-4 rounded-md border border-border bg-muted/60 p-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-1.5">
           <Label htmlFor={nameId}>{text("routes.modelName")}</Label>
@@ -97,7 +103,7 @@ function RouteCard({ draft, viewModel }: { draft: RouteDraft; viewModel: RoutesV
           </Button>
         </div>
       </fieldset>
-    </Card>
+    </div>
   );
 
   return view;

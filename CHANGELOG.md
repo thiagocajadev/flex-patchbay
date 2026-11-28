@@ -8,6 +8,18 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Fixed
 
+## [0.16.0] - 2026-11-28
+
+### Added
+
+- The **Providers** screen puts one subject in each panel. Every row shows the same three columns: whether it is ready (**Key saved**, **No key**, **Active**, **Inactive**), paid use on paid rows (**Enable paid use** or **Paid use allowed**), and one action of the same size (**Set key**, **Change key**, or **Manage** for Ollama). The key panel holds only the key; the paid use panel holds a switch, the daily cap and its save, with a note when no key is saved yet; **Manage** holds the Ollama note with Activate, Update models and Deactivate. One panel opens at a time, and a button keeps its label while only its chevron turns. The tier badge left the rows, since the group heading names the tier, and the provider id moved under the name, so every row has the same height.
+- The light theme has a surface hierarchy: the sidebar, the page and the cards each sit one step apart, and a field is the brightest surface, so it never reads as disabled. Before, the page and the cards shared one tone.
+- **Advanced routes** on **Routes** is a card like the rest of the page, with the same title and a turning chevron instead of the browser's triangle, and its routes sit inset inside it.
+
+### Fixed
+
+- On a phone, the menu showed only the first three screens; **Status** and **About** sat past the edge behind a sideways scroll. The menu is now a five-column tab bar with every screen in view, and the logo and name share one row.
+
 ## [0.15.0] - 2026-11-28
 
 ### Added

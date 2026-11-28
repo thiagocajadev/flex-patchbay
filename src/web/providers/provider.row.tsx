@@ -1,22 +1,20 @@
-import { Check, ChevronDown, KeyRound } from "lucide-react";
+import { Check, ChevronDown, KeyRound, SlidersHorizontal } from "lucide-react";
+import type { ReactNode } from "react";
 import type { SettingsPage } from "@/api/api.contract.ts";
 import { Alert } from "@/components/ui/alert.tsx";
 import { Badge } from "@/components/ui/badge.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { Label } from "@/components/ui/label.tsx";
+import { Switch } from "@/components/ui/switch.tsx";
 import { useText } from "@/i18n/language.context.tsx";
 import type { TextKey } from "@/i18n/text.en.ts";
 import type { TextParams } from "@/i18n/text.format.ts";
 import { cn } from "@/lib/ui.classes.ts";
 import { ProblemAlert } from "@/shell/screen.frame.tsx";
-import {
-  LocalProviderControls,
-  LocalProviderNote,
-  LocalProviderProblem,
-} from "./provider.local.tsx";
+import { LocalProviderPanel, LocalProviderProblem } from "./provider.local.tsx";
 import { ProviderMark } from "./provider.mark.tsx";
-import type { KeyFieldView, ProviderRowView } from "./providers.view.ts";
+import type { KeyFieldView, ProviderPanel, ProviderRowView } from "./providers.view.ts";
 import { CHECK_TITLES, CHECK_TONES, MODEL_LABELS } from "./providers.view.ts";
 import {
   type KeyFeedback,
@@ -27,76 +25,142 @@ import {
 
 type TextLookup = (key: TextKey, params?: TextParams) => string;
 
+// why: on wide screens every row shares one grid, so readiness, paid use and the action sit in the same columns down the list
+const ROW_GRID = "lg:grid lg:grid-cols-[minmax(0,1fr)_8rem_11rem_10rem] lg:items-center lg:gap-4";
+
 type ProviderRowProps = {
   row: ProviderRowView;
-  isOpen: boolean;
-  onToggle: (providerId: string) => void;
+  openPanel: ProviderPanel | undefined;
+  onToggle: (panel: ProviderPanel) => void;
   applyPage: (page: SettingsPage) => void;
   overrides: SettingsPage["overrides"];
 };
 
-function ProviderRow({ row, isOpen, onToggle, applyPage, overrides }: ProviderRowProps) {
+type PanelButtonProps = {
+  label: string;
+  panelId: string;
+  isOpen: boolean;
+  onClick: () => void;
+  variant: "secondary" | "ghost";
+  icon?: ReactNode;
+};
+
+// why: each subject of a row opens its own panel, one at a time on the page, so the key never shares a panel with paid use (Providers UX SPEC)
+function ProviderRow({ row, openPanel, onToggle, applyPage, overrides }: ProviderRowProps) {
   const { text } = useText();
-  const panelId = `provider-${row.id}`;
+  const panelId = `provider-${row.id}-${openPanel ?? "none"}`;
   // why: hooks run on every row, so the local view-model exists even where its controls are not drawn
   const local = useLocalProviderVM(row, overrides, applyPage);
+  const actionPanel: ProviderPanel = row.isLocal ? "details" : "key";
   const view = (
     <li className="flex flex-col">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-        <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-0.5">
+      <div className={cn("flex flex-col gap-3 px-4 py-3", ROW_GRID)}>
+        <div className="flex min-w-0 flex-col gap-0.5">
           <div className="flex flex-wrap items-center gap-2">
             <ProviderMark id={row.id} label={row.label} />
             <span className="font-medium">{row.label}</span>
-            <code className="font-mono text-xs text-muted-foreground">{row.id}</code>
+            {row.isCustom ? <Badge>{text("providers.custom")}</Badge> : null}
           </div>
           <span className="text-xs text-muted-foreground">
-            {text(row.protocolLabel)} ·{" "}
+            <code className="font-mono">{row.id}</code> · {text(row.protocolLabel)} ·{" "}
             {text(row.modelCount === 1 ? "providers.modelsOne" : "providers.models", {
               count: row.modelCount,
             })}
           </span>
         </div>
-        <div className="flex flex-none flex-wrap items-center gap-2">
-          {row.isCustom ? <Badge>{text("providers.custom")}</Badge> : null}
-          <Badge>{text(row.tierLabel)}</Badge>
-          {row.isLocal ? <LocalProviderControls row={row} viewModel={local} /> : null}
-          {!row.isLocal && row.isReady ? (
-            <Badge tone="success">
-              <Check aria-hidden />
-              {text("providers.keySet")}
-            </Badge>
-          ) : null}
-          {row.isLocal ? null : (
-            <Button
-              size="small"
-              variant={row.isReady ? "ghost" : "secondary"}
-              aria-expanded={isOpen}
-              aria-controls={panelId}
-              onClick={() => onToggle(row.id)}
-            >
-              {row.isReady || isOpen ? null : <KeyRound aria-hidden />}
-              {isOpen
-                ? text("providers.close")
-                : text(row.isReady ? "providers.changeKey" : "providers.setKey")}
-              <ChevronDown
-                aria-hidden
-                className={cn("transition-transform", isOpen ? "rotate-180" : "")}
+        <div className="flex flex-wrap items-center gap-2 lg:contents">
+          <div className="lg:justify-self-start">
+            <ReadinessBadge row={row} />
+          </div>
+          <div className={row.isPaid ? "lg:w-full" : "hidden lg:block"}>
+            {row.isPaid ? (
+              <PanelButton
+                label={text(row.allowPaid ? "providers.paidEnabled" : "providers.paidEnable")}
+                panelId={panelId}
+                isOpen={openPanel === "paid"}
+                onClick={() => onToggle("paid")}
+                variant="ghost"
+                icon={
+                  row.allowPaid && row.isReady ? (
+                    <Check aria-hidden className="text-success-ink" />
+                  ) : null
+                }
               />
-            </Button>
-          )}
+            ) : null}
+          </div>
+          <div className="lg:w-full">
+            <PanelButton
+              label={text(describeAction(row))}
+              panelId={panelId}
+              isOpen={openPanel === actionPanel}
+              onClick={() => onToggle(actionPanel)}
+              variant="secondary"
+              icon={row.isLocal ? <SlidersHorizontal aria-hidden /> : <KeyRound aria-hidden />}
+            />
+          </div>
         </div>
       </div>
-      {row.isLocal ? <LocalProviderNote /> : null}
       {row.isLocal ? <LocalProviderProblem viewModel={local} /> : null}
-      {isOpen ? (
-        <div id={panelId} className="border-t border-border bg-muted/50 px-4 py-4">
-          <KeyForm row={row} applyPage={applyPage} />
-          {row.isPaid ? (
+      {openPanel === undefined ? null : (
+        <div id={panelId} className="border-t border-border bg-muted/60 px-4 py-4">
+          {openPanel === "key" ? <KeyForm row={row} applyPage={applyPage} /> : null}
+          {openPanel === "paid" ? (
             <PaidGuardForm row={row} overrides={overrides} applyPage={applyPage} />
           ) : null}
+          {openPanel === "details" ? <LocalProviderPanel row={row} viewModel={local} /> : null}
         </div>
-      ) : null}
+      )}
     </li>
+  );
+
+  return view;
+}
+
+// why: every row says one readiness fact in the same column: a key saved or missing, a local runtime on or off
+function ReadinessBadge({ row }: { row: ProviderRowView }) {
+  const { text } = useText();
+  const readyKey: TextKey = row.isLocal ? "providers.localActive" : "providers.keySet";
+  const waitingKey: TextKey = row.isLocal ? "providers.localInactive" : "providers.keyMissing";
+  const badge = row.isReady ? (
+    <Badge tone="success">
+      <Check aria-hidden />
+      {text(readyKey)}
+    </Badge>
+  ) : (
+    <Badge>{text(waitingKey)}</Badge>
+  );
+
+  return badge;
+}
+
+function describeAction(row: ProviderRowView): TextKey {
+  const action: TextKey = row.isLocal
+    ? "providers.localManage"
+    : row.isReady
+      ? "providers.changeKey"
+      : "providers.setKey";
+
+  return action;
+}
+
+// why: the label stays put while the panel opens, so only the chevron says the state and the header never shifts; on wide screens it fills its column so every row's buttons line up
+function PanelButton({ label, panelId, isOpen, onClick, variant, icon }: PanelButtonProps) {
+  const view = (
+    <Button
+      size="small"
+      variant={variant}
+      aria-expanded={isOpen}
+      aria-controls={isOpen ? panelId : undefined}
+      onClick={onClick}
+      className="lg:w-full lg:justify-start"
+    >
+      {icon}
+      {label}
+      <ChevronDown
+        aria-hidden
+        className={cn("transition-transform lg:ml-auto", isOpen ? "rotate-180" : "")}
+      />
+    </Button>
   );
 
   return view;
@@ -207,7 +271,7 @@ function PaidGuardForm({
     );
   const view = (
     <form
-      className="mt-4 flex flex-col gap-4 border-t border-border pt-4"
+      className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
         void viewModel.save();
@@ -219,17 +283,16 @@ function PaidGuardForm({
           {text("providers.paidHelp")}
         </p>
       </fieldset>
-      <div className="flex items-center gap-2">
-        <input
+      <div className="flex items-center gap-3">
+        <Switch
           id={allowId}
-          type="checkbox"
+          isOn={viewModel.form.allowPaid}
           aria-describedby={helpId}
-          className="size-4 accent-primary"
-          checked={viewModel.form.allowPaid}
-          onChange={(event) => viewModel.change({ allowPaid: event.target.checked })}
+          onChange={(isOn) => viewModel.change({ allowPaid: isOn })}
         />
         <Label htmlFor={allowId}>{text("providers.paidAllow")}</Label>
       </div>
+      {row.isReady ? null : <Alert tone="info" title={text("providers.paidNeedsKey")} />}
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={capId}>{text("providers.paidCap")}</Label>
         <Input

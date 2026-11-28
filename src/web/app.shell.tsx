@@ -63,13 +63,13 @@ function ShellSidebar({ screen }: { screen: ScreenId }) {
   const { text } = useText();
   const view = (
     <aside className="flex flex-col gap-4 border-b border-border bg-muted px-4 py-4 md:sticky md:top-0 md:h-dvh md:overflow-y-auto md:gap-8 md:border-b-0 md:border-r md:py-6">
-      <div className="flex flex-col items-start gap-3 px-3">
-        <LogoMark isAnimated={false} className="h-12 w-auto md:h-16" />
+      <div className="flex items-center gap-3 px-1 md:flex-col md:items-start md:px-3">
+        <LogoMark isAnimated={false} className="h-8 w-auto md:h-16" />
         <BrandName name={text("app.name")} />
       </div>
       <nav
         aria-label={text("nav.label")}
-        className="flex gap-1 overflow-x-auto md:flex-1 md:flex-col md:justify-between md:overflow-visible"
+        className="grid grid-cols-5 gap-1 md:flex md:flex-1 md:flex-col md:justify-between"
       >
         <MenuLinks screen={screen} placement="main" />
         <MenuLinks
@@ -111,12 +111,12 @@ function MenuLinks({
     const Icon = link.icon;
     const isCurrent = link.id === screen;
     const menuEntry = (
-      <li key={link.id} className="flex-none">
+      <li key={link.id} className="min-w-0 md:flex-none">
         <a
           href={screenHref(link.id)}
           aria-current={isCurrent ? "page" : undefined}
           className={cn(
-            "flex h-9 items-center gap-2.5 rounded-md px-3 text-sm transition-colors",
+            "flex flex-col items-center justify-center gap-1 rounded-md px-1 py-1.5 text-[11px] leading-tight transition-colors md:h-9 md:flex-row md:justify-start md:gap-2.5 md:px-3 md:py-0 md:text-sm",
             isCurrent
               ? "bg-card font-medium text-foreground shadow-sm dark:bg-zinc-800 dark:shadow-none"
               : "text-muted-foreground hover:bg-zinc-200/60 hover:text-foreground dark:hover:bg-zinc-800/60",
@@ -130,7 +130,8 @@ function MenuLinks({
 
     return menuEntry;
   });
-  const view = <ul className={cn("flex gap-1 md:flex-col", className)}>{links}</ul>;
+  // why: on a phone the two lists share one five-column tab bar, so every screen stays in view without a sideways scroll
+  const view = <ul className={cn("contents md:flex md:flex-col md:gap-1", className)}>{links}</ul>;
 
   return view;
 }
