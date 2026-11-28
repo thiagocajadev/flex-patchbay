@@ -1,5 +1,6 @@
 <!-- prettier-ignore -->
 <div align="center">
+  <img src="assets/logo/flex-patchbay-512.png" alt="flex-patchbay" width="360" height="360">
   <h1 align="center">flex-patchbay</h1>
   <p align="center">
     Um proxy local e uma página de configuração que ligam qualquer harness de agente a qualquer provedor de modelos, com fallback entre planos gratuitos.<br>

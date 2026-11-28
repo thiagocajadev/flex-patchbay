@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Flex Patchbay">
+  <rect width="128" height="128" rx="28" fill="#FFFFFF"/>
+  <!-- patchbay panel -->
+  <rect x="66" y="12" width="50" height="50" rx="11" fill="#FFFFFF" stroke="#1C1F26" stroke-width="4"/>
+  <circle cx="81" cy="27" r="8.5" fill="#2F6FD6" stroke="#1C1F26" stroke-width="2.5"/>
+  <path d="M81 22.4l4.6 4.6-4.6 4.6-4.6-4.6z" fill="#FFFFFF"/>
+  <circle cx="101" cy="27" r="8.5" fill="#FF6B4A" stroke="#1C1F26" stroke-width="2.5"/>
+  <path d="M101 22.8l3.6 2.1v4.2l-3.6 2.1-3.6-2.1v-4.2z" fill="#FFFFFF"/>
+  <circle cx="81" cy="47" r="8.5" fill="#F2A33A" stroke="#1C1F26" stroke-width="2.5"/>
+  <path d="M81 42.6l4.3 7.4h-8.6z" fill="#FFFFFF"/>
+  <circle cx="101" cy="47" r="8.5" fill="#14B8A6" stroke="#1C1F26" stroke-width="2.5"/>
+  <circle cx="101" cy="47" r="2.9" fill="none" stroke="#FFFFFF" stroke-width="2.2"/>
+  <!-- cable from head socket to panel input -->
+  <path d="M45 66C45 43 51 37 62 37" fill="none" stroke="#FF6B4A" stroke-width="5.5" stroke-linecap="round"/>
+  <circle cx="66" cy="37" r="5" fill="#FF6B4A" stroke="#1C1F26" stroke-width="2.5"/>
+  <!-- antenna -->
+  <path d="M28 68V57" stroke="#2F6FD6" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="28" cy="53" r="4.5" fill="#2F6FD6"/>
+  <!-- ears -->
+  <rect x="8" y="81" width="11" height="21" rx="5.5" fill="#2F6FD6"/>
+  <rect x="61" y="81" width="11" height="21" rx="5.5" fill="#2F6FD6"/>
+  <!-- head -->
+  <rect x="14" y="68" width="52" height="46" rx="12" fill="#FFFFFF" stroke="#1C1F26" stroke-width="4"/>
+  <circle cx="45" cy="68" r="5" fill="#2F6FD6" stroke="#1C1F26" stroke-width="2.5"/>
+  <circle cx="32" cy="89" r="4" fill="#1C1F26"/>
+  <circle cx="48" cy="89" r="4" fill="#1C1F26"/>
+  <path d="M34 100q6 5.5 12 0" fill="none" stroke="#1C1F26" stroke-width="3.5" stroke-linecap="round"/>
+</svg>

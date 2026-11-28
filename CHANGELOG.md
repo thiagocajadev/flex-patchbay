@@ -6,6 +6,8 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Added
 
+- A logo. A friendly robot patches a cable from its head into a patchbay of four model jacks, each marked with a generic shape. The files live in `assets/logo/`: the symbol and app icon as SVG, with light and dark versions, PNGs from 16 to 512 px, a `favicon.ico`, and the name lockups. `assets/logo/README.md` says which file is for what. The English and Portuguese READMEs show the icon above the title.
+
 ### Fixed
 
 ## [0.12.0] - 2026-11-28
