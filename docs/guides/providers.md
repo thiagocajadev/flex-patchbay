@@ -147,7 +147,7 @@ Click a provider to open its free tier, its data use and its setup notes.
 <details>
 <summary><strong>OpenAI (ChatGPT)</strong> (<code>openai</code>, paid)</summary>
 
-**What it adds.** `gpt-6.2-sol`, the everyday model (2 USD in, 10 USD out per million tokens), then `gpt-6.2-astra`, the most capable (8 and 40). Both support Chat Completions with function calling. `gpt-6.1-terra` and `gpt-6-luna` are left out: Terra's tool calls need the Responses API, and Luna calls tools on Chat Completions only with reasoning off ([models](https://developers.openai.com/api/docs/models)). The proxy names the output limit `max_completion_tokens` for this provider, as OpenAI asks. The API has no free tokens; the "Free" usage tier is a spending cap ([rate limits](https://developers.openai.com/api/docs/guides/rate-limits)). This is the OpenAI API with an API key, not a ChatGPT subscription.
+**What it adds.** `gpt-6.2-sol`, the everyday model (2 USD in, 10 USD out per million tokens), then `gpt-6.2-astra`, the most capable (8 and 40). Since 0.15.0 the preset speaks the Responses API (`/v1/responses`): on Chat Completions both models refused tools with reasoning, so every agent turn fell to the next provider (seen 2026-11-28, [wire contracts](../wire-contracts.md#upstream-openai-responses-0150)). Through the Responses API both answer tool calls, checked live with `gpt-6.2-sol`. The reasoning summary reaches Codex but not Claude Code, and no reasoning is carried from one turn to the next. `gpt-6.1-terra` and `gpt-6-luna` are still left out until checked live ([models](https://developers.openai.com/api/docs/models)). The API has no free tokens; the "Free" usage tier is a spending cap ([rate limits](https://developers.openai.com/api/docs/guides/rate-limits)). This is the OpenAI API with an API key, not a ChatGPT subscription.
 
 </details>
 
@@ -183,7 +183,7 @@ Click a provider to open its free tier, its data use and its setup notes.
 <details>
 <summary><strong>xAI (Grok)</strong> (<code>xai</code>, paid)</summary>
 
-**What it adds.** `grok-4.7`, then `grok-4.3` ([models](https://docs.x.ai/docs/models)). Save the key as `XAI_API_KEY`. xAI retired its Anthropic endpoint and marks Chat Completions deprecated in favor of its Responses API ([legacy](https://docs.x.ai/developers/model-capabilities/legacy/chat-completions)); the proxy has no Responses upstream yet, so the preset uses Chat Completions, which still answers. Reasoning models refuse `stop` there with 400, so the proxy never sends it to xAI ([reasoning](https://docs.x.ai/docs/guides/reasoning)). Not checked live yet.
+**What it adds.** `grok-4.7`, then `grok-4.3` ([models](https://docs.x.ai/docs/models)). Save the key as `XAI_API_KEY`. xAI retired its Anthropic endpoint and marks Chat Completions deprecated in favor of its Responses API ([legacy](https://docs.x.ai/developers/model-capabilities/legacy/chat-completions)); the proxy's Responses upstream is checked only against OpenAI, so this preset stays on Chat Completions, which still answers. Reasoning models refuse `stop` there with 400, so the proxy never sends it to xAI ([reasoning](https://docs.x.ai/docs/guides/reasoning)). Not checked live yet.
 
 </details>
 
@@ -223,6 +223,6 @@ Embedding models such as `nomic-embed-text` are left out: the proxy asks Ollama'
 
 ## A provider that is not here
 
-Any endpoint that speaks OpenAI Chat Completions or Anthropic Messages can join a chain. On **Providers**, click **Add provider** and fill in its id, name, protocol, base URL, key variable, model ids and tier.
+Any endpoint that speaks OpenAI Chat Completions, the OpenAI Responses API or Anthropic Messages can join a chain. On **Providers**, click **Add provider** and fill in its id, name, protocol, base URL, key variable, model ids and tier. Pick **OpenAI Responses** only for an endpoint that serves `/responses` the way OpenAI does; it was checked against OpenAI alone.
 
 Back to the [README](../../README.md).

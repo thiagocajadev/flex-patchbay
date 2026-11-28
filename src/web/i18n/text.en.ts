@@ -53,6 +53,7 @@ const TEXT_EN = {
   "providers.modelsOne": "{count} model",
   "providers.protocolOpenAi": "OpenAI-compatible",
   "providers.protocolAnthropic": "Anthropic Messages",
+  "providers.protocolOpenAiResponses": "OpenAI Responses",
   "providers.keyHelp":
     "The value goes only to this local server. Once saved, the page shows at most its last four characters.",
   "providers.keyPlaceholder": "Paste the value",
@@ -95,7 +96,7 @@ const TEXT_EN = {
   "providers.modelUnknown": "not checked",
   "providers.customTitle": "Custom providers",
   "providers.customDescription":
-    "Any endpoint that speaks OpenAI Chat Completions or Anthropic Messages.",
+    "Any endpoint that speaks OpenAI Chat Completions, OpenAI Responses or Anthropic Messages.",
   "providers.customEmpty": "No custom providers yet.",
   "providers.customAdd": "Add provider",
   "providers.customRemove": "Remove provider",

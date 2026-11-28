@@ -1,3 +1,4 @@
+import type { UpstreamProtocol } from "./conversation.contract.ts";
 import {
   BASE_URL_VARIABLE,
   buildProviderRegistry,
@@ -30,6 +31,11 @@ const SETTINGS_FIELDS = ["version", "providers", "routes"];
 const ROUTE_FIELDS = ["model", "chain"];
 const CHAIN_FIELDS = ["provider", "model"];
 const PROVIDER_ID = /^[a-z0-9][a-z0-9-]*$/;
+const UPSTREAM_PROTOCOLS: ReadonlySet<UpstreamProtocol> = new Set([
+  "openai-chat",
+  "openai-responses",
+  "anthropic-messages",
+]);
 const KEY_VARIABLE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const HTTP_URL = /^https?:\/\/\S+$/;
 const BRACE = /[{}]/;
@@ -76,8 +82,8 @@ const PROVIDER_RULES: Readonly<Record<keyof Provider, FieldRule>> = {
   },
   label: { expectation: "a non-empty text", isValid: isText },
   protocol: {
-    expectation: '"openai-chat" or "anthropic-messages"',
-    isValid: (value) => value === "openai-chat" || value === "anthropic-messages",
+    expectation: '"openai-chat", "openai-responses" or "anthropic-messages"',
+    isValid: (value) => UPSTREAM_PROTOCOLS.has(value as UpstreamProtocol),
   },
   baseUrl: {
     expectation: "a URL starting with https:// or http://, with {VARIABLE} placeholders only",

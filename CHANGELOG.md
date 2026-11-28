@@ -8,6 +8,12 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Fixed
 
+## [0.15.0] - 2026-11-28
+
+### Added
+
+- OpenAI models now answer Claude Code's tool turns. The `openai` preset speaks the OpenAI Responses API (`/v1/responses`) instead of Chat Completions, where both `gpt-6.2-sol` and `gpt-6.2-astra` refused tools together with reasoning, so every agent turn picked on OpenAI fell to the next provider of the **Any model** list. Text, tool calls streamed in pieces, tool results, images, the effort and the output limit cross both ways, and HTTP and stream errors still rest the provider the same way, "no credit" included. Each turn reasons afresh, since no reasoning is carried between turns, and Claude Code does not show OpenAI's reasoning summary. A custom provider can pick **OpenAI Responses** as its protocol. Azure OpenAI stays on Chat Completions.
+
 ## [0.14.1] - 2026-11-28
 
 ### Fixed

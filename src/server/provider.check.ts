@@ -20,6 +20,7 @@ import type {
 import { type FailureContext, failureFromBrokenStream } from "./upstream.failure.ts";
 import { sendOpenAiChat } from "./upstream.openai.ts";
 import { joinUrl, requestUpstream } from "./upstream.post.ts";
+import { sendOpenAiResponses } from "./upstream.responses.ts";
 
 type KeyStatus = "missing" | "ok" | "rejected" | "unreachable" | "timeout" | "unverified";
 
@@ -67,6 +68,7 @@ const CHECK_STRATEGIES: ReadonlyMap<string, CheckStrategy> = new Map<string, Che
 const UPSTREAM_CLIENTS: Readonly<Record<UpstreamProtocol, UpstreamClient>> = {
   "openai-chat": sendOpenAiChat,
   "anthropic-messages": sendAnthropicMessages,
+  "openai-responses": sendOpenAiResponses,
 };
 
 async function checkProviders(

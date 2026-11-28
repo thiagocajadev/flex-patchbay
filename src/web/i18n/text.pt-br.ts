@@ -54,6 +54,7 @@ const TEXT_PT_BR: Record<TextKey, string> = {
   "providers.modelsOne": "{count} modelo",
   "providers.protocolOpenAi": "Compatível com OpenAI",
   "providers.protocolAnthropic": "Anthropic Messages",
+  "providers.protocolOpenAiResponses": "OpenAI Responses",
   "providers.keyHelp":
     "O valor vai só para este servidor local. Depois de salvo, a página mostra no máximo os quatro últimos caracteres.",
   "providers.keyPlaceholder": "Cole o valor",
@@ -97,7 +98,7 @@ const TEXT_PT_BR: Record<TextKey, string> = {
   "providers.modelUnknown": "não verificado",
   "providers.customTitle": "Provedores personalizados",
   "providers.customDescription":
-    "Qualquer endpoint que fale OpenAI Chat Completions ou Anthropic Messages.",
+    "Qualquer endpoint que fale OpenAI Chat Completions, OpenAI Responses ou Anthropic Messages.",
   "providers.customEmpty": "Nenhum provedor personalizado ainda.",
   "providers.customAdd": "Adicionar provedor",
   "providers.customRemove": "Remover provedor",

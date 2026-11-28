@@ -127,11 +127,11 @@ const PROVIDER_PRESETS: readonly Provider[] = [
     models: ["gemini-4-neon", "gemini-4-carbon", "gemini-4-argon", "gemini-3.1-pro-preview"],
     tier: "paid",
   },
-  // why: the everyday model leads so a paid fallback costs less; gpt-6.1-terra and gpt-6-luna are left out because their tool calls need the Responses API or no reasoning (developers.openai.com/api/docs/models, 2026-11-26)
+  // why: the everyday model leads so a paid fallback costs less; OpenAI refuses tools with reasoning on Chat Completions for these models, so the preset speaks the Responses API (Status, 2026-11-28); gpt-6.1-terra and gpt-6-luna stay out until checked live
   {
     id: "openai",
     label: "OpenAI (ChatGPT)",
-    protocol: "openai-chat",
+    protocol: "openai-responses",
     baseUrl: "https://api.openai.com/v1",
     keyVariable: "OPENAI_API_KEY",
     models: ["gpt-6.2-sol", "gpt-6.2-astra"],

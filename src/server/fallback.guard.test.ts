@@ -131,7 +131,7 @@ describe("paid providers", () => {
 
     const actual = await runChain({
       entries: [PAID_ENTRY, FREE_ENTRY],
-      clients: { "openai-chat": client, "anthropic-messages": client },
+      clients: { "openai-chat": client, "anthropic-messages": client, "openai-responses": client },
     });
 
     expect(called).toEqual(["zai"]);
@@ -147,7 +147,7 @@ describe("paid providers", () => {
     const actual = await runChain({
       entries: [PAID_ENTRY, FREE_ENTRY],
       registry: registryWith([{ id: "anthropic", allowPaid: true }]),
-      clients: { "openai-chat": client, "anthropic-messages": client },
+      clients: { "openai-chat": client, "anthropic-messages": client, "openai-responses": client },
     });
 
     expect(actual.answeredBy).toBe("claude-sonnet-5-5");
@@ -162,7 +162,7 @@ describe("paid providers", () => {
     const shared = {
       entries: [PAID_ENTRY, FREE_ENTRY],
       registry: registryWith(settings),
-      clients: { "openai-chat": client, "anthropic-messages": client },
+      clients: { "openai-chat": client, "anthropic-messages": client, "openai-responses": client },
     };
 
     const first = await runChain({ ...shared, usage: createUsageCounter(directory, () => NOW) });
@@ -200,7 +200,7 @@ describe("timeouts", () => {
     const actual = await runChain({
       entries: [PAID_ENTRY, FREE_ENTRY],
       registry: registryWith([{ id: "anthropic", allowPaid: true }]),
-      clients: { "openai-chat": client, "anthropic-messages": client },
+      clients: { "openai-chat": client, "anthropic-messages": client, "openai-responses": client },
       timeouts: SHORT_TIMEOUTS,
     });
 
@@ -224,7 +224,7 @@ describe("timeouts", () => {
     const actual = await runChain({
       entries: [PAID_ENTRY, FREE_ENTRY],
       registry: registryWith([{ id: "anthropic", allowPaid: true }]),
-      clients: { "openai-chat": client, "anthropic-messages": client },
+      clients: { "openai-chat": client, "anthropic-messages": client, "openai-responses": client },
       timeouts: SHORT_TIMEOUTS,
     });
 
@@ -242,7 +242,7 @@ describe("chain failure", () => {
 
     const actual = await runChain({
       entries: [PAID_ENTRY, FREE_ENTRY],
-      clients: { "openai-chat": client, "anthropic-messages": client },
+      clients: { "openai-chat": client, "anthropic-messages": client, "openai-responses": client },
     });
     const problem = describeFallbackProblem(actual.failure as FallbackFailure);
 
@@ -263,7 +263,7 @@ describe("chain failure", () => {
     const actual = await runChain({
       entries: [PAID_ENTRY, FREE_ENTRY],
       registry: registryWith([{ id: "anthropic", allowPaid: true }]),
-      clients: { "openai-chat": client, "anthropic-messages": client },
+      clients: { "openai-chat": client, "anthropic-messages": client, "openai-responses": client },
     });
     const problem = describeFallbackProblem(actual.failure as FallbackFailure);
 
@@ -288,7 +288,7 @@ describe("review follow-ups", () => {
     const shared = {
       entries: [PAID_ENTRY, FREE_ENTRY],
       registry: registryWith([{ id: "anthropic", allowPaid: true, dailyRequestCap: 1 }]),
-      clients: { "openai-chat": client, "anthropic-messages": client },
+      clients: { "openai-chat": client, "anthropic-messages": client, "openai-responses": client },
       delay: async () => undefined,
     };
 
@@ -311,7 +311,7 @@ describe("review follow-ups", () => {
     const actual = await runChain({
       entries: [PAID_ENTRY, { ...PAID_ENTRY, model: "claude-haiku-5-5" }, FREE_ENTRY],
       registry: registryWith([{ id: "anthropic", allowPaid: true, dailyRequestCap: 1 }]),
-      clients: { "openai-chat": client, "anthropic-messages": client },
+      clients: { "openai-chat": client, "anthropic-messages": client, "openai-responses": client },
       usage: createUsageCounter(directory, () => NOW),
     });
 
@@ -327,7 +327,7 @@ describe("review follow-ups", () => {
     const shared = {
       entries: [FREE_ENTRY],
       registry: registryWith([{ id: "zai", dailyRequestCap: 1 }]),
-      clients: { "openai-chat": client, "anthropic-messages": client },
+      clients: { "openai-chat": client, "anthropic-messages": client, "openai-responses": client },
       usage,
     };
 
@@ -389,7 +389,7 @@ describe("review follow-ups", () => {
     const actual = await runChain({
       entries: [FREE_ENTRY],
       skipped,
-      clients: { "openai-chat": client, "anthropic-messages": client },
+      clients: { "openai-chat": client, "anthropic-messages": client, "openai-responses": client },
     });
     const problem = describeFallbackProblem(actual.failure as FallbackFailure);
 

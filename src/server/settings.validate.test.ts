@@ -162,7 +162,7 @@ describe("validateSections", () => {
     [
       { providers: [{ id: "zai", protocol: "openai" }] },
       "providers[0].protocol",
-      'found "openai", expected "openai-chat" or "anthropic-messages"',
+      'found "openai", expected "openai-chat", "openai-responses" or "anthropic-messages"',
     ],
     [
       { providers: [{ id: "zai", baseUrl: "api.z.ai" }] },

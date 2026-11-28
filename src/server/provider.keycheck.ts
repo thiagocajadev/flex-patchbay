@@ -25,6 +25,7 @@ type KeyProofRequest = {
 const CHAT_PATHS: Readonly<Record<UpstreamProtocol, string>> = {
   "openai-chat": "/chat/completions",
   "anthropic-messages": "/v1/messages",
+  "openai-responses": "/responses",
 };
 const KEY_REFUSED_STATUSES: ReadonlySet<number> = new Set([401, 403]);
 // why: an empty messages list fails validation, so the provider answers without running a model

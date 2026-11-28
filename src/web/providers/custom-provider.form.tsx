@@ -174,6 +174,7 @@ function CustomProviderFields({
               }
             >
               <option value="openai-chat">{text("providers.protocolOpenAi")}</option>
+              <option value="openai-responses">{text("providers.protocolOpenAiResponses")}</option>
               <option value="anthropic-messages">{text("providers.protocolAnthropic")}</option>
             </Select>,
           )}

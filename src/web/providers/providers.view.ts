@@ -58,6 +58,7 @@ const HTTP_URL = /^https?:\/\/\S+$/;
 const PROTOCOL_LABELS: Readonly<Record<UpstreamProtocol, TextKey>> = {
   "openai-chat": "providers.protocolOpenAi",
   "anthropic-messages": "providers.protocolAnthropic",
+  "openai-responses": "providers.protocolOpenAiResponses",
 };
 const CHECK_TONES: Readonly<Record<KeyStatus, "success" | "destructive" | "warning">> = {
   ok: "success",

@@ -99,7 +99,7 @@ describe("startFallback", () => {
       cooldowns: createCooldownTracker(() => NOW),
       transport: { fetch },
       signal: new AbortController().signal,
-      clients: { "openai-chat": client, "anthropic-messages": client },
+      clients: { "openai-chat": client, "anthropic-messages": client, "openai-responses": client },
       clock: () => NOW,
     });
 
@@ -136,7 +136,7 @@ describe("startFallback", () => {
       cooldowns: createCooldownTracker(() => NOW),
       transport: { fetch },
       signal: new AbortController().signal,
-      clients: { "openai-chat": client, "anthropic-messages": client },
+      clients: { "openai-chat": client, "anthropic-messages": client, "openai-responses": client },
       clock: () => NOW,
       onAttempt: (outcome) => outcomes.push(outcome),
     });
@@ -178,7 +178,7 @@ describe("startFallback", () => {
       cooldowns: createCooldownTracker(() => NOW),
       transport: { fetch },
       signal: new AbortController().signal,
-      clients: { "openai-chat": client, "anthropic-messages": client },
+      clients: { "openai-chat": client, "anthropic-messages": client, "openai-responses": client },
       clock: () => NOW,
     });
 
@@ -211,7 +211,7 @@ describe("startFallback", () => {
       cooldowns: createCooldownTracker(() => NOW),
       transport: { fetch },
       signal: new AbortController().signal,
-      clients: { "openai-chat": client, "anthropic-messages": client },
+      clients: { "openai-chat": client, "anthropic-messages": client, "openai-responses": client },
       clock: () => NOW,
     });
 
@@ -254,7 +254,7 @@ describe("startFallback", () => {
       cooldowns: createCooldownTracker(() => NOW),
       transport: { fetch },
       signal: new AbortController().signal,
-      clients: { "openai-chat": client, "anthropic-messages": client },
+      clients: { "openai-chat": client, "anthropic-messages": client, "openai-responses": client },
       clock: () => NOW,
     });
     const iterator = run.events[Symbol.asyncIterator]();
@@ -287,7 +287,7 @@ describe("startFallback", () => {
       cooldowns: createCooldownTracker(() => NOW),
       transport: { fetch },
       signal: new AbortController().signal,
-      clients: { "openai-chat": client, "anthropic-messages": client },
+      clients: { "openai-chat": client, "anthropic-messages": client, "openai-responses": client },
       clock: () => NOW,
       delay: async () => {},
     });
@@ -317,7 +317,7 @@ describe("startFallback", () => {
       cooldowns: createCooldownTracker(() => NOW),
       transport: { fetch },
       signal: controller.signal,
-      clients: { "openai-chat": client, "anthropic-messages": client },
+      clients: { "openai-chat": client, "anthropic-messages": client, "openai-responses": client },
     });
 
     const actual = await collectFallback(run);

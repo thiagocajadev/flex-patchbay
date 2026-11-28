@@ -1,4 +1,9 @@
-import type { ConversationResponse, StreamEvent, Usage } from "./conversation.contract.ts";
+import type {
+  ConversationResponse,
+  StreamEvent,
+  UpstreamProtocol,
+  Usage,
+} from "./conversation.contract.ts";
 import { sse } from "./inbound.contract.ts";
 
 type AnthropicStream = {
@@ -65,7 +70,7 @@ function formatAnthropicResponse(
 
 function createAnthropicStream(displayModel: string): AnthropicStream {
   const wireIndexes = new Map<number, number>();
-  let sourceProtocol: "openai-chat" | "anthropic-messages" | undefined;
+  let sourceProtocol: UpstreamProtocol | undefined;
   let inputUsage: Record<string, number> = { input_tokens: 0 };
   const state: AnthropicStream = {
     push: (event) => encodeEvent(event),

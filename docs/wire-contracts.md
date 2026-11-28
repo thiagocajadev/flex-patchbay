@@ -149,7 +149,7 @@ Sources:
 - **Output limit:** `max_tokens` on every preset. It is the one name NVIDIA and Mistral accept, and OpenRouter, Cerebras and Cloudflare GLM take it as an alias. Google's choice is **unverified**.
 - **Usage:** `stream_options: {include_usage: true}` on every preset except NVIDIA NIM, whose Ultra schema rejects unknown fields. Without usage the canonical counts are zero.
 - **Reasoning:** a canonical `effort` becomes top-level `reasoning_effort`, which every preset documents or accepts. `budgetTokens` has no portable field and is dropped.
-  - **OpenAI refuses tools on Chat Completions for both preset models** (seen 2026-11-28 through the proxy). `gpt-6.2-sol` and `gpt-6.2-astra` answer 400 "Function tools with reasoning_effort are not supported for <model> in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'." with an effort sent and with none sent, since the model's default effort counts. Sending `"none"` answers 400 "'reasoning_effort' does not support 'none' with this model. Supported values are: 'low', 'medium', 'high', and 'xhigh'." A request without tools answers. Agent turns on these models need the Responses API.
+  - **OpenAI refuses tools on Chat Completions for both preset models** (seen 2026-11-28 through the proxy). `gpt-6.2-sol` and `gpt-6.2-astra` answer 400 "Function tools with reasoning_effort are not supported for <model> in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'." with an effort sent and with none sent, since the model's default effort counts. Sending `"none"` answers 400 "'reasoning_effort' does not support 'none' with this model. Supported values are: 'low', 'medium', 'high', and 'xhigh'." A request without tools answers. Since 0.15.0 the `openai` preset speaks the Responses API instead (section "Upstream: OpenAI Responses" below).
 - **Reasoning in the stream:** the client reads `delta.reasoning_content`, `delta.reasoning`, and Mistral's `thinking` chunks inside an array `delta.content`.
 - **Tools:**
   - `tool_choice` is `auto`, `none`, `required` or `{type:"function", function:{name}}`; every documented preset accepts these.
@@ -197,6 +197,26 @@ The check runs no model where a list exists (fix of 2026-11-25):
 Measured on NVIDIA on 2026-11-25: an unknown model gets 404 with or without a key; for a listed model with an empty body, no key gets 401 "Unauthorized access", a wrong key 403 "Authorization failed", in 0.36 s; the developer's key passed the live Test.
 
 A custom provider whose `/models` answers 404 or 405 falls back to the 1-token completion.
+
+## Upstream: OpenAI Responses (0.15.0)
+
+The `openai` preset, and a custom provider set to `openai-responses`, post to `{baseUrl}/responses` (`upstream.responses.ts`, `upstream.responses.body.ts`). Azure OpenAI stays on Chat Completions: its `/responses` route is **unverified**. The shapes below follow the inbound side Codex uses (Codex CLI section above) and the errors OpenAI returned.
+
+- **Seen live** (2026-11-28, `gpt-6.2-sol`, effort `medium`): `response.created` with a `resp_` id, `response.output_item.added` with a `function_call` item, `response.function_call_arguments.delta` in six pieces, `response.output_text.delta`, and `response.completed` with usage. A `function_call` without `id` followed by its `function_call_output` was accepted on the next turn. The key Test passed through `/models`.
+- **Not seen live:** `response.reasoning_summary_text.delta` (no summary came on these short turns), `response.incomplete`, `response.failed` and the stream `error` event. Their handling follows the documented shapes and is covered by tests only.
+
+- **Request.** `model`, `instructions` (the top-level system), `input[]`, `tools` as `{type:"function", name, description, parameters, strict:false}`, `tool_choice` (`auto`, `none`, `required` or `{type:"function", name}`), `max_output_tokens`, `reasoning: {effort, summary:"auto"}` when an effort is asked, `stream: true`, `store: false`. No `stop`, `temperature` or `top_p`.
+  - Input items keep the order of the parts, an assistant turn's text and calls interleaved; empty text is left out. Messages `{role, content}` with `input_text`, `input_image {image_url}` or, for the assistant, `output_text`; `function_call {call_id, name, arguments}` with no `id`, so OpenAI asks for no reasoning item; `function_call_output {call_id, output}`, text only, `Error: ` before a failed result; images from a tool result go in a user item right after.
+  - A mid-conversation system message stays in place as a `role: "system"` item.
+  - Reasoning is not carried between turns: `store` is false and no `encrypted_content` is asked for, so each turn reasons afresh.
+- **Stream.** The client reads each event's `type`:
+  - `response.created` opens the message with `response.id`.
+  - `response.output_item.added` with a `function_call` item opens a tool call with its `call_id` and `name`; `response.function_call_arguments.delta` adds to it by `output_index`; when no delta came, `response.output_item.done` carries the whole `arguments`.
+  - `response.output_text.delta` is text; `response.reasoning_summary_text.delta` is reasoning with no signature. Codex and the collected answers keep it; Claude Code does not see it, since the Anthropic formatter drops reasoning from any non-Anthropic upstream (`inbound.anthropic.format.ts`), as it does for Chat Completions.
+  - `response.output_item.done` closes the parts of its `output_index`.
+  - `response.completed` ends the turn, `tool_use` when a call was made, with `usage.input_tokens`, `output_tokens`, `input_tokens_details.cached_tokens` and `output_tokens_details.reasoning_tokens`. `response.incomplete` ends it as `max_tokens` (`max_output_tokens`) or `refusal` (`content_filter`).
+  - `response.failed` and `error` fail the attempt: code `invalid_api_key` reads as 401, `rate_limit_exceeded` as 429, `insufficient_quota` as no credit, `invalid_prompt` and `context_length_exceeded` as 400, anything else as 500. A body that ends before `response.completed` fails as truncated.
+  - Other events, such as `response.in_progress` and the `content_part` events, change nothing.
 
 ## Ollama (local preset)
 

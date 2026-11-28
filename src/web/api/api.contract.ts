@@ -1,4 +1,4 @@
-type UpstreamProtocol = "anthropic-messages" | "openai-chat";
+type UpstreamProtocol = "anthropic-messages" | "openai-chat" | "openai-responses";
 
 type ProviderTier = "free" | "paid";
 

@@ -188,7 +188,7 @@ The proxy waits 60 seconds for the first byte (600 for a local provider such as 
 
 ## Protocols
 
-To use another harness, set its base URL to `http://127.0.0.1:4180/v1` (or `http://127.0.0.1:4180` for Anthropic clients) and paste the access token from **Harnesses** as its API key. Upstream, the proxy talks to any provider that speaks OpenAI Chat Completions or Anthropic Messages.
+To use another harness, set its base URL to `http://127.0.0.1:4180/v1` (or `http://127.0.0.1:4180` for Anthropic clients) and paste the access token from **Harnesses** as its API key. Upstream, the proxy talks to any provider that speaks OpenAI Chat Completions, the OpenAI Responses API or Anthropic Messages. The OpenAI preset uses the Responses API, since OpenAI's current models take tools with reasoning only there.
 
 <details>
 <summary>The paths the proxy answers, and which harness uses each</summary>

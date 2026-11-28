@@ -1,6 +1,6 @@
 type InboundProtocol = "anthropic-messages" | "openai-chat" | "openai-responses";
 
-type UpstreamProtocol = "anthropic-messages" | "openai-chat";
+type UpstreamProtocol = "anthropic-messages" | "openai-chat" | "openai-responses";
 
 type WireProtocol = InboundProtocol | UpstreamProtocol;
 

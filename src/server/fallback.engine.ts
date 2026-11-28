@@ -25,6 +25,7 @@ import type { ResolvedEntry } from "./route.resolve.ts";
 import { sendAnthropicMessages } from "./upstream.anthropic.ts";
 import type { UpstreamClient, UpstreamError, UpstreamTransport } from "./upstream.contract.ts";
 import { sendOpenAiChat } from "./upstream.openai.ts";
+import { sendOpenAiResponses } from "./upstream.responses.ts";
 import type { UsageCounter } from "./usage.counter.ts";
 
 type ChainOutcome = {
@@ -77,6 +78,7 @@ type CollectedFallback =
 const DEFAULT_CLIENTS: FallbackClients = {
   "anthropic-messages": sendAnthropicMessages,
   "openai-chat": sendOpenAiChat,
+  "openai-responses": sendOpenAiResponses,
 };
 
 function startFallback(context: FallbackContext): FallbackRun {
