@@ -186,10 +186,18 @@ describe("runService", () => {
     await settle();
     const actualRecord = await readPidRecord(directory);
 
-    const expectedOpened = [service.address, `${service.address}/#/status`];
+    const actualOpened = opened.map((target) => target.replace(/code=[\w-]+/, "code=<code>"));
+    const actualCodes = new Set(opened.map((target) => new URL(target).searchParams.get("code")));
+
+    const expectedOpened = [
+      `${service.address}/?code=<code>`,
+      `${service.address}/?code=<code>#/status`,
+    ];
+    const expectedCodeCount = 2;
     const expectedShown = ["off", "on"];
 
-    expect(opened).toEqual(expectedOpened);
+    expect(actualOpened).toEqual(expectedOpened);
+    expect(actualCodes.size).toBe(expectedCodeCount);
     expect(tray.shown).toEqual(expectedShown);
     expect(tray.isClosed).toBe(true);
     expect(stopped).toEqual([true]);

@@ -72,7 +72,9 @@ function createScenario(initial: Record<number, PortAnswer>) {
         }
       }
     },
-    openPage: (address) => scenario.opened.push(address),
+    openPage: async (address) => {
+      scenario.opened.push(address);
+    },
     autostart: OFF_AUTOSTART,
     log: createServiceLog({ directory, readSecrets: async () => [] }),
     pause: async () => undefined,
@@ -132,6 +134,50 @@ describe("startInBackground", () => {
 
     expect(actual.exitCode).toBe(1);
     expect(actual.text).toContain(expectedText);
+    expect(scenario.launched).toEqual([]);
+  });
+
+  it("refuses a port another user's flex-patchbay holds, and opens and stops nothing", async () => {
+    const { scenario, dependencies } = createScenario({ 4180: { kind: "foreign" } });
+
+    const actualStart = await startInBackground(4180, true, dependencies);
+    const actualForeground = await checkBeforeForeground(4180, dependencies);
+    const actualStatus = await printStatus(4180, dependencies);
+    const actualStop = await stopRunning(4180, dependencies);
+
+    const expectedRefusal = "does not accept this user's access token";
+    const expectedFix = "--port <number>";
+    const expectedStatus = "flex-patchbay is not running (another user's flex-patchbay";
+
+    expect(actualStart.exitCode).toBe(1);
+    expect(actualStart.text).toContain(expectedRefusal);
+    expect(actualStart.text).toContain(expectedFix);
+    expect(actualForeground?.exitCode).toBe(1);
+    expect(actualForeground?.text).toContain(expectedRefusal);
+    expect(actualStatus.text).toContain(expectedStatus);
+    expect(actualStop.exitCode).toBe(0);
+    expect(scenario.launched).toEqual([]);
+    expect(scenario.opened).toEqual([]);
+    expect(scenario.ended).toEqual([]);
+  });
+
+  it("keeps its record when the recorded port refuses this user's token, as with a locked keychain", async () => {
+    const { scenario, dependencies } = createScenario({ 4180: { kind: "foreign" } });
+    await writePidRecord(directory, {
+      pid: NEW_PID,
+      port: 4180,
+      version: "0.9.0",
+      mode: "service",
+      startedAt: "2026-11-26T10:00:00.000Z",
+    });
+
+    const actual = await startInBackground(4181, true, dependencies);
+    const actualRecord = await readPidRecord(directory);
+
+    const expectedText = "port 4180 on 127.0.0.1 is taken by a flex-patchbay";
+
+    expect(actual.text).toContain(expectedText);
+    expect(actualRecord?.pid).toBe(NEW_PID);
     expect(scenario.launched).toEqual([]);
   });
 

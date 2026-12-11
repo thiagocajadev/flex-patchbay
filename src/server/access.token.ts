@@ -46,6 +46,23 @@ async function ensureAccessToken(vault: SecretVault): Promise<SettingsResult<str
   return answer;
 }
 
+// why: the CLI reads the token the running proxy created and never creates one, so two processes cannot each write a different token
+async function readAccessToken(vault: SecretVault): Promise<SettingsResult<string | undefined>> {
+  const contents = await vault.read();
+
+  if (!contents.isOk) {
+    return contents;
+  }
+
+  const stored = contents.value.accessToken;
+  const found: SettingsResult<string | undefined> = {
+    isOk: true,
+    value: stored === "" ? undefined : stored,
+  };
+
+  return found;
+}
+
 function matchesToken(offered: string | undefined, token: string): boolean {
   if (offered === undefined) {
     return false;
@@ -60,4 +77,4 @@ function matchesToken(offered: string | undefined, token: string): boolean {
 }
 
 export type { TokenReader };
-export { createTokenReader, matchesToken };
+export { createTokenReader, matchesToken, readAccessToken };
