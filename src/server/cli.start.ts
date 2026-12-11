@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import os from "node:os";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { requestPageEntry } from "./access.client.ts";
 import {
@@ -12,7 +13,7 @@ import {
 import { readAccessToken } from "./access.token.ts";
 import { type Autostart, runCommand } from "./autostart.contract.ts";
 import { createAutostart } from "./autostart.select.ts";
-import { openBrowser } from "./browser.open.ts";
+import { openPageReporting } from "./browser.open.ts";
 import { type CliCommand, parseCliCommand, readPackageVersion } from "./cli.parse.ts";
 import {
   type CliReply,
@@ -53,6 +54,8 @@ const CLI_FILE = fileURLToPath(import.meta.url);
 const ICON_FOLDER = fileURLToPath(new URL("../../dist/web/icons/", import.meta.url));
 // why: Start with the system and the app shortcut ask the same question, so npm runs once per process
 const findInstall = rememberInstall(() => detectInstall(runCommand));
+const LAUNCH_FOLDER = "launch";
+const TRAY_ICON = "flex-patchbay.ico";
 const EXIT_OK = 0;
 const EXIT_FAILURE = 1;
 
@@ -175,9 +178,13 @@ async function runInProcess(place: CliPlace, start: InProcessStart): Promise<voi
     autostart: createSystemAutostart(place.port),
     shortcut: createSystemLauncher(place.port),
     log,
-    openPage: openPageInBrowser,
+    openPage: (target) => void openPageInBrowser(target, place.directory),
     onStopped: () => process.exit(EXIT_OK),
-    startTray: isService && process.platform === "win32" ? startTray : undefined,
+    startTray:
+      isService && process.platform === "win32"
+        ? (trayOptions) =>
+            startTray({ ...trayOptions, iconFile: path.join(ICON_FOLDER, TRAY_ICON) })
+        : undefined,
     pageAccess,
     relaunch: isService
       ? (port, sessions) => launchHiddenService(place.directory, port, composeHandoff(sessions))
@@ -208,7 +215,10 @@ async function runInProcess(place: CliPlace, start: InProcessStart): Promise<voi
   process.stdout.write(`${banner}\n`);
 
   if (shouldOpen) {
-    openPageInBrowser(composePageEntry(running.address, running.mintPageCode()));
+    await openPageInBrowser(
+      composePageEntry(running.address, running.mintPageCode()),
+      place.directory,
+    );
   }
 }
 
@@ -311,15 +321,20 @@ async function readVaultToken(directory: string): Promise<string | undefined> {
 async function openPageFromCli(address: string, directory: string): Promise<void> {
   const entry = await requestPageEntry(address, { readToken: () => readVaultToken(directory) });
 
-  openPageInBrowser(entry ?? address);
+  await openPageInBrowser(entry ?? address, directory);
 }
 
-function openPageInBrowser(target: string): void {
-  openBrowser(target, process.platform, (failed) => {
-    const isOneTime = new URL(failed).searchParams.has(CODE_PARAMETER);
-    const limit = isOneTime ? " The link works once, within 2 minutes." : "";
+// why: the redirect files that keep the one-time link off command lines live in this user's settings folder
+async function openPageInBrowser(target: string, directory: string): Promise<void> {
+  await openPageReporting(target, {
+    platform: process.platform,
+    launchFolder: path.join(directory, LAUNCH_FOLDER),
+    onFailure: (failed) => {
+      const isOneTime = new URL(failed).searchParams.has(CODE_PARAMETER);
+      const limit = isOneTime ? " The link works once, within 2 minutes." : "";
 
-    process.stdout.write(`Open ${failed} in your browser.${limit}\n`);
+      process.stdout.write(`Open ${failed} in your browser.${limit}\n`);
+    },
   });
 }
 

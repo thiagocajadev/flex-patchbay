@@ -52,7 +52,11 @@ type ServerFacts = {
   startedAt?: string;
   autostart?: AutostartState;
   shortcut?: AutostartState;
+  shortcutOffer?: "open" | "answered";
 };
+
+// why: the app shortcut also makes a desktop item, and a desktop it could not write comes back beside the saved state
+type ShortcutChange = AutostartState & { desktopFailure?: string };
 
 type KeyStatus = "missing" | "ok" | "rejected" | "unreachable" | "timeout" | "unverified";
 
@@ -177,6 +181,7 @@ export type {
   RouteSetting,
   ServerFacts,
   SettingsPage,
+  ShortcutChange,
   StatusPage,
   UpstreamProtocol,
   VariableStatus,

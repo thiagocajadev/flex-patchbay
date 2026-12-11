@@ -4,6 +4,7 @@ import type { Autostart, AutostartState } from "./autostart.contract.ts";
 import type { Launcher } from "./launcher.contract.ts";
 import type { ServiceMode } from "./service.pid.ts";
 import { readBody } from "./settings.api.ts";
+import type { ShortcutOfferStore } from "./shortcut.offer.ts";
 
 type ServerFacts = { version: string; address: string; settingsDirectory: string };
 
@@ -17,6 +18,7 @@ type ServiceControl = {
   restart?: () => void;
   shortcut?: Launcher;
   onShortcutChange?: (state: AutostartState) => void;
+  shortcutOffer?: ShortcutOfferStore;
 };
 
 type SystemSwitch = { target: Autostart; onChange: (state: AutostartState) => void };
@@ -26,6 +28,7 @@ type SwitchWording = { action: string; name: string; changeTitle: string };
 type ServiceApiDependencies = { server: ServerFacts; service?: ServiceControl };
 
 const ACTION_RESTART = "service.restart";
+const ACTION_OFFER = "shortcut.offer";
 const STATUS_ACCEPTED = 202;
 const AUTOSTART_WORDING: SwitchWording = {
   action: "autostart.save",
@@ -55,6 +58,7 @@ function createServiceApi(dependencies: ServiceApiDependencies): Hono {
   api.post("/api/shortcut", (context) =>
     saveSwitch(context, SHORTCUT_WORDING, findShortcut(dependencies.service)),
   );
+  api.post("/api/shortcut-offer", (context) => answerShortcutOffer(context, dependencies));
   api.post("/api/restart", (context) => restartProxy(context, dependencies));
 
   return api;
@@ -72,10 +76,50 @@ async function readServer(dependencies: ServiceApiDependencies): Promise<Respons
           startedAt: service.startedAt,
           autostart: await service.autostart.read(),
           ...(service.shortcut === undefined ? {} : { shortcut: await service.shortcut.read() }),
+          ...(service.shortcutOffer === undefined
+            ? {}
+            : { shortcutOffer: await service.shortcutOffer.read() }),
         };
   const response = composeSuccess("server.read", facts);
 
   return response;
+}
+
+// why: "Not now" on the page's first-run banner; the choice is kept so the banner never returns (SPEC 2)
+async function answerShortcutOffer(
+  context: Context,
+  dependencies: ServiceApiDependencies,
+): Promise<Response> {
+  const offer = dependencies.service?.shortcutOffer;
+
+  if (offer === undefined) {
+    const unmanaged = composeFailure(ACTION_OFFER, context.req.path, {
+      status: STATUS_UNAVAILABLE,
+      code: "UNAVAILABLE",
+      title: "The shortcut offer is not available",
+      detail: "this server was started without a service to manage",
+    });
+
+    return unmanaged;
+  }
+
+  const written = await offer.answer();
+
+  if (!written.isOk) {
+    const failed = composeFailure(ACTION_OFFER, context.req.path, {
+      status: STATUS_INTERNAL,
+      code: "INTERNAL",
+      title: "The answer was not saved",
+      detail: written.error.reason,
+      errors: [{ field: "choices.json", reason: written.error.reason, fix: written.error.fix }],
+    });
+
+    return failed;
+  }
+
+  const answered = composeSuccess(ACTION_OFFER, { shortcutOffer: "answered" });
+
+  return answered;
 }
 
 function restartProxy(context: Context, dependencies: ServiceApiDependencies): Response {
@@ -213,7 +257,11 @@ async function changeSwitch(
   }
 
   systemSwitch.onChange(changed.value);
-  const saved = composeSuccess(wording.action, changed.value);
+  const answer =
+    changed.desktopFailure === undefined
+      ? changed.value
+      : { ...changed.value, desktopFailure: changed.desktopFailure };
+  const saved = composeSuccess(wording.action, answer);
 
   return saved;
 }

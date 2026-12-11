@@ -380,3 +380,86 @@ describe("app shortcut routes", () => {
     expect(actualNoService.status).toBe(expectedStatus);
   });
 });
+
+describe("shortcut offer", () => {
+  function createOfferService(initial: "open" | "answered") {
+    let offer = initial;
+    const service: ServiceControl = {
+      ...createShortcutService(createFakeAutostart({ state: "off" })),
+      shortcutOffer: {
+        read: async () => offer,
+        answer: async () => {
+          offer = "answered";
+
+          return { isOk: true, value: undefined } as const;
+        },
+      },
+    };
+
+    return service;
+  }
+
+  it("reports the offer with the server facts, and Not now answers it for good", async () => {
+    const api = createServiceApi({ server: SERVER, service: createOfferService("open") });
+
+    const actualBefore = (await readEnvelope(await api.request("/api/server"))).data;
+    const answered = await api.request("/api/shortcut-offer", { method: "POST" });
+    const actualAfter = (await readEnvelope(await api.request("/api/server"))).data;
+
+    expect(actualBefore).toEqual(expect.objectContaining({ shortcutOffer: "open" }));
+    expect(answered.status).toBe(200);
+    expect(actualAfter).toEqual(expect.objectContaining({ shortcutOffer: "answered" }));
+  });
+
+  it("answers 500 when the answer cannot be saved, so the page does not claim it", async () => {
+    const service: ServiceControl = {
+      ...createShortcutService(createFakeAutostart({ state: "off" })),
+      shortcutOffer: {
+        read: async () => "open",
+        answer: async () => ({
+          isOk: false,
+          error: {
+            file: "choices.json",
+            reason: "the file cannot be written (EACCES)",
+            fix: "check the directory and its permissions",
+          },
+        }),
+      },
+    };
+    const api = createServiceApi({ server: SERVER, service });
+
+    const actual = await api.request("/api/shortcut-offer", { method: "POST" });
+
+    expect(actual.status).toBe(500);
+  });
+
+  it("answers 503 when no service keeps the offer", async () => {
+    const api = createServiceApi({ server: SERVER });
+
+    const actual = await api.request("/api/shortcut-offer", { method: "POST" });
+
+    expect(actual.status).toBe(503);
+  });
+
+  it("returns a desktop that could not be written with the saved state", async () => {
+    const shortcut: Autostart = {
+      read: async () => ({ state: "off" }),
+      enable: async () => ({
+        isOk: true,
+        value: { state: "on" },
+        desktopFailure: "the desktop shortcut could not be written (denied)",
+      }),
+      disable: async () => ({ isOk: true, value: { state: "off" } }),
+    };
+    const api = createServiceApi({ server: SERVER, service: createShortcutService(shortcut) });
+
+    const actual = (await readEnvelope(await api.request(postShortcut({ enabled: true })))).data;
+
+    const expected = {
+      state: "on",
+      desktopFailure: "the desktop shortcut could not be written (denied)",
+    };
+
+    expect(actual).toEqual(expected);
+  });
+});

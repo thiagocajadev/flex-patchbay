@@ -704,6 +704,68 @@ describe("access per OS user", () => {
     expect(settings.status).toBe(expectedStatus);
   });
 
+  it("lets in a top-level entry from the owner-only file:// redirect, through a same-origin hop", async () => {
+    const pageAccess = createPageAccess();
+    const app = createAppWith(pageAccess);
+    const navigation = {
+      "sec-fetch-site": "cross-site",
+      "sec-fetch-mode": "navigate",
+      "sec-fetch-dest": "document",
+    };
+
+    const entry = await app.request(
+      local(`/?code=${pageAccess.mintCode()}`, { headers: navigation }),
+    );
+    const cookie = readPageCookie(entry);
+    const actualHop = await entry.text();
+    const server = await app.request(local("/api/server", { headers: { cookie } }));
+
+    expect(entry.status).toBe(200);
+    expect(entry.headers.get("cache-control")).toBe("no-store");
+    expect(entry.headers.get("x-frame-options")).toBe("DENY");
+    expect(actualHop).toContain('location.replace("/" + location.hash)');
+    expect(cookie).toMatch(/^flex-patchbay-4180=/);
+    expect(server.status).toBe(200);
+  });
+
+  it("refuses every other request from another site, a guessed code included", async () => {
+    const pageAccess = createPageAccess();
+    const app = createAppWith(pageAccess);
+    const navigation = {
+      "sec-fetch-site": "cross-site",
+      "sec-fetch-mode": "navigate",
+      "sec-fetch-dest": "document",
+    };
+
+    const guessed = await app.request(local("/?code=guessed", { headers: navigation }));
+    const withoutCode = await app.request(local("/", { headers: navigation }));
+    const framed = await app.request(
+      local(`/?code=${pageAccess.mintCode()}`, {
+        headers: { ...navigation, "sec-fetch-dest": "iframe" },
+      }),
+    );
+    const fetched = await app.request(
+      local(`/?code=${pageAccess.mintCode()}`, {
+        headers: { ...navigation, "sec-fetch-mode": "cors", "sec-fetch-dest": "empty" },
+      }),
+    );
+    const api = await app.request(
+      local(`/api/settings?code=${pageAccess.mintCode()}`, { headers: navigation }),
+    );
+    const encoded = await app.request(
+      local(`/%61pi/settings?code=${pageAccess.mintCode()}`, { headers: navigation }),
+    );
+    const actualStatuses = [guessed, withoutCode, framed, fetched, api, encoded].map(
+      (answer) => answer.status,
+    );
+    const actualCookies = [guessed, framed, fetched].map((answer) =>
+      answer.headers.get("set-cookie"),
+    );
+
+    expect(actualStatuses).toEqual([403, 403, 403, 403, 403, 403]);
+    expect(actualCookies).toEqual([null, null, null]);
+  });
+
   it("refuses a code used twice or after it expires", async () => {
     let now = 0;
     const pageAccess = createPageAccess({ now: () => now });

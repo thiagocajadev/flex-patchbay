@@ -6,18 +6,25 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Added
 
+### Fixed
+
+## [0.17.0] - 2026-12-11
+
+### Added
+
 - Restart the proxy from the Windows tray (**Restart**) or from the **Proxy** card on **Status**, without a terminal. The running proxy frees its port, starts a new one from the installed files, so a new version or a rebuilt `npm link` checkout loads, and ends once the new one answers. When the new one fails, the old one takes the port back and keeps running. A proxy started with `--foreground` keeps restarting with Ctrl+C. The page asks before it restarts, waits for the new process, then reloads, still signed in: the old proxy hands its page sessions to the new one over the IPC channel between the two processes.
 - Saving a provider's key, removing it, or changing the provider ends that provider's cooldowns, so a fixed key or model is tried on the next request instead of after a rest of up to a day. Each cooldown on **Status** has a button that ends it.
 - NVIDIA Nemotron 3.5 Super VL and Lightning are now the preferred NVIDIA models. The NIM preset tries `nvidia/nemotron-3.5-super-vl-120b-a12b` first, then 3 Ultra, then `nvidia/nemotron-3.5-lightning-30b-a3b`, ahead of Kimi, MiniMax and Bolt; OpenRouter offers the free copies of the same three in that order. NVIDIA reports Super VL above 3 Ultra on SWE-bench Pro, and it answered an agent-sized tool call in 1.3 s against Ultra's 2.4 s. The three examples use Super VL, and the Claude Code example falls back to Lightning instead of Bolt. A model list you saved for NIM or OpenRouter keeps its own order. Nemotron 4 is announced for 2027 and is not available yet.
 - An app shortcut, so flex-patchbay is found in system search like any app. `flex-patchbay shortcut on`, or the new **App shortcut** switch on **Status**, adds `flex-patchbay.lnk` with the flex-patchbay icon to the Windows Start menu (per user, no admin, no console window), an app to `~/Applications` on macOS, or a desktop entry and its icon to the app menu on Linux. A click starts the proxy in the background when it is not running and opens the settings page. `shortcut off` removes everything it wrote, and `flex-patchbay status` shows the state. It needs a global install, like Start with the system, and nothing is written at install time. Tried on Windows 11; the macOS and Linux files follow each system's documentation.
+- The app shortcut also goes on the desktop, so flex-patchbay opens with a double-click and nobody has to remember a command. `shortcut on` and the **App shortcut** switch write it beside the Start menu one on Windows (in the Desktop folder Windows names, a OneDrive Desktop included) and beside the app menu entry on Linux (the folder `xdg-user-dir DESKTOP` names, marked trusted where `gio` is present); `shortcut off` removes both. A desktop that cannot be written keeps the other shortcut and says what failed. macOS keeps Applications only.
+- The first time the settings page opens on a global install, it offers **Create shortcuts** or **Not now**. The answer is kept per user in `choices.json` in the settings folder, so the offer never returns; a shortcut switched on or off from **Status** or the command line answers it too. Nothing is created at install time.
+- The shortcut, the tray's **Open settings** and `flex-patchbay` open the page signed in, in a window of its own with no address bar, when the default browser is Chrome, Edge, Brave or Vivaldi; other browsers get a tab, as before. When the installed page lands on the sign-in screen, it says to come back through the shortcut or the tray.
+- The Windows tray shows the flex-patchbay app icon instead of the old drawn mark.
 - The settings page can be installed as an app from Chrome or Edge, with its own window and icon. When the proxy is not running, the installed page shows how to start it instead of a connection error; its service worker stores only that page, never a setting, key or proxy answer.
 
 ### Fixed
 
-## [0.16.1] - 2026-12-11
-
-### Fixed
-
+- The one-time link that opens the settings page no longer appears in any process's command line, where another user of the computer could read it (`/proc`, `ps`). It goes into an owner-only file in the settings folder (`launch/`), the browser opens that file, and the file sends it on; leftover files older than the link's 2 minutes are swept on the next open. The proxy accepts that one entry from the file, a top-level page visit with a valid link, and still refuses every other request from another site, a guessed link included.
 - The settings page now opens only from `flex-patchbay` or the tray's **Open settings**, and an address typed by hand or a bookmark shows how to get in. Before, any program on the computer that reached `127.0.0.1:4180`, another Windows account, WSL or a container included, could read the access token from `/api/session`. With it, that program could use the saved keys through the proxy, change the settings, and even point a provider at another host to receive its key. Now no route hands out the token. The command line reads it from your own encrypted vault, which only your user can open, and sends it only to a proxy that first proves it holds the same token, so a program another user starts on the port first never receives it. The page gets a link that works once and within 2 minutes, which the proxy turns into an HttpOnly, SameSite=Strict cookie that lasts until the proxy stops, 12 hours unused or 7 days. Harnesses keep working with the files Connect already wrote, and `flex-patchbay` still recognizes and restarts a proxy from 0.16.0. A port held by another user's flex-patchbay now reads as that, with a fix, instead of as this user's proxy. A program that runs as your own user can still open your vault.
 
 ## [0.16.0] - 2026-11-28

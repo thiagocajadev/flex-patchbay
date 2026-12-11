@@ -2,12 +2,13 @@ import { useState } from "react";
 import type {
   ApiProblem,
   ApiResult,
-  AutostartState,
   ServerFacts,
+  ShortcutChange,
   StatusPage,
 } from "@/api/api.contract.ts";
 import { useAction, useApi } from "@/api/api.hooks.ts";
 import { settingsApi } from "@/api/settings.service.ts";
+import { Alert } from "@/components/ui/alert.tsx";
 import { Badge } from "@/components/ui/badge.tsx";
 import { Card } from "@/components/ui/card.tsx";
 import { Switch } from "@/components/ui/switch.tsx";
@@ -98,6 +99,7 @@ function ServiceSection() {
   const [failure, setFailure] = useState<
     { entry: "autostart" | "shortcut"; problem: ApiProblem } | undefined
   >(undefined);
+  const [desktopFailure, setDesktopFailure] = useState<string | undefined>(undefined);
   const facts = server.data;
 
   if (facts === undefined) {
@@ -113,7 +115,7 @@ function ServiceSection() {
 
   const switchEntry = async (
     entry: "autostart" | "shortcut",
-    change: Promise<ApiResult<AutostartState>>,
+    change: Promise<ApiResult<ShortcutChange>>,
   ) => {
     const result = await change;
 
@@ -122,7 +124,12 @@ function ServiceSection() {
       return;
     }
 
-    const saved: ServerFacts = { ...facts, [entry]: result.value };
+    const { desktopFailure: failedDesktop, ...state } = result.value;
+    const saved: ServerFacts = { ...facts, [entry]: state };
+
+    if (entry === "shortcut") {
+      setDesktopFailure(failedDesktop);
+    }
 
     server.replace(saved);
     // why: a save clears only its own row's error, so the other switch's failure stays on screen
@@ -169,6 +176,11 @@ function ServiceSection() {
       </Card>
       {failure === undefined ? null : (
         <ProblemAlert problem={failure.problem} title={text("state.saveFailed")} />
+      )}
+      {desktopFailure === undefined ? null : (
+        <Alert tone="warning" title={text("shortcut.desktopFailed")}>
+          <p>{desktopFailure}</p>
+        </Alert>
       )}
     </section>
   );

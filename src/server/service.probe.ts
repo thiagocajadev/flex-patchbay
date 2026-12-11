@@ -96,7 +96,7 @@ async function establishTrust(base: string, options: ProbeOptions): Promise<Trus
   return trust;
 }
 
-// why: a proxy before 0.16.1 has no identity route and still hands out its token, so the CLI reads that token and compares it with its own instead of sending its own; a version restart keeps working
+// why: a proxy before 0.17.0 has no identity route and still hands out its token, so the CLI reads that token and compares it with its own instead of sending its own; a version restart keeps working
 async function trustLegacyProxy(
   refusal: unknown,
   base: string,

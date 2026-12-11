@@ -1,3 +1,13 @@
+import { quotePowerShell } from "./launcher.windows.ts";
+
+// why: the tray shows the app's own icon, the one on the shortcuts and the app window; the drawn mark stays as the fallback when the file is missing
+function composeTrayScript(iconFile: string | undefined): string {
+  const iconLine = `$iconFile = ${quotePowerShell(iconFile ?? "")}`;
+  const script = `${iconLine}\n${TRAY_SCRIPT}`;
+
+  return script;
+}
+
 // why: the tray is a PowerShell script so Windows needs no new dependency (SPEC 4A); it speaks plain lines over stdin and stdout, so it never holds the access token, and it leaves when stdin closes, so it never outlives the service
 const TRAY_SCRIPT = `
 $ErrorActionPreference = 'Stop'
@@ -17,6 +27,12 @@ function Send-TrayLine([string]$line) {
 }
 
 function New-TrayIcon {
+  if ($iconFile -ne '' -and (Test-Path -LiteralPath $iconFile)) {
+    try {
+      return New-Object System.Drawing.Icon($iconFile, [System.Windows.Forms.SystemInformation]::SmallIconSize)
+    } catch {
+    }
+  }
   $bitmap = New-Object System.Drawing.Bitmap 16, 16
   $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
   $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
@@ -91,4 +107,4 @@ Send-TrayLine 'ready'
 [System.Windows.Forms.Application]::Run()
 `;
 
-export { TRAY_SCRIPT };
+export { composeTrayScript, TRAY_SCRIPT };

@@ -1,5 +1,6 @@
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { setCookie } from "hono/cookie";
+import { ALLOWED_FETCH_SITES, refuseCrossSitePage } from "./access.guard.ts";
 import {
   CODE_LIFETIME_MS,
   CODE_PARAMETER,
@@ -21,6 +22,15 @@ const MS_PER_SECOND = 1000;
 const CODE_LIFETIME_SECONDS = CODE_LIFETIME_MS / MS_PER_SECOND;
 // why: the page is one document with hash screens, so its root is the only place to send it; a path such as //evil.example would redirect off this machine
 const PAGE_ROOT = "/";
+// why: a redirect keeps a chain cross-site, where the SameSite=Strict cookie is not sent and the guard refuses the page; a hop from this origin's own document makes the next load same-origin, and keeps a hash screen such as #/status
+const SAME_ORIGIN_HOP = [
+  "<!doctype html>",
+  '<html lang="en">',
+  '<head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>flex-patchbay</title></head>',
+  `<body><script>location.replace("${PAGE_ROOT}" + location.hash)</script></body>`,
+  "</html>",
+  "",
+].join("\n");
 
 // why: the CLI holds the token from the user's vault and trades it here for a code it can put in the address it opens
 function createAccessApi(place: AccessApiPlace): Hono {
@@ -88,15 +98,24 @@ function createPageEntry(place: PagePlace): MiddlewareHandler {
     }
 
     const sessionId = place.pageAccess.redeemCode(code);
+    const fetchSite = context.req.header("sec-fetch-site");
+    const isCrossSite = fetchSite !== undefined && !ALLOWED_FETCH_SITES.has(fetchSite);
+
+    // why: another site cannot hold a valid code, so a cross-site entry without one is refused as the guard refuses any other cross-site request
+    if (isCrossSite && sessionId === undefined) {
+      return refuseCrossSitePage(path);
+    }
 
     if (sessionId !== undefined) {
       setCookie(context, cookieName, sessionId, { httpOnly: true, sameSite: "Strict", path: "/" });
     }
 
     context.header("cache-control", "no-store");
-    const redirected = context.redirect(PAGE_ROOT, STATUS_SEE_OTHER);
+    const answer = isCrossSite
+      ? context.html(SAME_ORIGIN_HOP)
+      : context.redirect(PAGE_ROOT, STATUS_SEE_OTHER);
 
-    return redirected;
+    return answer;
   };
 
   return entry;

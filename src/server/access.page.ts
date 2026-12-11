@@ -21,6 +21,8 @@ const CODE_LIFETIME_MS = 120_000;
 const SESSION_IDLE_MS = 12 * 60 * 60 * 1000;
 const SESSION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 const CODE_PARAMETER = "code";
+// why: a page whose service worker is installed forwards its navigations with Sec-Fetch-Dest empty; only a browser navigation carries Sec-Fetch-Mode navigate
+const NAVIGATION_DESTINATIONS: ReadonlySet<string> = new Set(["document", "empty"]);
 const COOKIE_PREFIX = "flex-patchbay-";
 
 // why: the page proves it was opened by this user's CLI or tray, which alone can mint a code; codes and sessions live in this process only, so a restart ends them (fix SPEC Q2)
@@ -150,6 +152,24 @@ function composePageCookieName(address: string): string {
   return name;
 }
 
+// why: the CLI opens the page through an owner-only file:// redirect so the code stays off command lines, and a browser marks that navigation cross-site; only this shape (a top-level GET of a page with a code) may come from another site, and the page entry refuses it unless the code is valid
+function isPageEntryNavigation(request: Request): boolean {
+  const url = new URL(request.url);
+  // why: Hono routes on the decoded path, so an encoded one (/%61pi/...) could pass as a page here and reach /api; page paths never need encoding
+  const isPagePath =
+    !url.pathname.includes("%") &&
+    !url.pathname.startsWith("/api/") &&
+    !url.pathname.startsWith("/v1/");
+  const isEntry =
+    request.method === "GET" &&
+    isPagePath &&
+    url.searchParams.has(CODE_PARAMETER) &&
+    request.headers.get("sec-fetch-mode") === "navigate" &&
+    NAVIGATION_DESTINATIONS.has(request.headers.get("sec-fetch-dest") ?? "");
+
+  return isEntry;
+}
+
 // why: the code rides in the query, so the server redeems it before any script runs; the URL keeps a hash screen such as #/status after it
 function composePageEntry(address: string, code: string): string {
   const entry = new URL(address);
@@ -167,4 +187,5 @@ export {
   composePageCookieName,
   composePageEntry,
   createPageAccess,
+  isPageEntryNavigation,
 };

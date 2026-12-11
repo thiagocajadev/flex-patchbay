@@ -29,7 +29,10 @@ const TEXT_PT_BR: Record<TextKey, string> = {
   "entry.tray":
     "No Windows, você também pode escolher Open settings no ícone do flex-patchbay na área de notificação.",
   "entry.shortcut":
-    "Se você criou o atalho do app (flex-patchbay shortcut on), abrir o flex-patchbay pelo menu Iniciar, por Aplicativos ou pelo menu de apps faz o mesmo.",
+    "Se você criou os atalhos do app (flex-patchbay shortcut on), abrir o flex-patchbay pela área de trabalho, pelo menu Iniciar, por Aplicativos ou pelo menu de apps faz o mesmo.",
+  "entry.installedTitle": "Abra o flex-patchbay pelo atalho",
+  "entry.installed":
+    "Este app instalado abre sem acesso depois que o flex-patchbay inicia de novo. Feche-o e abra o flex-patchbay pelo atalho na área de trabalho ou no menu Iniciar, ou escolha Open settings no ícone da área de notificação: a página abre com acesso, numa janela própria.",
   "providers.title": "Provedores",
   "providers.description":
     "Cole uma chave, teste e salve. As chaves salvas ficam cifradas em {folder}, com a chave guardada no chaveiro do sistema, e no máximo os quatro últimos caracteres aparecem de novo.",
@@ -258,11 +261,25 @@ const TEXT_PT_BR: Record<TextKey, string> = {
   "status.autostartUnknown": "Esta versão do proxy não inicia com o sistema.",
   "status.shortcut": "Atalho do app",
   "status.shortcutHintWindows":
-    "Coloca o flex-patchbay no menu Iniciar, para a busca do Windows encontrar.",
+    "Coloca o flex-patchbay no menu Iniciar e na área de trabalho, para a busca do Windows encontrar.",
   "status.shortcutHintMac": "Coloca o flex-patchbay em Aplicativos, para o Spotlight encontrar.",
-  "status.shortcutHintLinux": "Coloca o flex-patchbay no menu de aplicativos.",
+  "status.shortcutHintLinux":
+    "Coloca o flex-patchbay no menu de aplicativos e na área de trabalho.",
   "status.shortcutHintOther": "Coloca o flex-patchbay na lista de apps do sistema.",
   "status.shortcutUnknown": "Esta versão do proxy não cria atalho do app.",
+  "shortcut.desktopFailed": "O atalho da área de trabalho não mudou",
+  "offer.title": "Abra o flex-patchbay sem terminal",
+  "offer.detailWindows":
+    "Crie atalhos no menu Iniciar e na área de trabalho. Eles iniciam o flex-patchbay e abrem esta página com acesso, numa janela própria quando o navegador é Chrome, Edge, Brave ou Vivaldi.",
+  "offer.detailMac":
+    "Coloque o flex-patchbay em Aplicativos. Ele inicia o flex-patchbay e abre esta página com acesso.",
+  "offer.detailLinux":
+    "Crie atalhos no menu de aplicativos e na área de trabalho. Eles iniciam o flex-patchbay e abrem esta página com acesso.",
+  "offer.detailOther":
+    "Coloque o flex-patchbay na lista de apps do sistema. Ele inicia o flex-patchbay e abre esta página com acesso.",
+  "offer.create": "Criar atalhos",
+  "offer.later": "Agora não",
+  "offer.close": "Fechar",
   "status.stopHint": "Para parar o proxy, rode",
   "status.restart": "Reiniciar",
   "status.restartHint":

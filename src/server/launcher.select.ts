@@ -39,7 +39,7 @@ function selectPlatformLauncher(
   }
 
   if (options.platform === "darwin" || options.platform === "linux") {
-    const unix = createUnixLauncher({ ...options, platform: options.platform });
+    const unix = createUnixLauncher({ ...options, platform: options.platform, runner });
 
     return unix;
   }

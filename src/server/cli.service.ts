@@ -15,6 +15,7 @@ import {
 import type { ServiceLogEvent } from "./service.log.ts";
 import { logFilePath } from "./service.log.ts";
 import type { RunningFacts } from "./service.probe.ts";
+import { createShortcutOfferStore } from "./shortcut.offer.ts";
 
 type SystemEntry = "autostart" | "shortcut";
 
@@ -249,13 +250,19 @@ async function switchSystemEntry(
     return failed;
   }
 
+  // why: a shortcut switched from the CLI answers the page's first-run offer too, so the banner does not ask again
+  if (entry === "shortcut") {
+    await createShortcutOfferStore(dependencies.settingsDirectory).answer();
+  }
+
   await dependencies.log.write(
     event,
     `${label.toLowerCase()} is now ${changed.value.state} (from the CLI)`,
   );
+  const note = changed.desktopFailure === undefined ? "" : `\nNote: ${changed.desktopFailure}.`;
   const reply: CliReply = {
     exitCode: EXIT_OK,
-    text: `${label}: ${describeAutostart(changed.value)}`,
+    text: `${label}: ${describeAutostart(changed.value)}${note}`,
   };
 
   return reply;

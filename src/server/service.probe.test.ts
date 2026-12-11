@@ -182,7 +182,7 @@ describe("probePort", () => {
     expect(sent).toEqual(expectedSent);
   });
 
-  it("recognizes a proxy before 0.16.1 by the token it hands out, without sending its own", async () => {
+  it("recognizes a proxy before 0.17.0 by the token it hands out, without sending its own", async () => {
     const asked: { path: string; sentToken: string | null }[] = [];
     const legacyProxy = (handedToken: string): typeof fetch =>
       (async (input, init) => {

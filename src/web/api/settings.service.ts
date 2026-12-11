@@ -13,6 +13,7 @@ import type {
   RouteSetting,
   ServerFacts,
   SettingsPage,
+  ShortcutChange,
   StatusPage,
 } from "./api.contract.ts";
 
@@ -20,7 +21,8 @@ type SettingsApi = {
   fetchServer: () => Promise<ApiResult<ServerFacts>>;
   setAutostart: (enabled: boolean) => Promise<ApiResult<AutostartState>>;
   restartProxy: () => Promise<ApiResult<RestartAccepted>>;
-  setShortcut: (enabled: boolean) => Promise<ApiResult<AutostartState>>;
+  setShortcut: (enabled: boolean) => Promise<ApiResult<ShortcutChange>>;
+  answerShortcutOffer: () => Promise<ApiResult<{ shortcutOffer: "answered" }>>;
   fetchSettings: () => Promise<ApiResult<SettingsPage>>;
   saveKey: (name: string, value: string) => Promise<ApiResult<SettingsPage>>;
   removeKey: (name: string) => Promise<ApiResult<SettingsPage>>;
@@ -51,6 +53,7 @@ function createSettingsApi(client: ApiClient = createApiClient()): SettingsApi {
     setAutostart: (enabled) => client("POST", "/api/autostart", { enabled }),
     restartProxy: () => client("POST", "/api/restart"),
     setShortcut: (enabled) => client("POST", "/api/shortcut", { enabled }),
+    answerShortcutOffer: () => client("POST", "/api/shortcut-offer"),
     fetchSettings: () => client("GET", "/api/settings"),
     saveKey: (name, value) => client("PUT", `/api/keys/${encodeURIComponent(name)}`, { value }),
     removeKey: (name) => client("DELETE", `/api/keys/${encodeURIComponent(name)}`),

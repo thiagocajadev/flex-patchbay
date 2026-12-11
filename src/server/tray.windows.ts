@@ -3,7 +3,7 @@ import path from "node:path";
 import readline from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import type { AutostartState } from "./autostart.contract.ts";
-import { TRAY_SCRIPT } from "./tray.script.ts";
+import { composeTrayScript } from "./tray.script.ts";
 
 type TrayCommand =
   | "open"
@@ -28,6 +28,7 @@ type TrayOptions = {
   onFailure: (reason: string) => void;
   spawnTray?: TraySpawner;
   systemRoot?: string;
+  iconFile?: string;
 };
 
 type Tray = {
@@ -59,7 +60,7 @@ function startTray(options: TrayOptions): Tray {
     "v1.0",
     "powershell.exe",
   );
-  const child = (options.spawnTray ?? spawnHidden)(powershell, composeTrayArgs());
+  const child = (options.spawnTray ?? spawnHidden)(powershell, composeTrayArgs(options.iconFile));
   let isClosed = false;
 
   child.once("error", (error) => options.onFailure(`the tray could not start (${String(error)})`));
@@ -91,8 +92,8 @@ function startTray(options: TrayOptions): Tray {
 }
 
 // why: -EncodedCommand carries the script without a file on disk, and -Sta gives Windows Forms the thread model it needs
-function composeTrayArgs(): string[] {
-  const encoded = Buffer.from(TRAY_SCRIPT, "utf16le").toString("base64");
+function composeTrayArgs(iconFile?: string): string[] {
+  const encoded = Buffer.from(composeTrayScript(iconFile), "utf16le").toString("base64");
   const args = [
     "-NoProfile",
     "-NonInteractive",

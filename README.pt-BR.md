@@ -134,24 +134,24 @@ As entradas de macOS e Linux seguem o que a documentação de cada sistema descr
 </details>
 
 <details>
-<summary><strong>Atalho do app</strong>: ache o flex-patchbay na busca do sistema</summary>
+<summary><strong>Atalho do app</strong>: abra o flex-patchbay pela área de trabalho ou pela busca do sistema</summary>
 
-Com a instalação global, coloque o flex-patchbay na lista de apps do sistema, para abrir como qualquer outro app: digite o nome na busca do Windows, no Spotlight ou no menu de aplicativos e clique no ícone. Ligue pela linha de comando ou pelo botão **Atalho do app** na tela **Status**:
+Com a instalação global, coloque o flex-patchbay na área de trabalho e na lista de apps do sistema, para abrir como qualquer outro app: clique duas vezes no ícone da área de trabalho, ou digite o nome na busca do Windows, no Spotlight ou no menu de aplicativos. Na primeira vez que a página de configuração abre numa instalação global, ela oferece isso num clique (**Criar atalhos** ou **Agora não**, perguntado uma vez só). Ligue depois pela linha de comando ou pelo botão **Atalho do app** na tela **Status**:
 
 ```sh
 npm i -g flex-patchbay
 flex-patchbay shortcut on    # shortcut off remove tudo o que ele gravou
 ```
 
-O atalho roda `flex-patchbay`: sobe o proxy em segundo plano quando ele não está rodando e abre a página de configuração. Precisa de instalação global pelo mesmo motivo do Iniciar com o sistema. Nada é gravado na instalação; só o `shortcut on` grava.
+O atalho roda `flex-patchbay`: sobe o proxy em segundo plano quando ele não está rodando e abre a página de configuração com acesso. Quando o navegador padrão é Chrome, Edge, Brave ou Vivaldi, a página abre numa janela própria, sem barra de endereço; com outro navegador, abre numa aba. O **Open settings** da bandeja e o comando `flex-patchbay` abrem do mesmo jeito. Precisa de instalação global pelo mesmo motivo do Iniciar com o sistema. Nada é gravado na instalação; só o `shortcut on` grava.
 
 | Sistema | O que `shortcut on` grava |
 | :-- | :-- |
-| Windows | `flex-patchbay.lnk` em `%APPDATA%\Microsoft\Windows\Start Menu\Programs`, sem direitos de administrador. Ele roda o Node pelo `conhost.exe --headless`, então nenhuma janela abre, e mostra o ícone do flex-patchbay |
+| Windows | `flex-patchbay.lnk` em `%APPDATA%\Microsoft\Windows\Start Menu\Programs` e na sua área de trabalho (a pasta que o Windows indica, OneDrive incluído), sem direitos de administrador. Ele roda o Node pelo `conhost.exe --headless`, então nenhuma janela abre, e mostra o ícone do flex-patchbay |
 | macOS | Um app, `~/Applications/flex-patchbay.app`, com o ícone do flex-patchbay |
-| Linux | `~/.local/share/applications/flex-patchbay.desktop` (ou dentro de `XDG_DATA_HOME`), e o ícone em `icons/hicolor` ali |
+| Linux | `~/.local/share/applications/flex-patchbay.desktop` (ou dentro de `XDG_DATA_HOME`), e o ícone em `icons/hicolor` ali, mais uma cópia na área de trabalho que o `xdg-user-dir DESKTOP` indica (senão `~/Desktop`), marcada como confiável onde existe `gio` |
 
-Rode `shortcut on` de novo depois de mudar a `--port` ou trocar o Node de lugar. Como no Iniciar com o sistema, até agora só o atalho do Windows foi testado numa máquina de verdade.
+Uma área de trabalho que não aceita o atalho mantém o do menu Iniciar ou do menu de apps, e o comando ou a página diz o que falhou. Rode `shortcut on` de novo depois de mudar a `--port` ou trocar o Node de lugar. Como no Iniciar com o sistema, até agora só o atalho do Windows foi testado numa máquina de verdade.
 
 </details>
 
@@ -161,6 +161,7 @@ Rode `shortcut on` de novo depois de mudar a `--port` ou trocar o Node de lugar.
 O Chrome e o Edge oferecem instalar a página de configuração (o ícone de instalar na barra de endereço, ou **Instalar flex-patchbay** no menu). Ela passa a abrir na própria janela, com ícone próprio na barra de tarefas e no menu Iniciar ou no Launchpad.
 
 - A página instalada mostra a configuração enquanto o proxy roda. Quando o proxy não está rodando, ela mostra como subi-lo, em vez de um erro de conexão. Ela não sobe o proxy sozinha; use o atalho do app ou `flex-patchbay`.
+- A página instalada abre sem acesso, então depois que o proxy sobe de novo ela mostra como entrar. O atalho do app e a bandeja abrem a página com acesso, numa janela própria com um navegador Chromium, e por isso são o melhor caminho de volta.
 - Ela guarda só essa página offline. Nenhuma configuração, chave ou resposta do proxy fica em cache.
 - O app pertence ao endereço, com a porta: um proxy subido com outra `--port` é outro app.
 
@@ -185,7 +186,7 @@ O Chrome e o Edge oferecem instalar a página de configuração (o ícone de ins
 | `status` | Mostra se o proxy roda, onde, desde quando, se inicia com o sistema e se o atalho do app está ligado |
 | `stop` | Para o proxy |
 | `autostart on`, `autostart off` | Sobe o proxy quando você entra no sistema, ou deixa de subir. Precisa de instalação global |
-| `shortcut on`, `shortcut off` | Coloca o flex-patchbay no menu Iniciar, em Aplicativos ou no menu de apps, para a busca do sistema achar, ou remove. Precisa de instalação global |
+| `shortcut on`, `shortcut off` | Coloca o flex-patchbay na área de trabalho e no menu Iniciar, em Aplicativos ou no menu de apps, para a busca do sistema achar, ou remove. Precisa de instalação global |
 | `--port <número>` | Escuta em outra porta de `127.0.0.1`. O padrão é `4180`, ou o valor de `FLEX_PATCHBAY_PORT` |
 | `--no-open` | Sobe sem abrir a página de configuração |
 | `--foreground` | Roda o proxy neste terminal até o Ctrl+C, como as versões antes da 0.9.0 |

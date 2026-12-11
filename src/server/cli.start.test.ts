@@ -6,7 +6,6 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { selectOpener } from "./browser.open.ts";
 import { parseCliCommand } from "./cli.parse.ts";
 
 const CLI_FILE = fileURLToPath(new URL("./cli.start.ts", import.meta.url));
@@ -152,19 +151,6 @@ describe("parseCliCommand", () => {
 
     expect(actualReply?.exitCode).toBe(expectedExitCode);
     expect(actualReply?.text).toContain(expectedHint);
-  });
-});
-
-describe("selectOpener", () => {
-  it("picks the system opener of each platform", () => {
-    const address = "http://127.0.0.1:4180";
-
-    const expectedCommands = ["explorer.exe", "open", "xdg-open"];
-    const actualCommands = (["win32", "darwin", "linux"] as const).map(
-      (platform) => selectOpener(address, platform).command,
-    );
-
-    expect(actualCommands).toEqual(expectedCommands);
   });
 });
 

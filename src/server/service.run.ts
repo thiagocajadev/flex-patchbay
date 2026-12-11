@@ -12,6 +12,7 @@ import type { LaunchResult } from "./service.launch.ts";
 import type { ServiceLog } from "./service.log.ts";
 import { removePidRecord, type ServiceMode, writePidRecord } from "./service.pid.ts";
 import { type RestartPlace, restartWhenRunning, type ServiceState } from "./service.restart.ts";
+import { createShortcutOfferStore } from "./shortcut.offer.ts";
 import type { Tray, TrayCommand } from "./tray.windows.ts";
 
 type TrayStarter = (options: {
@@ -63,6 +64,7 @@ async function runService(options: ServiceRunOptions): Promise<RunningService> {
   const state: ServiceState = { isRestarting: false, isStopping: false };
   const pageAccess = options.pageAccess ?? createPageAccess();
   let context: ServiceContext | undefined;
+  const shortcutOffer = createShortcutOfferStore(options.settingsDirectory);
   const canRestart = options.mode === "service" && options.relaunch !== undefined;
   const service: ServiceControl = {
     pid: options.pid,
@@ -76,8 +78,10 @@ async function runService(options: ServiceRunOptions): Promise<RunningService> {
     restart: canRestart ? () => void restartWhenReady(context) : undefined,
     shortcut: options.shortcut,
     onShortcutChange: (state) => {
+      void shortcutOffer.answer();
       void options.log.write("shortcut.change", `the app shortcut is now ${state.state}`);
     },
+    shortcutOffer,
   };
   const listening = await listenService(options, { service, pageAccess, port: options.port });
 

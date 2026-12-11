@@ -6,8 +6,9 @@ type AutostartState =
   | { state: "off" }
   | { state: "unavailable"; reason: string; installCommand: string };
 
+// why: the app shortcut makes a desktop item besides the Start menu one, and a desktop it cannot write is reported without undoing the rest (SPEC 1)
 type AutostartChange =
-  | { isOk: true; value: AutostartState }
+  | { isOk: true; value: AutostartState; desktopFailure?: string }
   | { isOk: false; reason: string; fix: string };
 
 type Autostart = {

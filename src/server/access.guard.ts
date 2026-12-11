@@ -1,6 +1,6 @@
 import type { MiddlewareHandler } from "hono";
 import { getCookie } from "hono/cookie";
-import { composePageCookieName, type PageAccess } from "./access.page.ts";
+import { composePageCookieName, isPageEntryNavigation, type PageAccess } from "./access.page.ts";
 import { matchesToken, type TokenReader } from "./access.token.ts";
 import { type ApiProblem, composeFailure } from "./api.envelope.ts";
 import { composeProblemResponse, type ProxyProblem } from "./proxy.errors.ts";
@@ -30,6 +30,7 @@ const STATUS_UNAVAILABLE = 503;
 const BEARER_PREFIX = /^Bearer\s+/i;
 // why: a browser marks requests from another site; harness CLIs send no Sec-Fetch-Site at all
 const ALLOWED_FETCH_SITES = new Set(["same-origin", "none"]);
+const CROSS_SITE_REASON = "requests from another site are refused";
 const PROXY_CODES: ReadonlyMap<number, ProxyProblem["code"]> = new Map([
   [STATUS_UNAUTHORIZED, "UNAUTHORIZED"],
   [STATUS_FORBIDDEN, "FORBIDDEN"],
@@ -97,8 +98,8 @@ function checkPlacement(
     ? `the Host "${host}" is not this proxy's loopback address`
     : origin !== null && !allowedOrigins.has(origin)
       ? `requests from the page "${origin}" are refused`
-      : fetchSite !== null && !ALLOWED_FETCH_SITES.has(fetchSite)
-        ? "requests from another site are refused"
+      : fetchSite !== null && !ALLOWED_FETCH_SITES.has(fetchSite) && !isPageEntryNavigation(request)
+        ? CROSS_SITE_REASON
         : undefined;
   const decision: AccessDecision =
     refusal === undefined
@@ -214,6 +215,18 @@ function refuseRequest(
   return pageRefusal;
 }
 
+// why: the page entry refuses a cross-site entry whose code is not valid with the same answer the guard gives any other cross-site request
+function refuseCrossSitePage(path: string): Response {
+  const refused = refuseRequest(path, {
+    isAllowed: false,
+    status: STATUS_FORBIDDEN,
+    reason: CROSS_SITE_REASON,
+    isTokenProblem: false,
+  });
+
+  return refused;
+}
+
 function applySecurityHeaders(headers: Headers): void {
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
     headers.set(name, value);
@@ -221,4 +234,4 @@ function applySecurityHeaders(headers: Headers): void {
 }
 
 export type { AccessRefusal };
-export { createAccessGuard, PAGE_TOKEN_HEADER };
+export { ALLOWED_FETCH_SITES, createAccessGuard, PAGE_TOKEN_HEADER, refuseCrossSitePage };

@@ -38,6 +38,7 @@ describe("Windows tray", () => {
       onCommand: () => undefined,
       onFailure: () => undefined,
       systemRoot: "C:\\Windows",
+      iconFile: "C:\\npm\\flex-patchbay\\dist\\web\\icons\\flex-patchbay.ico",
       spawnTray: (file, args) => {
         started.push({ file, args });
 
@@ -52,7 +53,12 @@ describe("Windows tray", () => {
 
     expect(started[0]?.file).toBe(expectedFile);
     expect(actualArgs).toContain("Hidden");
-    expect(actualScript).toBe(TRAY_SCRIPT);
+    expect(actualScript).toContain(TRAY_SCRIPT);
+    expect(
+      actualScript.startsWith(
+        "$iconFile = 'C:\\npm\\flex-patchbay\\dist\\web\\icons\\flex-patchbay.ico'",
+      ),
+    ).toBe(true);
   });
 
   it("turns the tray's menu lines into commands and ignores anything else", async () => {
@@ -135,7 +141,7 @@ describe("Windows tray", () => {
   it("keeps the encoded command under the Windows command-line limit", () => {
     const windowsCommandLineLimit = 32_767;
 
-    const actualLength = composeTrayArgs().join(" ").length;
+    const actualLength = composeTrayArgs("C:\\icons\\flex-patchbay.ico").join(" ").length;
 
     expect(actualLength).toBeLessThan(windowsCommandLineLimit);
   });

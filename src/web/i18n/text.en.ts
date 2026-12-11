@@ -28,7 +28,10 @@ const TEXT_EN = {
   "entry.tray":
     "On Windows you can also choose Open settings in the flex-patchbay icon in the notification area.",
   "entry.shortcut":
-    "If you added the app shortcut (flex-patchbay shortcut on), opening flex-patchbay from the Start menu, Applications or the app menu does the same.",
+    "If you added the app shortcuts (flex-patchbay shortcut on), opening flex-patchbay from the desktop, the Start menu, Applications or the app menu does the same.",
+  "entry.installedTitle": "Open flex-patchbay from its shortcut",
+  "entry.installed":
+    "This installed app opens without access after flex-patchbay starts again. Close it and open flex-patchbay from its shortcut on the desktop or in the Start menu, or choose Open settings in the tray icon: the page then opens signed in, in a window of its own.",
   "providers.title": "Providers",
   "providers.description":
     "Paste a key, test it and save it. Saved keys are encrypted in {folder} with a key kept in your system keychain, and at most their last four characters are shown again.",
@@ -256,11 +259,25 @@ const TEXT_EN = {
     "Needs a global install, because an npx cache or a checkout can be cleared or moved. Run this, then start flex-patchbay again:",
   "status.autostartUnknown": "This proxy version cannot start with the system.",
   "status.shortcut": "App shortcut",
-  "status.shortcutHintWindows": "Adds flex-patchbay to the Start menu, so Windows search finds it.",
+  "status.shortcutHintWindows":
+    "Adds flex-patchbay to the Start menu and the desktop, so Windows search finds it.",
   "status.shortcutHintMac": "Adds flex-patchbay to Applications, so Spotlight finds it.",
-  "status.shortcutHintLinux": "Adds flex-patchbay to the app menu.",
+  "status.shortcutHintLinux": "Adds flex-patchbay to the app menu and the desktop.",
   "status.shortcutHintOther": "Adds flex-patchbay to the system's app list.",
   "status.shortcutUnknown": "This proxy version cannot add an app shortcut.",
+  "shortcut.desktopFailed": "The desktop shortcut did not change",
+  "offer.title": "Open flex-patchbay without a terminal",
+  "offer.detailWindows":
+    "Create shortcuts in the Start menu and on the desktop. They start flex-patchbay and open this page signed in, in a window of its own when your browser is Chrome, Edge, Brave or Vivaldi.",
+  "offer.detailMac":
+    "Add flex-patchbay to Applications. It starts flex-patchbay and opens this page signed in.",
+  "offer.detailLinux":
+    "Create shortcuts in the app menu and on the desktop. They start flex-patchbay and open this page signed in.",
+  "offer.detailOther":
+    "Add flex-patchbay to the system's app list. It starts flex-patchbay and opens this page signed in.",
+  "offer.create": "Create shortcuts",
+  "offer.later": "Not now",
+  "offer.close": "Close",
   "status.stopHint": "To stop the proxy, run",
   "status.restart": "Restart",
   "status.restartHint":

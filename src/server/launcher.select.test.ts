@@ -14,6 +14,11 @@ import { createScratchFolder, removeScratchFolder } from "./service.fixtures.ts"
 
 type RecordedCall = { file: string; args: readonly string[]; timeoutMs?: number };
 
+// why: a machine without xdg-user-dir or gio, so the launcher falls back to ~/Desktop and skips the trust mark
+const absentTools: CommandRunner = async (file) => {
+  throw Object.assign(new Error(`${file} not found`), { code: "ENOENT" });
+};
+
 let folder: string;
 let iconFolder: string;
 
@@ -211,12 +216,73 @@ describe("Windows app shortcut", () => {
 
     expect(actual).toContain(expected);
   });
+
+  it("adds a desktop .lnk in the folder Windows names, with the same target and icon", () => {
+    const actual = composeShortcutScript({
+      shortcutFile: "C:\\Start\\flex-patchbay.lnk",
+      targetPath: "C:\\Windows\\System32\\conhost.exe",
+      arguments: "--headless node cli.js",
+      workingDirectory: "C:\\Users\\dev",
+      iconLocation: "C:\\icons\\flex-patchbay.ico,0",
+    });
+
+    const expectedDesktop = "CreateShortcut((Join-Path $desktop 'flex-patchbay.lnk'))";
+
+    expect(actual).toContain("[Environment]::GetFolderPath('Desktop')");
+    expect(actual).toContain(expectedDesktop);
+    expect(actual.split("$link.IconLocation = 'C:\\icons\\flex-patchbay.ico,0'")).toHaveLength(3);
+  });
+
+  it("keeps the Start menu shortcut and reports a desktop it could not write", async () => {
+    const shell = createShortcutRunner(true);
+    const runner: CommandRunner = async (file, args, options) => {
+      await shell.runner(file, args, options);
+
+      return { stdout: "desktop-failed: Access to the path is denied.\r\n", stderr: "" };
+    };
+    const launcher = createWindowsLauncher({
+      runner,
+      launch: windowsLaunch(),
+      homeDirectory: folder,
+      environment: { APPDATA: path.join(folder, "Roaming") },
+    });
+
+    const actual = await launcher.enable();
+
+    const expected = {
+      isOk: true,
+      value: { state: "on" },
+      desktopFailure: "the desktop shortcut could not be written (Access to the path is denied.)",
+    };
+
+    expect(actual).toEqual(expected);
+  });
+
+  it("removes the desktop .lnk even when the Start menu one cannot be removed", async () => {
+    const shell = createShortcutRunner(true);
+    const launcher = createWindowsLauncher({
+      runner: shell.runner,
+      launch: windowsLaunch(),
+      homeDirectory: folder,
+      environment: { APPDATA: path.join(folder, "Roaming") },
+    });
+
+    await fileSystem.mkdir(startMenuShortcut(), { recursive: true });
+    await fileSystem.writeFile(path.join(startMenuShortcut(), "inside"), "x");
+    const actualOff = await launcher.disable();
+    const actualScript = decodeScript(shell.calls[0]?.args ?? []);
+
+    expect(actualScript).toContain("Join-Path $desktop 'flex-patchbay.lnk'");
+    expect(actualScript).toContain("Remove-Item -LiteralPath $link -Force");
+    expect(actualOff.isOk).toBe(false);
+  });
 });
 
 describe("macOS app shortcut", () => {
   it("writes an app bundle in ~/Applications with an executable script and the icon", async () => {
     const launcher = createUnixLauncher({
       platform: "darwin",
+      runner: absentTools,
       homeDirectory: folder,
       environment: {},
       launch: unixLaunch(),
@@ -253,6 +319,7 @@ describe("macOS app shortcut", () => {
   it("escapes a single quote in the script and removes the whole bundle on disable", async () => {
     const launcher = createUnixLauncher({
       platform: "darwin",
+      runner: absentTools,
       homeDirectory: folder,
       environment: {},
       launch: { ...unixLaunch(), nodePath: "/Users/o'brien/.nvm/node" },
@@ -286,8 +353,10 @@ describe("Linux app shortcut", () => {
     "writes a desktop entry and the icons under XDG_DATA_HOME",
     async () => {
       const root = path.join(folder, "data");
+      await fileSystem.mkdir(path.join(folder, "home", "Desktop"), { recursive: true });
       const launcher = createUnixLauncher({
         platform: "linux",
+        runner: absentTools,
         homeDirectory: path.join(folder, "home"),
         environment: { XDG_DATA_HOME: root },
         launch: { ...unixLaunch(), nodePath: "/opt/node 26/bin/node" },
@@ -318,6 +387,7 @@ describe("Linux app shortcut", () => {
   it("escapes Exec characters the desktop entry spec reserves", async () => {
     const launcher = createUnixLauncher({
       platform: "linux",
+      runner: absentTools,
       homeDirectory: folder,
       environment: {},
       launch: { ...unixLaunch(), nodePath: '/home/a"b/$x\\%/node' },
@@ -337,6 +407,7 @@ describe("Linux app shortcut", () => {
   it("removes the entry and both icons, and off with nothing there succeeds", async () => {
     const launcher = createUnixLauncher({
       platform: "linux",
+      runner: absentTools,
       homeDirectory: folder,
       environment: {},
       launch: unixLaunch(),
@@ -366,12 +437,95 @@ describe("Linux app shortcut", () => {
     expect(actualLeft.filter(Boolean)).toEqual([]);
   });
 
+  it("writes an executable desktop item on ~/Desktop and removes it on off", async () => {
+    const desktop = path.join(folder, "Desktop");
+    const item = path.join(desktop, "flex-patchbay.desktop");
+
+    await fileSystem.mkdir(desktop);
+    const launcher = createUnixLauncher({
+      platform: "linux",
+      runner: absentTools,
+      homeDirectory: folder,
+      environment: {},
+      launch: unixLaunch(),
+    });
+
+    const actualOn = await launcher.enable();
+    const actualItem = await fileSystem.readFile(item, "utf8");
+    const actualMode = (await fileSystem.stat(item)).mode & 0o777;
+    const actualOff = await launcher.disable();
+    const actualLeft = await fileSystem.access(item).then(
+      () => true,
+      () => false,
+    );
+
+    expect(actualOn).toEqual({ isOk: true, value: { state: "on" } });
+    expect(actualItem).toContain("Icon=flex-patchbay");
+
+    if (process.platform !== "win32") {
+      expect(actualMode).toBe(0o755);
+    }
+
+    expect(actualOff).toEqual({ isOk: true, value: { state: "off" } });
+    expect(actualLeft).toBe(false);
+  });
+
+  // why: xdg-user-dir answers an absolute POSIX path, which a Windows scratch folder is not
+  it.skipIf(process.platform === "win32")(
+    "uses the desktop xdg-user-dir names and marks the item trusted",
+    async () => {
+      const named = path.join(folder, "Area de Trabalho");
+      const calls: RecordedCall[] = [];
+      const runner: CommandRunner = async (file, args) => {
+        calls.push({ file, args });
+        const stdout = file === "xdg-user-dir" ? `${named}\n` : "";
+
+        return { stdout, stderr: "" };
+      };
+
+      await fileSystem.mkdir(named);
+      const launcher = createUnixLauncher({
+        platform: "linux",
+        runner,
+        homeDirectory: path.join(folder, "home"),
+        environment: {},
+        launch: unixLaunch(),
+      });
+
+      const actual = await launcher.enable();
+      const actualTrust = calls.find((call) => call.file === "gio")?.args;
+
+      const expectedItem = path.posix.join(named, "flex-patchbay.desktop");
+
+      expect(actual.isOk && actual.desktopFailure).toBeUndefined();
+      expect(actualTrust).toEqual(["set", expectedItem, "metadata::trusted", "true"]);
+    },
+  );
+
+  it("keeps the app menu entry and reports a machine with no desktop folder", async () => {
+    const launcher = createUnixLauncher({
+      platform: "linux",
+      runner: absentTools,
+      homeDirectory: folder,
+      environment: {},
+      launch: unixLaunch(),
+    });
+
+    const actual = await launcher.enable();
+    const actualState = await launcher.read();
+
+    expect(actual.isOk).toBe(true);
+    expect(actual.isOk ? actual.desktopFailure : "").toContain("there is no desktop folder at");
+    expect(actualState).toEqual({ state: "on" });
+  });
+
   it("reports a folder it cannot write", async () => {
     const blocked = path.join(folder, "blocked");
 
     await fileSystem.writeFile(blocked, "a file where a folder should be");
     const launcher = createUnixLauncher({
       platform: "linux",
+      runner: absentTools,
       homeDirectory: blocked,
       environment: {},
       launch: unixLaunch(),
@@ -400,6 +554,7 @@ describe("app shortcut availability", () => {
 
     const actualState = await launcher.read();
     const actualEnable = await launcher.enable();
+    const actualCallsOnEnable = shell.calls.length;
     const actualDisable = await launcher.disable();
 
     const expectedState = {
@@ -411,7 +566,7 @@ describe("app shortcut availability", () => {
 
     expect(actualState).toEqual(expectedState);
     expect(actualEnable.isOk ? "" : actualEnable.fix).toContain(expectedFix);
-    expect(shell.calls).toEqual([]);
+    expect(actualCallsOnEnable).toBe(0);
     expect(actualDisable).toEqual({ isOk: true, value: { state: "off" } });
   });
 

@@ -18,6 +18,7 @@ import {
   screenHref,
   useHashScreen,
 } from "@/shell/shell.navigation.ts";
+import { ShortcutOffer } from "@/shell/shortcut.offer.tsx";
 import { StatusScreen } from "@/status/status.screen.tsx";
 
 function AppShell() {
@@ -63,6 +64,7 @@ function ShellLayout() {
           isOffline={server.data === undefined && server.error !== undefined}
         />
         <main id="content" tabIndex={-1} className="w-full max-w-4xl px-4 py-8 md:px-8 md:py-10">
+          <ShortcutOffer facts={server.data} onChange={server.replace} />
           <ScreenSwitch
             screen={screen}
             settingsDirectory={server.data?.settingsDirectory}

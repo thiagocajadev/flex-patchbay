@@ -26,6 +26,16 @@ function describeLauncherFailure(place: string, error: unknown): LauncherChange 
   return failed;
 }
 
+function composeLauncherChange(
+  value: LauncherState,
+  desktopFailure: string | undefined,
+): LauncherChange {
+  const change: LauncherChange =
+    desktopFailure === undefined ? { isOk: true, value } : { isOk: true, value, desktopFailure };
+
+  return change;
+}
+
 function composeLauncherArguments(launch: LauncherLaunch): string[] {
   const args = [launch.nodePath, launch.cliFile, "--port", String(launch.port)];
 
@@ -33,4 +43,10 @@ function composeLauncherArguments(launch: LauncherLaunch): string[] {
 }
 
 export type { Launcher, LauncherChange, LauncherLaunch, LauncherState };
-export { composeLauncherArguments, describeLauncherFailure, LAUNCHER_DESCRIPTION, LAUNCHER_NAME };
+export {
+  composeLauncherArguments,
+  composeLauncherChange,
+  describeLauncherFailure,
+  LAUNCHER_DESCRIPTION,
+  LAUNCHER_NAME,
+};

@@ -6,12 +6,14 @@ import {
   printStatus,
   startInBackground,
   stopRunning,
+  switchSystemEntry,
 } from "./cli.service.ts";
 import { createScratchFolder, removeScratchFolder } from "./service.fixtures.ts";
 import type { LaunchResult } from "./service.launch.ts";
 import { createServiceLog } from "./service.log.ts";
 import { readPidRecord, writePidRecord } from "./service.pid.ts";
 import type { PortAnswer } from "./service.probe.ts";
+import { createShortcutOfferStore } from "./shortcut.offer.ts";
 
 const ADDRESS = "http://127.0.0.1:4180";
 const OLD_PID = 3030;
@@ -333,5 +335,37 @@ describe("stopRunning and printStatus", () => {
     for (const line of expectedLines) {
       expect(actual.text).toContain(line);
     }
+  });
+});
+
+describe("switchSystemEntry", () => {
+  it("answers the page's shortcut offer and notes a desktop it could not write", async () => {
+    const { dependencies } = createScenario({});
+    const shortcut: Autostart = {
+      ...OFF_AUTOSTART,
+      enable: async () => ({
+        isOk: true,
+        value: { state: "on" },
+        desktopFailure: "the desktop shortcut could not be written (denied)",
+      }),
+    };
+
+    const actual = await switchSystemEntry("shortcut", true, { ...dependencies, shortcut });
+    const actualOffer = await createShortcutOfferStore(directory).read();
+
+    const expectedText =
+      "App shortcut: on\nNote: the desktop shortcut could not be written (denied).";
+
+    expect(actual).toEqual({ exitCode: 0, text: expectedText });
+    expect(actualOffer).toBe("answered");
+  });
+
+  it("leaves the shortcut offer open when only Start with the system changes", async () => {
+    const { dependencies } = createScenario({});
+
+    await switchSystemEntry("autostart", true, dependencies);
+    const actualOffer = await createShortcutOfferStore(directory).read();
+
+    expect(actualOffer).toBe("open");
   });
 });
