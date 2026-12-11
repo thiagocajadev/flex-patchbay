@@ -12,8 +12,16 @@ import {
   refuseUnmanaged,
   stopProcess,
 } from "./service.control.ts";
+import type { ServiceLogEvent } from "./service.log.ts";
 import { logFilePath } from "./service.log.ts";
 import type { RunningFacts } from "./service.probe.ts";
+
+type SystemEntry = "autostart" | "shortcut";
+
+const SYSTEM_ENTRIES: Readonly<Record<SystemEntry, { label: string; event: ServiceLogEvent }>> = {
+  autostart: { label: "Start with the system", event: "autostart.change" },
+  shortcut: { label: "App shortcut", event: "shortcut.change" },
+};
 
 // why: the default run leaves no terminal open: it reuses a proxy that answers, restarts one of another version, and starts a hidden one otherwise (SPEC)
 async function startInBackground(
@@ -178,13 +186,17 @@ async function printStatus(port: number, dependencies: CliServiceDependencies): 
     return idle;
   }
 
-  const autostart = await dependencies.autostart.read();
+  const [autostart, shortcut] = await Promise.all([
+    dependencies.autostart.read(),
+    dependencies.shortcut.read(),
+  ]);
   const lines = [
     `flex-patchbay ${answer.facts.version} is running at ${answer.facts.address}`,
     `Process: ${answer.facts.pid ?? "unknown (started by a version before 0.9.0)"}`,
     `Mode: ${answer.facts.mode ?? "foreground"}`,
     `Running since: ${answer.facts.startedAt ?? "unknown"}`,
     `Start with the system: ${describeAutostart(autostart)}`,
+    `App shortcut: ${describeAutostart(shortcut)}`,
     `Log: ${logFilePath(dependencies.settingsDirectory)}`,
   ];
   const reply: CliReply = { exitCode: EXIT_OK, text: lines.join("\n") };
@@ -218,13 +230,15 @@ async function stopRunning(port: number, dependencies: CliServiceDependencies): 
   return reply;
 }
 
-async function switchAutostart(
+// why: Start with the system and the app shortcut are both per-user entries switched on and off the same way
+async function switchSystemEntry(
+  entry: SystemEntry,
   enabled: boolean,
   dependencies: CliServiceDependencies,
 ): Promise<CliReply> {
-  const changed = enabled
-    ? await dependencies.autostart.enable()
-    : await dependencies.autostart.disable();
+  const target = dependencies[entry];
+  const { label, event } = SYSTEM_ENTRIES[entry];
+  const changed = enabled ? await target.enable() : await target.disable();
 
   if (!changed.isOk) {
     const failed: CliReply = {
@@ -236,16 +250,16 @@ async function switchAutostart(
   }
 
   await dependencies.log.write(
-    "autostart.change",
-    `start with the system is now ${changed.value.state} (from the CLI)`,
+    event,
+    `${label.toLowerCase()} is now ${changed.value.state} (from the CLI)`,
   );
   const reply: CliReply = {
     exitCode: EXIT_OK,
-    text: `Start with the system: ${describeAutostart(changed.value)}`,
+    text: `${label}: ${describeAutostart(changed.value)}`,
   };
 
   return reply;
 }
 
-export type { CliReply, CliServiceDependencies };
-export { checkBeforeForeground, printStatus, startInBackground, stopRunning, switchAutostart };
+export type { CliReply, CliServiceDependencies, SystemEntry };
+export { checkBeforeForeground, printStatus, startInBackground, stopRunning, switchSystemEntry };

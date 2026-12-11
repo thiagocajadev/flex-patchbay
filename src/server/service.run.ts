@@ -1,6 +1,7 @@
 import { composePageEntry } from "./access.page.ts";
 import { type Listening, type ListenOptions, listenApp } from "./app.server.ts";
 import type { Autostart, AutostartState } from "./autostart.contract.ts";
+import type { Launcher } from "./launcher.contract.ts";
 import type { ServiceControl } from "./service.api.ts";
 import type { ServiceLog } from "./service.log.ts";
 import { removePidRecord, type ServiceMode, writePidRecord } from "./service.pid.ts";
@@ -18,6 +19,7 @@ type ServiceRunOptions = {
   mode: ServiceMode;
   pid: number;
   autostart: Autostart;
+  shortcut?: Launcher;
   log: ServiceLog;
   openPage: (address: string) => void;
   onStopped: () => void;
@@ -47,6 +49,10 @@ async function runService(options: ServiceRunOptions): Promise<RunningService> {
     onAutostartChange: (state) => {
       tray?.showAutostart(state.state);
       void options.log.write("autostart.change", `start with the system is now ${state.state}`);
+    },
+    shortcut: options.shortcut,
+    onShortcutChange: (state) => {
+      void options.log.write("shortcut.change", `the app shortcut is now ${state.state}`);
     },
   };
   const listening = await (options.listen ?? listenApp)({

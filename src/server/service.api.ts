@@ -1,6 +1,7 @@
 import { type Context, Hono } from "hono";
 import { composeFailure, composeSuccess } from "./api.envelope.ts";
 import type { Autostart, AutostartState } from "./autostart.contract.ts";
+import type { Launcher } from "./launcher.contract.ts";
 import type { ServiceMode } from "./service.pid.ts";
 import { readBody } from "./settings.api.ts";
 
@@ -12,22 +13,42 @@ type ServiceControl = {
   startedAt: string;
   autostart: Autostart;
   onAutostartChange: (state: AutostartState) => void;
+  shortcut?: Launcher;
+  onShortcutChange?: (state: AutostartState) => void;
 };
+
+type SystemSwitch = { target: Autostart; onChange: (state: AutostartState) => void };
+
+type SwitchWording = { action: string; name: string; changeTitle: string };
 
 type ServiceApiDependencies = { server: ServerFacts; service?: ServiceControl };
 
-const ACTION_SAVE = "autostart.save";
+const AUTOSTART_WORDING: SwitchWording = {
+  action: "autostart.save",
+  name: "Start with the system",
+  changeTitle: "Start with the system was not changed",
+};
+const SHORTCUT_WORDING: SwitchWording = {
+  action: "shortcut.save",
+  name: "The app shortcut",
+  changeTitle: "The app shortcut was not changed",
+};
 const STATUS_BAD_REQUEST = 400;
 const STATUS_CONFLICT = 409;
 const STATUS_INTERNAL = 500;
 const STATUS_UNAVAILABLE = 503;
 
-// why: the guard holds both routes to the token and this machine's page; stopping the proxy stays in the CLI, so no route here stops it (SPEC)
+// why: the guard holds every route here to the token and this machine's page; stopping the proxy stays in the CLI, so no route here stops it (SPEC)
 function createServiceApi(dependencies: ServiceApiDependencies): Hono {
   const api = new Hono();
 
   api.get("/api/server", () => readServer(dependencies));
-  api.post("/api/autostart", (context) => saveAutostart(context, dependencies));
+  api.post("/api/autostart", (context) =>
+    saveSwitch(context, AUTOSTART_WORDING, findAutostart(dependencies.service)),
+  );
+  api.post("/api/shortcut", (context) =>
+    saveSwitch(context, SHORTCUT_WORDING, findShortcut(dependencies.service)),
+  );
 
   return api;
 }
@@ -43,58 +64,80 @@ async function readServer(dependencies: ServiceApiDependencies): Promise<Respons
           mode: service.mode,
           startedAt: service.startedAt,
           autostart: await service.autostart.read(),
+          ...(service.shortcut === undefined ? {} : { shortcut: await service.shortcut.read() }),
         };
   const response = composeSuccess("server.read", facts);
 
   return response;
 }
 
-async function saveAutostart(
+function findAutostart(service: ServiceControl | undefined): SystemSwitch | undefined {
+  const found =
+    service === undefined
+      ? undefined
+      : { target: service.autostart, onChange: service.onAutostartChange };
+
+  return found;
+}
+
+function findShortcut(service: ServiceControl | undefined): SystemSwitch | undefined {
+  const shortcut = service?.shortcut;
+  const onChange = service?.onShortcutChange ?? (() => undefined);
+  const found = shortcut === undefined ? undefined : { target: shortcut, onChange };
+
+  return found;
+}
+
+// why: Start with the system and the app shortcut are per-user entries with one contract, so one route shape answers both
+async function saveSwitch(
   context: Context,
-  dependencies: ServiceApiDependencies,
+  wording: SwitchWording,
+  systemSwitch: SystemSwitch | undefined,
 ): Promise<Response> {
   const body = await readBody(context);
   const enabled = body.isOk ? body.value.enabled : undefined;
 
   if (typeof enabled !== "boolean") {
-    const invalid = composeFailure(ACTION_SAVE, context.req.path, {
+    const invalid = composeFailure(wording.action, context.req.path, {
       status: STATUS_BAD_REQUEST,
       code: "INVALID_INPUT",
-      title: "Start with the system was not changed",
+      title: wording.changeTitle,
       detail: "enabled must be true or false",
     });
 
     return invalid;
   }
 
-  if (dependencies.service === undefined) {
-    const unmanaged = composeFailure(ACTION_SAVE, context.req.path, {
+  if (systemSwitch === undefined) {
+    const unmanaged = composeFailure(wording.action, context.req.path, {
       status: STATUS_UNAVAILABLE,
       code: "UNAVAILABLE",
-      title: "Start with the system is not available",
+      title: `${wording.name} is not available`,
       detail: "this server was started without a service to manage",
     });
 
     return unmanaged;
   }
 
-  const response = await changeAutostart(context, dependencies.service, enabled);
+  const response = await changeSwitch(context, wording, systemSwitch, enabled);
 
   return response;
 }
 
-async function changeAutostart(
+async function changeSwitch(
   context: Context,
-  service: ServiceControl,
+  wording: SwitchWording,
+  systemSwitch: SystemSwitch,
   enabled: boolean,
 ): Promise<Response> {
-  const current = await service.autostart.read();
+  const { target } = systemSwitch;
+  const current = await target.read();
 
   if (current.state === "unavailable") {
-    const blocked = composeFailure(ACTION_SAVE, context.req.path, {
+    const blocked = composeFailure(wording.action, context.req.path, {
       status: STATUS_CONFLICT,
       code: "CONFLICT",
-      title: "Start with the system needs a global install",
+      title: `${wording.name} needs a global install`,
       detail: current.reason,
       errors: [
         { field: "enabled", reason: current.reason, fix: `run "${current.installCommand}"` },
@@ -104,13 +147,13 @@ async function changeAutostart(
     return blocked;
   }
 
-  const changed = enabled ? await service.autostart.enable() : await service.autostart.disable();
+  const changed = enabled ? await target.enable() : await target.disable();
 
   if (!changed.isOk) {
-    const failed = composeFailure(ACTION_SAVE, context.req.path, {
+    const failed = composeFailure(wording.action, context.req.path, {
       status: STATUS_INTERNAL,
       code: "INTERNAL",
-      title: "Start with the system was not changed",
+      title: wording.changeTitle,
       detail: changed.reason,
       errors: [{ field: "enabled", reason: changed.reason, fix: changed.fix }],
     });
@@ -118,8 +161,8 @@ async function changeAutostart(
     return failed;
   }
 
-  service.onAutostartChange(changed.value);
-  const saved = composeSuccess(ACTION_SAVE, changed.value);
+  systemSwitch.onChange(changed.value);
+  const saved = composeSuccess(wording.action, changed.value);
 
   return saved;
 }

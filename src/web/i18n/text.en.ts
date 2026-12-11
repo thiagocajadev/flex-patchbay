@@ -27,6 +27,8 @@ const TEXT_EN = {
   "entry.command": "Run this in a terminal, and the page opens with access:",
   "entry.tray":
     "On Windows you can also choose Open settings in the flex-patchbay icon in the notification area.",
+  "entry.shortcut":
+    "If you added the app shortcut (flex-patchbay shortcut on), opening flex-patchbay from the Start menu, Applications or the app menu does the same.",
   "providers.title": "Providers",
   "providers.description":
     "Paste a key, test it and save it. Saved keys are encrypted in {folder} with a key kept in your system keychain, and at most their last four characters are shown again.",
@@ -253,6 +255,12 @@ const TEXT_EN = {
   "status.autostartUnavailable":
     "Needs a global install, because an npx cache or a checkout can be cleared or moved. Run this, then start flex-patchbay again:",
   "status.autostartUnknown": "This proxy version cannot start with the system.",
+  "status.shortcut": "App shortcut",
+  "status.shortcutHintWindows": "Adds flex-patchbay to the Start menu, so Windows search finds it.",
+  "status.shortcutHintMac": "Adds flex-patchbay to Applications, so Spotlight finds it.",
+  "status.shortcutHintLinux": "Adds flex-patchbay to the app menu.",
+  "status.shortcutHintOther": "Adds flex-patchbay to the system's app list.",
+  "status.shortcutUnknown": "This proxy version cannot add an app shortcut.",
   "status.stopHint": "To stop the proxy, run",
   "about.title": "About",
   "about.description":

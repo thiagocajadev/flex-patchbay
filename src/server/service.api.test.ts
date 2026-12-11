@@ -186,3 +186,109 @@ describe("POST /api/autostart", () => {
     expect(response.status).toBe(expectedStatus);
   });
 });
+
+function postShortcut(body: unknown): Request {
+  const request = new Request("http://127.0.0.1:4180/api/shortcut", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+  return request;
+}
+
+function createShortcutService(
+  shortcut: Autostart,
+  notified: AutostartState[] = [],
+): ServiceControl {
+  const service: ServiceControl = {
+    ...createService(createFakeAutostart({ state: "off" })),
+    shortcut,
+    onShortcutChange: (state) => notified.push(state),
+  };
+
+  return service;
+}
+
+describe("app shortcut routes", () => {
+  it("reports the shortcut state with the server facts", async () => {
+    const api = createServiceApi({
+      server: SERVER,
+      service: createShortcutService(createFakeAutostart({ state: "on" })),
+    });
+
+    const response = await api.request("/api/server");
+    const actual = (await readEnvelope(response)).data;
+
+    const expected = expect.objectContaining({
+      autostart: { state: "off" },
+      shortcut: { state: "on" },
+    });
+
+    expect(actual).toEqual(expected);
+  });
+
+  it("turns the shortcut on and tells the service, leaving autostart alone", async () => {
+    const notified: AutostartState[] = [];
+    const shortcut = createFakeAutostart({ state: "off" });
+    const service = createShortcutService(shortcut, notified);
+    const api = createServiceApi({ server: SERVER, service });
+
+    const response = await api.request(postShortcut({ enabled: true }));
+    const actual = await readEnvelope(response);
+    const actualAutostart = await service.autostart.read();
+
+    const expected = { state: "on" };
+
+    expect(response.status).toBe(200);
+    expect(actual.data).toEqual(expected);
+    expect(notified).toEqual([expected]);
+    expect(actualAutostart).toEqual({ state: "off" });
+  });
+
+  it("answers 400, 409 and 500 like Start with the system", async () => {
+    const failure: AutostartChange = {
+      isOk: false,
+      reason: "the app shortcut could not be changed (EACCES)",
+      fix: "check that the Programs folder can be written",
+    };
+    const blocked = createServiceApi({
+      server: SERVER,
+      service: createShortcutService(createFakeAutostart(NOT_GLOBAL)),
+    });
+    const failing = createServiceApi({
+      server: SERVER,
+      service: createShortcutService(createFakeAutostart({ state: "off" }, failure)),
+    });
+
+    const actualInvalid = await blocked.request(postShortcut({ enabled: 1 }));
+    const actualBlocked = await blocked.request(postShortcut({ enabled: true }));
+    const actualBlockedFix = (await readEnvelope(actualBlocked)).error.errors[0]?.fix;
+    const actualFailed = await failing.request(postShortcut({ enabled: true }));
+    const actualFailedDetail = (await readEnvelope(actualFailed)).error.detail;
+
+    const expectedFix = "npm i -g flex-patchbay";
+
+    expect(actualInvalid.status).toBe(400);
+    expect(actualBlocked.status).toBe(409);
+    expect(actualBlockedFix).toContain(expectedFix);
+    expect(actualFailed.status).toBe(500);
+    expect(actualFailedDetail).toBe(failure.reason);
+  });
+
+  it("answers 503 when the service has no shortcut to manage", async () => {
+    const withoutShortcut = createServiceApi({
+      server: SERVER,
+      service: createService(createFakeAutostart({ state: "off" })),
+    });
+    const withoutService = createServiceApi({ server: SERVER });
+
+    const actualNoShortcut = await withoutShortcut.request(postShortcut({ enabled: true }));
+    const actualNoService = await withoutService.request(postShortcut({ enabled: false }));
+
+    const expectedStatus = 503;
+
+    expect(actualNoShortcut.status).toBe(expectedStatus);
+    expect(actualNoService.status).toBe(expectedStatus);
+  });
+});

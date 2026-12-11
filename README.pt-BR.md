@@ -103,7 +103,7 @@ Cada exemplo é um `settings.json` com um README curto. Copie para a sua [pasta 
 - Ele nunca sobe um segundo proxy para a mesma pasta de configuração.
 
 ```sh
-flex-patchbay status   # versão, endereço, processo, desde quando, e se inicia com o sistema
+flex-patchbay status   # versão, endereço, processo, desde quando, se inicia com o sistema, atalho do app
 flex-patchbay stop     # para o proxy; sai com 0 quando nada está rodando
 ```
 
@@ -132,6 +132,39 @@ As entradas de macOS e Linux seguem o que a documentação de cada sistema descr
 </details>
 
 <details>
+<summary><strong>Atalho do app</strong>: ache o flex-patchbay na busca do sistema</summary>
+
+Com a instalação global, coloque o flex-patchbay na lista de apps do sistema, para abrir como qualquer outro app: digite o nome na busca do Windows, no Spotlight ou no menu de aplicativos e clique no ícone. Ligue pela linha de comando ou pelo botão **Atalho do app** na tela **Status**:
+
+```sh
+npm i -g flex-patchbay
+flex-patchbay shortcut on    # shortcut off remove tudo o que ele gravou
+```
+
+O atalho roda `flex-patchbay`: sobe o proxy em segundo plano quando ele não está rodando e abre a página de configuração. Precisa de instalação global pelo mesmo motivo do Iniciar com o sistema. Nada é gravado na instalação; só o `shortcut on` grava.
+
+| Sistema | O que `shortcut on` grava |
+| :-- | :-- |
+| Windows | `flex-patchbay.lnk` em `%APPDATA%\Microsoft\Windows\Start Menu\Programs`, sem direitos de administrador. Ele roda o Node pelo `conhost.exe --headless`, então nenhuma janela abre, e mostra o ícone do flex-patchbay |
+| macOS | Um app, `~/Applications/flex-patchbay.app`, com o ícone do flex-patchbay |
+| Linux | `~/.local/share/applications/flex-patchbay.desktop` (ou dentro de `XDG_DATA_HOME`), e o ícone em `icons/hicolor` ali |
+
+Rode `shortcut on` de novo depois de mudar a `--port` ou trocar o Node de lugar. Como no Iniciar com o sistema, até agora só o atalho do Windows foi testado numa máquina de verdade.
+
+</details>
+
+<details>
+<summary><strong>Instale a página de configuração como app</strong></summary>
+
+O Chrome e o Edge oferecem instalar a página de configuração (o ícone de instalar na barra de endereço, ou **Instalar flex-patchbay** no menu). Ela passa a abrir na própria janela, com ícone próprio na barra de tarefas e no menu Iniciar ou no Launchpad.
+
+- A página instalada mostra a configuração enquanto o proxy roda. Quando o proxy não está rodando, ela mostra como subi-lo, em vez de um erro de conexão. Ela não sobe o proxy sozinha; use o atalho do app ou `flex-patchbay`.
+- Ela guarda só essa página offline. Nenhuma configuração, chave ou resposta do proxy fica em cache.
+- O app pertence ao endereço, com a porta: um proxy subido com outra `--port` é outro app.
+
+</details>
+
+<details>
 <summary><strong>Ícone na bandeja e log</strong></summary>
 
 **Ícone na bandeja (Windows).** Enquanto o proxy roda, um ícone na área de notificação oferece **Open settings**, **Status**, **Start with Windows** e **Quit**. **Quit** faz o mesmo que `flex-patchbay stop`. macOS e Linux não têm ícone na bandeja.
@@ -147,9 +180,10 @@ As entradas de macOS e Linux seguem o que a documentação de cada sistema descr
 
 | Comando ou opção | O que faz |
 | :-- | :-- |
-| `status` | Mostra se o proxy roda, onde, desde quando, e se inicia com o sistema |
+| `status` | Mostra se o proxy roda, onde, desde quando, se inicia com o sistema e se o atalho do app está ligado |
 | `stop` | Para o proxy |
 | `autostart on`, `autostart off` | Sobe o proxy quando você entra no sistema, ou deixa de subir. Precisa de instalação global |
+| `shortcut on`, `shortcut off` | Coloca o flex-patchbay no menu Iniciar, em Aplicativos ou no menu de apps, para a busca do sistema achar, ou remove. Precisa de instalação global |
 | `--port <número>` | Escuta em outra porta de `127.0.0.1`. O padrão é `4180`, ou o valor de `FLEX_PATCHBAY_PORT` |
 | `--no-open` | Sobe sem abrir a página de configuração |
 | `--foreground` | Roda o proxy neste terminal até o Ctrl+C, como as versões antes da 0.9.0 |
