@@ -64,7 +64,7 @@ function createSettingsApi(dependencies: SettingsApiDependencies): Hono {
   return api;
 }
 
-// why: the guard lets only this machine's same-origin page reach this route, and no CORS header lets another site read it
+// why: the guard serves this route only to a page session or the token itself, for the Harnesses copy button; no CORS header lets another site read it
 async function readSession(
   context: Context,
   dependencies: SettingsApiDependencies,

@@ -1,24 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { createApiClient } from "./api.client.ts";
+import { createApiClient, watchLockout } from "./api.client.ts";
 
-const SESSION_TOKEN = "page-token";
-
-function fakeFetch(answer: () => Response): typeof fetch & { calls: RequestInit[] } {
+function fakeFetch(
+  answer: () => Response,
+): typeof fetch & { calls: RequestInit[]; paths: string[] } {
   const calls: RequestInit[] = [];
+  const paths: string[] = [];
   const fetchApi = Object.assign(
     async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input) === "/api/session") {
-        return Response.json({ ok: true, data: { token: SESSION_TOKEN } });
-      }
-
+      paths.push(String(input));
       calls.push(init ?? {});
 
       return answer();
     },
-    { calls },
+    { calls, paths },
   );
 
-  return fetchApi as typeof fetch & { calls: RequestInit[] };
+  return fetchApi as typeof fetch & { calls: RequestInit[]; paths: string[] };
 }
 
 describe("createApiClient", () => {
@@ -88,73 +86,39 @@ describe("createApiClient", () => {
     expect(actual).toEqual(expected);
   });
 
-  it("sends the session token on every call and fetches a new one once after a 401", async () => {
-    let refusals = 1;
-    const fetchApi = fakeFetch(() => {
-      if (refusals > 0) {
-        refusals -= 1;
+  it("sends the same-origin cookie and no token, and never asks for a session", async () => {
+    const fetchApi = fakeFetch(() => Response.json({ ok: true, data: null }));
+    const client = createApiClient(fetchApi);
 
-        return Response.json(
-          { ok: false, error: { status: 401, title: "refused", detail: "token" } },
-          { status: 401 },
-        );
-      }
+    await client("GET", "/api/settings");
+    const [call] = fetchApi.calls;
+    const actualHeaders = Object.keys((call?.headers ?? {}) as Record<string, string>);
 
-      return Response.json({ ok: true, data: null });
+    const expectedCredentials = "same-origin";
+    const expectedPaths = ["/api/settings"];
+
+    expect(call?.credentials).toBe(expectedCredentials);
+    expect(actualHeaders).not.toContain("x-flex-patchbay-token");
+    expect(fetchApi.paths).toEqual(expectedPaths);
+  });
+
+  it("returns a 401 as the problem and tells the page it is locked out", async () => {
+    const refusal = { status: 401, title: "The request was refused", detail: "no session" };
+    const fetchApi = fakeFetch(() => Response.json({ ok: false, error: refusal }, { status: 401 }));
+    const client = createApiClient(fetchApi);
+    let lockouts = 0;
+    const unwatch = watchLockout(() => {
+      lockouts += 1;
     });
-    const client = createApiClient(fetchApi);
 
-    const actual = await client("GET", "/api/settings");
-    const actualHeaders = fetchApi.calls.map(
-      (call) => (call.headers as Record<string, string>)["x-flex-patchbay-token"],
-    );
+    const actual = await client("GET", "/api/status");
+    unwatch();
+    await client("GET", "/api/status");
 
-    expect(actual.isOk).toBe(true);
-    expect(actualHeaders).toEqual([SESSION_TOKEN, SESSION_TOKEN]);
-  });
-});
+    const expected = { isOk: false, problem: refusal };
+    const expectedLockouts = 1;
 
-describe("createApiClient session", () => {
-  it("shares one session request between concurrent first calls", async () => {
-    let sessionCalls = 0;
-    const fetchApi = (async (input: RequestInfo | URL) => {
-      if (String(input) === "/api/session") {
-        sessionCalls += 1;
-
-        return Response.json({ ok: true, data: { token: "shared" } });
-      }
-
-      return Response.json({ ok: true, data: null });
-    }) as typeof fetch;
-    const client = createApiClient(fetchApi);
-
-    await Promise.all([client("GET", "/api/settings"), client("GET", "/api/status")]);
-
-    expect(sessionCalls).toBe(1);
-  });
-
-  it("returns a failed session as the problem and asks again on the next call", async () => {
-    let sessionCalls = 0;
-    const fetchApi = (async (input: RequestInfo | URL) => {
-      if (String(input) === "/api/session") {
-        sessionCalls += 1;
-
-        return sessionCalls === 1
-          ? Response.json(
-              { ok: false, error: { status: 503, title: "down", detail: "vault locked" } },
-              { status: 503 },
-            )
-          : Response.json({ ok: true, data: { token: "later" } });
-      }
-
-      return Response.json({ ok: true, data: "fine" });
-    }) as typeof fetch;
-    const client = createApiClient(fetchApi);
-
-    const first = await client("GET", "/api/settings");
-    const second = await client("GET", "/api/settings");
-
-    expect(first).toMatchObject({ isOk: false, problem: { status: 503 } });
-    expect(second).toEqual({ isOk: true, value: "fine" });
+    expect(actual).toEqual(expected);
+    expect(lockouts).toBe(expectedLockouts);
   });
 });

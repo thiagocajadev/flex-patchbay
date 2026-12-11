@@ -2,6 +2,9 @@
 
 import os from "node:os";
 import { fileURLToPath } from "node:url";
+import { requestPageEntry } from "./access.client.ts";
+import { CODE_PARAMETER, composePageEntry } from "./access.page.ts";
+import { readAccessToken } from "./access.token.ts";
 import type { Autostart } from "./autostart.contract.ts";
 import { createAutostart } from "./autostart.select.ts";
 import { openBrowser } from "./browser.open.ts";
@@ -115,7 +118,7 @@ async function createCliDependencies(place: CliPlace): Promise<CliServiceDepende
   const dependencies: CliServiceDependencies = {
     settingsDirectory: place.directory,
     version: place.version,
-    probe: (port) => probePort({ port }),
+    probe: async (port) => probePort({ port, token: await readVaultToken(place.directory) }),
     launch: (port) =>
       launchService({
         nodePath: process.execPath,
@@ -124,7 +127,7 @@ async function createCliDependencies(place: CliPlace): Promise<CliServiceDepende
         settingsDirectory: place.directory,
       }),
     endProcess: (pid) => process.kill(pid),
-    openPage: openPageInBrowser,
+    openPage: (address) => openPageFromCli(address, place.directory),
     autostart: createSystemAutostart(record?.port ?? place.port),
     log,
   };
@@ -177,7 +180,7 @@ async function runInProcess(
   process.stdout.write(`${banner}\n`);
 
   if (shouldOpen) {
-    openPageInBrowser(running.address);
+    openPageInBrowser(composePageEntry(running.address, running.mintPageCode()));
   }
 }
 
@@ -223,9 +226,28 @@ function createSystemAutostart(port: number): Autostart {
   return autostart;
 }
 
-function openPageInBrowser(address: string): void {
-  openBrowser(address, process.platform, (failed) => {
-    process.stdout.write(`Open ${failed} in your browser.\n`);
+// why: a new vault each time, since a vault reads the keychain once when it is built and a service started a moment ago may write the key after that
+async function readVaultToken(directory: string): Promise<string | undefined> {
+  const vault = createSecretVault({ directory, keychain: createSystemKeychain() });
+  const stored = await readAccessToken(vault);
+  const token = stored.isOk ? stored.value : undefined;
+
+  return token;
+}
+
+// why: a proxy before this version has no page codes and still opens without one, so the bare address is the fallback
+async function openPageFromCli(address: string, directory: string): Promise<void> {
+  const entry = await requestPageEntry(address, { readToken: () => readVaultToken(directory) });
+
+  openPageInBrowser(entry ?? address);
+}
+
+function openPageInBrowser(target: string): void {
+  openBrowser(target, process.platform, (failed) => {
+    const isOneTime = new URL(failed).searchParams.has(CODE_PARAMETER);
+    const limit = isOneTime ? " The link works once, within 2 minutes." : "";
+
+    process.stdout.write(`Open ${failed} in your browser.${limit}\n`);
   });
 }
 

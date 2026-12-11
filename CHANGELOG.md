@@ -8,6 +8,12 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Fixed
 
+## [0.16.1] - 2026-12-11
+
+### Fixed
+
+- The settings page now opens only from `flex-patchbay` or the tray's **Open settings**, and an address typed by hand or a bookmark shows how to get in. Before, any program on the computer that reached `127.0.0.1:4180`, another Windows account, WSL or a container included, could read the access token from `/api/session`. With it, that program could use the saved keys through the proxy, change the settings, and even point a provider at another host to receive its key. Now no route hands out the token. The command line reads it from your own encrypted vault, which only your user can open, and sends it only to a proxy that first proves it holds the same token, so a program another user starts on the port first never receives it. The page gets a link that works once and within 2 minutes, which the proxy turns into an HttpOnly, SameSite=Strict cookie that lasts until the proxy stops, 12 hours unused or 7 days. Harnesses keep working with the files Connect already wrote, and `flex-patchbay` still recognizes and restarts a proxy from 0.16.0. A port held by another user's flex-patchbay now reads as that, with a fix, instead of as this user's proxy. A program that runs as your own user can still open your vault.
+
 ## [0.16.0] - 2026-11-28
 
 ### Added
