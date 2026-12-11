@@ -4,6 +4,8 @@ import {
   buildCooldownRows,
   buildRequestRows,
   buildServiceView,
+  describeShortcutPlace,
+  detectDesktop,
   formatDuration,
 } from "./status.view.ts";
 
@@ -202,8 +204,42 @@ describe("buildServiceView", () => {
       pid: undefined,
       since: undefined,
       autostart: { kind: "unknown" },
+      shortcut: { kind: "unknown" },
     };
 
     expect(actual).toEqual(expected);
+  });
+
+  it("shows the app shortcut as its own switch", () => {
+    const actual = buildServiceView(
+      { ...facts, mode: "service", autostart: { state: "off" }, shortcut: { state: "on" } },
+      "en",
+    );
+
+    const expectedAutostart = { kind: "switch", isOn: false };
+    const expectedShortcut = { kind: "switch", isOn: true };
+
+    expect(actual.autostart).toEqual(expectedAutostart);
+    expect(actual.shortcut).toEqual(expectedShortcut);
+  });
+});
+
+describe("shortcut place", () => {
+  it("names the place from the browser's system", () => {
+    const agents = [
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36",
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1.15",
+      "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36",
+      "Mozilla/5.0 (FreeBSD amd64) Gecko/20100101 Firefox/133.0",
+    ];
+
+    const actual = agents.map(detectDesktop);
+    const actualHint = describeShortcutPlace(agents[0] ?? "");
+
+    const expected = ["windows", "mac", "linux", "other"];
+    const expectedHint = "status.shortcutHintWindows";
+
+    expect(actual).toEqual(expected);
+    expect(actualHint).toBe(expectedHint);
   });
 });

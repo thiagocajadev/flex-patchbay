@@ -21,7 +21,7 @@ type CommandOutput = { stdout: string; stderr: string };
 type CommandRunner = (
   file: string,
   args: readonly string[],
-  options?: { shell?: boolean },
+  options?: { shell?: boolean; timeoutMs?: number },
 ) => Promise<CommandOutput>;
 
 type ServiceLaunch = { nodePath: string; cliFile: string; port: number };
@@ -38,7 +38,7 @@ const runCommand: CommandRunner = async (file, args, options) => {
   const output = await runFile(file, [...args], {
     windowsHide: true,
     shell: options?.shell ?? false,
-    timeout: COMMAND_TIMEOUT_MS,
+    timeout: options?.timeoutMs ?? COMMAND_TIMEOUT_MS,
   });
 
   return output;

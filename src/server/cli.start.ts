@@ -2,7 +2,7 @@
 
 import os from "node:os";
 import { fileURLToPath } from "node:url";
-import type { Autostart } from "./autostart.contract.ts";
+import { type Autostart, runCommand } from "./autostart.contract.ts";
 import { createAutostart } from "./autostart.select.ts";
 import { openBrowser } from "./browser.open.ts";
 import { type CliCommand, parseCliCommand, readPackageVersion } from "./cli.parse.ts";
@@ -13,8 +13,12 @@ import {
   printStatus,
   startInBackground,
   stopRunning,
-  switchAutostart,
+  switchSystemEntry,
 } from "./cli.service.ts";
+import { detectInstall } from "./install.detect.ts";
+import { rememberInstall } from "./install.gate.ts";
+import type { Launcher } from "./launcher.contract.ts";
+import { createLauncher } from "./launcher.select.ts";
 import { createSystemKeychain } from "./secret.keychain.ts";
 import { createSecretVault } from "./secret.vault.ts";
 import { launchService, type ServiceMessage } from "./service.launch.ts";
@@ -30,6 +34,10 @@ import { startTray } from "./tray.windows.ts";
 type CliPlace = { directory: string; version: string; port: number };
 
 const CLI_FILE = fileURLToPath(import.meta.url);
+// why: the icons ship with the page in dist/web, and the same path holds from src/server and dist/server
+const ICON_FOLDER = fileURLToPath(new URL("../../dist/web/icons/", import.meta.url));
+// why: Start with the system and the app shortcut ask the same question, so npm runs once per process
+const findInstall = rememberInstall(() => detectInstall(runCommand));
 const EXIT_OK = 0;
 const EXIT_FAILURE = 1;
 
@@ -88,7 +96,8 @@ async function answerCommand(
     case "stop":
       return stopRunning(place.port, dependencies);
     case "autostart":
-      return switchAutostart(command.enabled, dependencies);
+    case "shortcut":
+      return switchSystemEntry(command.kind, command.enabled, dependencies);
   }
 }
 
@@ -126,6 +135,7 @@ async function createCliDependencies(place: CliPlace): Promise<CliServiceDepende
     endProcess: (pid) => process.kill(pid),
     openPage: openPageInBrowser,
     autostart: createSystemAutostart(record?.port ?? place.port),
+    shortcut: createSystemLauncher(record?.port ?? place.port),
     log,
   };
 
@@ -147,6 +157,7 @@ async function runInProcess(
     mode,
     pid: process.pid,
     autostart: createSystemAutostart(place.port),
+    shortcut: createSystemLauncher(place.port),
     log,
     openPage: openPageInBrowser,
     onStopped: () => process.exit(EXIT_OK),
@@ -218,9 +229,22 @@ function createSystemAutostart(port: number): Autostart {
     homeDirectory: os.homedir(),
     environment: process.env,
     launch: { nodePath: process.execPath, cliFile: CLI_FILE, port },
+    detect: findInstall,
   });
 
   return autostart;
+}
+
+function createSystemLauncher(port: number): Launcher {
+  const launcher = createLauncher({
+    platform: process.platform,
+    homeDirectory: os.homedir(),
+    environment: process.env,
+    launch: { nodePath: process.execPath, cliFile: CLI_FILE, port, iconFolder: ICON_FOLDER },
+    detect: findInstall,
+  });
+
+  return launcher;
 }
 
 function openPageInBrowser(address: string): void {

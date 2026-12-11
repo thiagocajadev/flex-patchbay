@@ -247,6 +247,12 @@ const TEXT_EN = {
   "status.autostartUnavailable":
     "Needs a global install, because an npx cache or a checkout can be cleared or moved. Run this, then start flex-patchbay again:",
   "status.autostartUnknown": "This proxy version cannot start with the system.",
+  "status.shortcut": "App shortcut",
+  "status.shortcutHintWindows": "Adds flex-patchbay to the Start menu, so Windows search finds it.",
+  "status.shortcutHintMac": "Adds flex-patchbay to Applications, so Spotlight finds it.",
+  "status.shortcutHintLinux": "Adds flex-patchbay to the app menu.",
+  "status.shortcutHintOther": "Adds flex-patchbay to the system's app list.",
+  "status.shortcutUnknown": "This proxy version cannot add an app shortcut.",
   "status.stopHint": "To stop the proxy, run",
   "about.title": "About",
   "about.description":

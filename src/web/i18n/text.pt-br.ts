@@ -248,6 +248,13 @@ const TEXT_PT_BR: Record<TextKey, string> = {
   "status.autostartUnavailable":
     "Precisa de uma instalação global, porque um cache do npx ou um checkout pode ser apagado ou movido. Rode isto e inicie o flex-patchbay de novo:",
   "status.autostartUnknown": "Esta versão do proxy não inicia com o sistema.",
+  "status.shortcut": "Atalho do app",
+  "status.shortcutHintWindows":
+    "Coloca o flex-patchbay no menu Iniciar, para a busca do Windows encontrar.",
+  "status.shortcutHintMac": "Coloca o flex-patchbay em Aplicativos, para o Spotlight encontrar.",
+  "status.shortcutHintLinux": "Coloca o flex-patchbay no menu de aplicativos.",
+  "status.shortcutHintOther": "Coloca o flex-patchbay na lista de apps do sistema.",
+  "status.shortcutUnknown": "Esta versão do proxy não cria atalho do app.",
   "status.stopHint": "Para parar o proxy, rode",
   "about.title": "Sobre",
   "about.description":

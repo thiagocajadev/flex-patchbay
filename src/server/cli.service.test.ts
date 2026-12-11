@@ -74,6 +74,7 @@ function createScenario(initial: Record<number, PortAnswer>) {
     },
     openPage: (address) => scenario.opened.push(address),
     autostart: OFF_AUTOSTART,
+    shortcut: OFF_AUTOSTART,
     log: createServiceLog({ directory, readSecrets: async () => [] }),
     pause: async () => undefined,
   };
@@ -277,7 +278,11 @@ describe("stopRunning and printStatus", () => {
 
     const actual = await printStatus(4180, dependencies);
 
-    const expectedLines = [`Process: ${NEW_PID}`, "Start with the system: off"];
+    const expectedLines = [
+      `Process: ${NEW_PID}`,
+      "Start with the system: off",
+      "App shortcut: off",
+    ];
 
     for (const line of expectedLines) {
       expect(actual.text).toContain(line);

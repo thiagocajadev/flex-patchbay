@@ -51,6 +51,7 @@ type ServerFacts = {
   mode?: "service" | "foreground";
   startedAt?: string;
   autostart?: AutostartState;
+  shortcut?: AutostartState;
 };
 
 type KeyStatus = "missing" | "ok" | "rejected" | "unreachable" | "timeout" | "unverified";

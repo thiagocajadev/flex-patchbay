@@ -55,6 +55,7 @@
     "lint:ci": "biome check . && npm run typecheck",
     "bump": "node scripts/bump.mjs",
     "logo:animated": "node scripts/logo.animated.mjs",
+    "icons": "node scripts/icons.build.mjs",
     "check": "npm run lint:ci && npm test && npm run build",
     "prepare": "node scripts/hooks.install.mjs",
     "prepublishOnly": "npm run check",

@@ -8,6 +8,7 @@ type ServiceLogEvent =
   | "service.failed"
   | "service.restart"
   | "autostart.change"
+  | "shortcut.change"
   | "tray.failed"
   | "harness.refresh"
   | "request.error";
