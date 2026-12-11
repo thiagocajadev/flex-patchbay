@@ -6,6 +6,9 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Added
 
+- Restart the proxy from the Windows tray (**Restart**) or from the **Proxy** card on **Status**, without a terminal. The running proxy frees its port, starts a new one from the installed files, so a new version or a rebuilt `npm link` checkout loads, and ends once the new one answers. When the new one fails, the old one takes the port back and keeps running. A proxy started with `--foreground` keeps restarting with Ctrl+C. The page asks before it restarts, waits for the new process, then reloads.
+- Saving a provider's key, removing it, or changing the provider ends that provider's cooldowns, so a fixed key or model is tried on the next request instead of after a rest of up to a day. Each cooldown on **Status** has a button that ends it.
+
 ### Fixed
 
 ## [0.16.0] - 2026-11-28

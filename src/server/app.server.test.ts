@@ -207,6 +207,72 @@ describe("listenApp", () => {
     expect(autostartState).toEqual(expectedState);
   });
 
+  it("holds POST /api/restart and /api/cooldowns/end to the token and this machine's page", async () => {
+    const restarts: string[] = [];
+    const app = createApp({
+      settingsDirectory: directory,
+      version: "0.17.0",
+      address: ADDRESS,
+      webRoot,
+      environment: {},
+      homeDirectory: path.join(directory, "home"),
+      keychain: createMemoryKeychain(),
+      service: {
+        pid: 4242,
+        mode: "service",
+        startedAt: "2026-12-10T10:00:00.000Z",
+        autostart: {
+          read: async () => ({ state: "off" }),
+          enable: async () => ({ isOk: true, value: { state: "on" } }),
+          disable: async () => ({ isOk: true, value: { state: "off" } }),
+        },
+        onAutostartChange: () => undefined,
+        restart: () => restarts.push("restart"),
+      },
+    });
+    const token = await readSessionToken(app);
+    const json = { "content-type": "application/json" };
+    const endBody = JSON.stringify({ provider: "zai" });
+    const sendBoth = async (headers: Record<string, string>) => {
+      const restart = await app.request(local("/api/restart", { method: "POST", headers }));
+      const end = await app.request(
+        local("/api/cooldowns/end", {
+          method: "POST",
+          headers: { ...json, ...headers },
+          body: endBody,
+        }),
+      );
+      const statuses = [restart.status, end.status];
+
+      return statuses;
+    };
+
+    const withoutToken = await sendBoth({});
+    const fromOtherSite = await sendBoth({
+      "x-flex-patchbay-token": token,
+      origin: "https://evil.example",
+    });
+    const crossSiteFetch = await sendBoth({
+      "x-flex-patchbay-token": token,
+      "sec-fetch-site": "cross-site",
+    });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const restartsWhileRefused = restarts.length;
+    const fromPage = await sendBoth({ "x-flex-patchbay-token": token });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+
+    const expectedWithoutToken = [401, 401];
+    const expectedFromOtherSite = [403, 403];
+    const expectedFromPage = [202, 200];
+
+    expect(withoutToken).toEqual(expectedWithoutToken);
+    expect(fromOtherSite).toEqual(expectedFromOtherSite);
+    expect(crossSiteFetch).toEqual(expectedFromOtherSite);
+    expect(restartsWhileRefused).toBe(0);
+    expect(fromPage).toEqual(expectedFromPage);
+    expect(restarts).toEqual(["restart"]);
+  });
+
   it("reports a port already in use with a fix", async () => {
     const first = await listenApp({
       settingsDirectory: directory,

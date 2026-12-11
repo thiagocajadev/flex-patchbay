@@ -105,6 +105,8 @@ flex-patchbay stop     # stops the proxy; exits 0 when nothing runs
 
 The proxy does not restart itself after a crash, and the settings page does not stop it: stopping stays in the command line and the tray.
 
+**Restart** in the tray, or on the **Status** page of a proxy running in the background, starts a new proxy on the same port and ends the old one. It loads a new version, or a new build of a linked checkout (`npm link`), without a terminal. Requests in progress stop, and cooldowns and the **Recent requests** list start empty. When the new proxy does not start, the old one takes its port back and keeps running, so a restart never leaves the proxy stopped. A proxy started with `--foreground` restarts with Ctrl+C and a new run. Settings and keys need no restart: the proxy reads them on every request.
+
 <details>
 <summary><strong>Start with the system</strong>: needs a global install</summary>
 
@@ -130,7 +132,7 @@ The macOS and Linux entries follow what each system documents, but only the Wind
 <details>
 <summary><strong>Tray icon and log</strong></summary>
 
-**Tray icon (Windows).** While the proxy runs, an icon in the notification area offers **Open settings**, **Status**, **Start with Windows** and **Quit**. **Quit** does what `flex-patchbay stop` does. macOS and Linux have no tray icon.
+**Tray icon (Windows).** While the proxy runs, an icon in the notification area offers **Open settings**, **Status**, **Restart**, **Start with Windows** and **Quit**. **Quit** does what `flex-patchbay stop` does. macOS and Linux have no tray icon.
 
 **Log.** The background proxy writes its start, stop and unexpected errors to `proxy.log` in the [settings folder](#settings-folder), with every saved key masked. Past 1 MB the file moves to `proxy.log.1`, and only that one previous copy is kept.
 
@@ -164,6 +166,7 @@ The proxy tries the entries of the matching route in order.
 - An entry that answers with a rate limit, a server error, a bad key or an unknown model goes on a cooldown, and the request moves to the next entry.
 - Once the first byte of an answer has reached the harness, the proxy stays with that provider, because the harness has already started reading.
 - When every entry fails, the error names each entry and why it failed. When every entry is cooling down, the proxy answers 429 with `retry-after`.
+- Saving a provider's key, removing it, or changing the provider on the **Providers** page ends that provider's cooldowns, so a fixed key or model is tried on the next request. Saving routes ends none. **Status** lists each cooldown with a button that ends it.
 
 <details>
 <summary>How long each failure rests, and how long the proxy waits</summary>

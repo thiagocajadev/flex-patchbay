@@ -17,7 +17,7 @@ import {
 } from "./cli.service.ts";
 import { createSystemKeychain } from "./secret.keychain.ts";
 import { createSecretVault } from "./secret.vault.ts";
-import { launchService, type ServiceMessage } from "./service.launch.ts";
+import { type LaunchResult, launchService, type ServiceMessage } from "./service.launch.ts";
 import { createServiceLog, logFilePath, type ServiceLog } from "./service.log.ts";
 import { readPidRecord } from "./service.pid.ts";
 import { probePort } from "./service.probe.ts";
@@ -116,13 +116,7 @@ async function createCliDependencies(place: CliPlace): Promise<CliServiceDepende
     settingsDirectory: place.directory,
     version: place.version,
     probe: (port) => probePort({ port }),
-    launch: (port) =>
-      launchService({
-        nodePath: process.execPath,
-        cliFile: CLI_FILE,
-        port,
-        settingsDirectory: place.directory,
-      }),
+    launch: (port) => launchHiddenService(place.directory, port),
     endProcess: (pid) => process.kill(pid),
     openPage: openPageInBrowser,
     autostart: createSystemAutostart(record?.port ?? place.port),
@@ -151,6 +145,7 @@ async function runInProcess(
     openPage: openPageInBrowser,
     onStopped: () => process.exit(EXIT_OK),
     startTray: isService && process.platform === "win32" ? startTray : undefined,
+    relaunch: isService ? (port) => launchHiddenService(place.directory, port) : undefined,
   });
 
   if (!running.isOk) {
@@ -179,6 +174,17 @@ async function runInProcess(
   if (shouldOpen) {
     openPageInBrowser(running.address);
   }
+}
+
+function launchHiddenService(directory: string, port: number): Promise<LaunchResult> {
+  const launched = launchService({
+    nodePath: process.execPath,
+    cliFile: CLI_FILE,
+    port,
+    settingsDirectory: directory,
+  });
+
+  return launched;
 }
 
 // why: the launcher waits on this one message, then the channel is let go so the parent can exit and the service outlives it

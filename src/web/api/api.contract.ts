@@ -101,6 +101,10 @@ type ActiveCooldown =
 
 type StatusPage = { requests: RequestRecord[]; cooldowns: ActiveCooldown[] };
 
+type CooldownList = { cooldowns: ActiveCooldown[] };
+
+type RestartAccepted = { pid: number; startedAt: string };
+
 type HarnessId = "claude-code" | "codex" | "hermes" | "opencode";
 
 type HarnessState =
@@ -151,6 +155,7 @@ export type {
   AutostartState,
   ChainEntry,
   ChainEntrySetting,
+  CooldownList,
   FailureClass,
   HarnessFile,
   HarnessId,
@@ -167,6 +172,7 @@ export type {
   ProviderSetting,
   ProviderTier,
   RequestRecord,
+  RestartAccepted,
   RouteSetting,
   ServerFacts,
   SettingsPage,

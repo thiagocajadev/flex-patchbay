@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { ApiProblem, ServerFacts } from "@/api/api.contract.ts";
+import type { ApiProblem, ServerFacts, StatusPage } from "@/api/api.contract.ts";
 import { useAction, useApi } from "@/api/api.hooks.ts";
 import { settingsApi } from "@/api/settings.service.ts";
 import { Badge } from "@/components/ui/badge.tsx";
@@ -7,8 +7,9 @@ import { Card } from "@/components/ui/card.tsx";
 import { Switch } from "@/components/ui/switch.tsx";
 import { useText } from "@/i18n/language.context.tsx";
 import { LoadError, LoadingRows, ProblemAlert, ScreenFrame } from "@/shell/screen.frame.tsx";
+import { CooldownSection } from "./status.cooldowns.tsx";
+import { RestartRow } from "./status.restart.tsx";
 import {
-  buildCooldownRows,
   buildRequestRows,
   buildServiceView,
   type RequestRow,
@@ -24,7 +25,8 @@ function StatusScreen() {
   const { text, language } = useText();
   const status = useApi(settingsApi.fetchStatus, REFRESH_MS);
   const requests = buildRequestRows(status.data?.requests ?? [], language);
-  const cooldowns = buildCooldownRows(status.data?.cooldowns ?? [], language);
+  const showCooldownsLeft = (cooldowns: StatusPage["cooldowns"]) =>
+    status.replace((current) => ({ requests: current?.requests ?? [], cooldowns }));
   const body =
     status.data === undefined && status.isLoading ? (
       <LoadingRows count={4} />
@@ -66,26 +68,7 @@ function StatusScreen() {
             </Card>
           )}
         </section>
-        <section aria-labelledby="cooldowns-title" className="flex flex-col gap-3">
-          <h2 id="cooldowns-title" className="text-base font-semibold">
-            {text("status.cooldowns")}
-          </h2>
-          {cooldowns.length === 0 ? (
-            <p className="text-muted-foreground">{text("status.cooldownsEmpty")}</p>
-          ) : (
-            <ul className="flex flex-wrap gap-2">
-              {cooldowns.map((cooldown) => (
-                <li key={cooldown.key}>
-                  <Badge tone="warning" className="gap-1.5 py-1">
-                    <span className="font-mono">{cooldown.provider}</span>
-                    <span>{cooldown.model ?? text("status.wholeProvider")}</span>
-                    <span>{text("status.until", { time: cooldown.until })}</span>
-                  </Badge>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        <CooldownSection cooldowns={status.data?.cooldowns ?? []} onEnded={showCooldownsLeft} />
       </>
     );
   const view = (
@@ -150,6 +133,7 @@ function ServiceSection() {
           isBusy={autostartChange.isRunning}
           onChange={(isOn) => void switchAutostart(isOn)}
         />
+        <RestartRow facts={facts} />
         <p className="px-4 py-3 text-xs text-muted-foreground">
           {text("status.stopHint")}{" "}
           <code className="font-mono text-foreground">flex-patchbay stop</code>

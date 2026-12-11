@@ -40,10 +40,14 @@ type ActiveCooldown =
   | { scope: "provider"; provider: string; endsAt: number }
   | { scope: "entry"; provider: string; model: string; endsAt: number };
 
+// why: no model ends the whole provider's rests, the provider-wide one and every entry's
+type CooldownTarget = { provider: string; model?: string };
+
 type CooldownTracker = {
   coolDown: (entry: ChainEntry, cooldown: Cooldown) => void;
   cooldownEndsAt: (entry: ChainEntry) => number | undefined;
   list: () => ActiveCooldown[];
+  end: (target: CooldownTarget) => void;
 };
 
 const SECOND_MS = 1000;
@@ -231,9 +235,29 @@ function createCooldownTracker(clock: () => number = Date.now): CooldownTracker 
     return active;
   };
 
-  const tracker: CooldownTracker = { coolDown, cooldownEndsAt, list };
+  const end = (target: CooldownTarget) => {
+    const endedKeys = [...activeByKey.entries()]
+      .filter(([, active]) => isCooldownTarget(active, target))
+      .map(([key]) => key);
+
+    for (const key of endedKeys) {
+      activeByKey.delete(key);
+    }
+  };
+
+  const tracker: CooldownTracker = { coolDown, cooldownEndsAt, list, end };
 
   return tracker;
+}
+
+function isCooldownTarget(active: ActiveCooldown, target: CooldownTarget): boolean {
+  const isSameProvider = active.provider === target.provider;
+  const isTargeted =
+    target.model === undefined
+      ? isSameProvider
+      : isSameProvider && active.scope === "entry" && active.model === target.model;
+
+  return isTargeted;
 }
 
 function providerKey(entry: ChainEntry): string {
@@ -253,6 +277,7 @@ export type {
   ActiveCooldown,
   ChainEntry,
   Cooldown,
+  CooldownTarget,
   CooldownTracker,
   FailedAttempt,
   FailureClass,

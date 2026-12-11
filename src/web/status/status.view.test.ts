@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { RequestRecord } from "@/api/api.contract.ts";
+import type { ApiResult, RequestRecord, ServerFacts } from "@/api/api.contract.ts";
 import {
   buildCooldownRows,
   buildRequestRows,
   buildServiceView,
   formatDuration,
+  judgeRestartAnswer,
+  type RestartWatch,
 } from "./status.view.ts";
 
 const ANSWERED: RequestRecord = {
@@ -203,6 +205,76 @@ describe("buildServiceView", () => {
       since: undefined,
       autostart: { kind: "unknown" },
     };
+
+    expect(actual).toEqual(expected);
+  });
+});
+
+describe("judgeRestartAnswer", () => {
+  const STARTED_MS = Date.parse("2026-12-10T12:00:00Z");
+  const WATCH: RestartWatch = { oldPid: 4242, startedMs: STARTED_MS, hasSeenDown: false };
+  const SERVER: ServerFacts = {
+    version: "0.17.0",
+    address: "http://127.0.0.1:4180",
+    settingsDirectory: "C:\\Users\\dev\\AppData\\Roaming\\flex-patchbay",
+    mode: "service",
+  };
+  const OFFLINE: ApiResult<ServerFacts> = {
+    isOk: false,
+    problem: { status: 0, title: "offline", detail: "no answer" },
+  };
+
+  function answeredBy(pid: number): ApiResult<ServerFacts> {
+    const answer: ApiResult<ServerFacts> = { isOk: true, value: { ...SERVER, pid } };
+
+    return answer;
+  }
+
+  it("calls the proxy back once a new pid answers", () => {
+    const actual = judgeRestartAnswer(WATCH, answeredBy(5151), STARTED_MS + 3000);
+
+    const expected = { outcome: "back" };
+
+    expect(actual).toEqual(expected);
+  });
+
+  it("keeps waiting while the old pid still answers before the port closes", () => {
+    const actual = judgeRestartAnswer(WATCH, answeredBy(4242), STARTED_MS + 100);
+
+    const expected = { outcome: "waiting", watch: WATCH };
+
+    expect(actual).toEqual(expected);
+  });
+
+  it("remembers that the proxy went down, then reads the old pid as a failed restart", () => {
+    const down = judgeRestartAnswer(WATCH, OFFLINE, STARTED_MS + 500);
+    const seenWatch = down.outcome === "waiting" ? down.watch : WATCH;
+    const actual = judgeRestartAnswer(seenWatch, answeredBy(4242), STARTED_MS + 4000);
+
+    const expectedDown = { outcome: "waiting", watch: { ...WATCH, hasSeenDown: true } };
+    const expected = { outcome: "rolled-back" };
+
+    expect(down).toEqual(expectedDown);
+    expect(actual).toEqual(expected);
+  });
+
+  it("gives up after 20 s with no new pid", () => {
+    const actual = judgeRestartAnswer(WATCH, OFFLINE, STARTED_MS + 20_001);
+
+    const expected = { outcome: "timed-out" };
+
+    expect(actual).toEqual(expected);
+  });
+
+  it("keeps waiting through a refusal from a proxy still starting", () => {
+    const starting: ApiResult<ServerFacts> = {
+      isOk: false,
+      problem: { status: 503, title: "unavailable", detail: "the token cannot be read" },
+    };
+
+    const actual = judgeRestartAnswer(WATCH, starting, STARTED_MS + 2000);
+
+    const expected = { outcome: "waiting", watch: WATCH };
 
     expect(actual).toEqual(expected);
   });

@@ -3,11 +3,13 @@ import type {
   AccessSession,
   ApiResult,
   AutostartState,
+  CooldownList,
   HarnessFile,
   HarnessView,
   OfferedModel,
   ProviderCheck,
   ProviderSetting,
+  RestartAccepted,
   RouteSetting,
   ServerFacts,
   SettingsPage,
@@ -17,6 +19,7 @@ import type {
 type SettingsApi = {
   fetchServer: () => Promise<ApiResult<ServerFacts>>;
   setAutostart: (enabled: boolean) => Promise<ApiResult<AutostartState>>;
+  restartProxy: () => Promise<ApiResult<RestartAccepted>>;
   fetchSettings: () => Promise<ApiResult<SettingsPage>>;
   saveKey: (name: string, value: string) => Promise<ApiResult<SettingsPage>>;
   removeKey: (name: string) => Promise<ApiResult<SettingsPage>>;
@@ -28,6 +31,7 @@ type SettingsApi = {
   detectProvider: (providerId: string) => Promise<ApiResult<SettingsPage>>;
   saveRoutes: (routes: RouteSetting[]) => Promise<ApiResult<SettingsPage>>;
   fetchStatus: () => Promise<ApiResult<StatusPage>>;
+  endCooldown: (provider: string, model: string | undefined) => Promise<ApiResult<CooldownList>>;
   fetchHarnesses: () => Promise<ApiResult<HarnessView[]>>;
   fetchModels: () => Promise<ApiResult<OfferedModel[]>>;
   previewHarness: (
@@ -44,6 +48,7 @@ function createSettingsApi(client: ApiClient = createApiClient()): SettingsApi {
   const api: SettingsApi = {
     fetchServer: () => client("GET", "/api/server"),
     setAutostart: (enabled) => client("POST", "/api/autostart", { enabled }),
+    restartProxy: () => client("POST", "/api/restart"),
     fetchSettings: () => client("GET", "/api/settings"),
     saveKey: (name, value) => client("PUT", `/api/keys/${encodeURIComponent(name)}`, { value }),
     removeKey: (name) => client("DELETE", `/api/keys/${encodeURIComponent(name)}`),
@@ -54,6 +59,7 @@ function createSettingsApi(client: ApiClient = createApiClient()): SettingsApi {
       client("POST", `/api/providers/${encodeURIComponent(providerId)}/detect`),
     saveRoutes: (routes) => client("PUT", "/api/routes", { routes }),
     fetchStatus: () => client("GET", "/api/status"),
+    endCooldown: (provider, model) => client("POST", "/api/cooldowns/end", { provider, model }),
     fetchHarnesses: () => client("GET", "/api/harnesses"),
     fetchModels: () => client("GET", "/api/models"),
     previewHarness: (harnessId, model) =>

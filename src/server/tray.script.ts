@@ -40,6 +40,8 @@ $openItem = $menu.Items.Add('Open settings')
 $openItem.add_Click({ Send-TrayLine 'open' })
 $statusItem = $menu.Items.Add('Status')
 $statusItem.add_Click({ Send-TrayLine 'status' })
+$restartItem = $menu.Items.Add('Restart')
+$restartItem.add_Click({ Send-TrayLine 'restart' })
 $autostartItem = New-Object System.Windows.Forms.ToolStripMenuItem 'Start with Windows'
 $autostartItem.Enabled = $false
 $autostartItem.add_Click({
