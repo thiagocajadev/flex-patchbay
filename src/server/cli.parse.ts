@@ -5,7 +5,13 @@ type StartMode = "background" | "foreground" | "service";
 
 type CliCommand =
   | { kind: "reply"; reply: CliReply }
-  | { kind: "start"; port: number; shouldOpen: boolean; mode: StartMode }
+  | {
+      kind: "start";
+      port: number;
+      shouldOpen: boolean;
+      mode: StartMode;
+      shouldAdoptSessions?: true;
+    }
   | { kind: "status"; port: number }
   | { kind: "stop"; port: number }
   | { kind: "autostart"; port: number; enabled: boolean }
@@ -24,6 +30,8 @@ const PORT_FLAG = "--port";
 const NO_OPEN_FLAG = "--no-open";
 const FOREGROUND_FLAG = "--foreground";
 const SERVICE_FLAG = "--service";
+// why: set only by a restarting service for its successor, so it stays out of --help
+const ADOPT_SESSIONS_FLAG = "--adopt-sessions";
 const SWITCH_VALUES: ReadonlyMap<string, boolean> = new Map([
   ["on", true],
   ["off", false],
@@ -65,6 +73,7 @@ type ParsedOptions = {
   portSource: string;
   shouldOpen: boolean;
   mode: StartMode;
+  shouldAdoptSessions: boolean;
 };
 
 function parseCommandWords(
@@ -102,6 +111,7 @@ function readOptions(
     portSource: environment[PORT_VARIABLE] === undefined ? PORT_FLAG : PORT_VARIABLE,
     shouldOpen: true,
     mode: "background",
+    shouldAdoptSessions: false,
   };
 
   for (let position = 0; position < argv.length; position += 1) {
@@ -115,6 +125,9 @@ function readOptions(
       },
       [SERVICE_FLAG]: () => {
         options.mode = "service";
+      },
+      [ADOPT_SESSIONS_FLAG]: () => {
+        options.shouldAdoptSessions = true;
       },
     };
 
@@ -148,12 +161,20 @@ function composeCommand(options: ParsedOptions, port: number): CliCommand {
   const [word, value, extra] = options.words;
   const isFlagless = options.mode === "background";
 
+  if (word === undefined && options.shouldAdoptSessions && options.mode !== "service") {
+    const misplaced = usageError(`${ADOPT_SESSIONS_FLAG} is used only with ${SERVICE_FLAG}.`);
+
+    return misplaced;
+  }
+
   if (word === undefined) {
+    const adoption = options.shouldAdoptSessions ? { shouldAdoptSessions: true as const } : {};
     const start: CliCommand = {
       kind: "start",
       port,
       shouldOpen: options.shouldOpen,
       mode: options.mode,
+      ...adoption,
     };
 
     return start;

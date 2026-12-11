@@ -264,6 +264,21 @@ const TEXT_PT_BR: Record<TextKey, string> = {
   "status.shortcutHintOther": "Coloca o flex-patchbay na lista de apps do sistema.",
   "status.shortcutUnknown": "Esta versão do proxy não cria atalho do app.",
   "status.stopHint": "Para parar o proxy, rode",
+  "status.restart": "Reiniciar",
+  "status.restartHint":
+    "Carrega um build novo ou uma versão nova sem terminal. As requisições em andamento param.",
+  "status.restartConfirm": "Reiniciar agora",
+  "status.restartCancel": "Cancelar",
+  "status.restarting": "Reiniciando…",
+  "status.restartFailed": "O proxy não reiniciou",
+  "status.restartRolledBack":
+    "O proxy novo não subiu, então este continuou rodando. Veja o proxy.log em {folder}.",
+  "status.restartTimedOut":
+    "O proxy não respondeu em 20 segundos. Veja o proxy.log em {folder}, ou rode flex-patchbay.",
+  "status.restartForeground":
+    "Rodando num terminal: para reiniciar, aperte Ctrl+C nele e rode flex-patchbay de novo.",
+  "status.endCooldown": "Encerrar a pausa de {provider}, {model}",
+  "status.endCooldownFailed": "A pausa não foi encerrada",
   "about.title": "Sobre",
   "about.description":
     "Um proxy local e uma página de configuração que ligam qualquer harness de agente a qualquer provedor de modelos, com fallback entre planos gratuitos.",

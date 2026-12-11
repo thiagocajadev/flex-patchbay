@@ -262,6 +262,21 @@ const TEXT_EN = {
   "status.shortcutHintOther": "Adds flex-patchbay to the system's app list.",
   "status.shortcutUnknown": "This proxy version cannot add an app shortcut.",
   "status.stopHint": "To stop the proxy, run",
+  "status.restart": "Restart",
+  "status.restartHint":
+    "Loads a new build or a new version without a terminal. Requests in progress stop.",
+  "status.restartConfirm": "Restart now",
+  "status.restartCancel": "Cancel",
+  "status.restarting": "Restarting…",
+  "status.restartFailed": "The proxy did not restart",
+  "status.restartRolledBack":
+    "The new proxy did not start, so this one kept running. See proxy.log in {folder}.",
+  "status.restartTimedOut":
+    "The proxy did not answer within 20 seconds. See proxy.log in {folder}, or run flex-patchbay.",
+  "status.restartForeground":
+    "Running in a terminal: to restart, press Ctrl+C there and run flex-patchbay again.",
+  "status.endCooldown": "End the rest of {provider}, {model}",
+  "status.endCooldownFailed": "The rest was not ended",
   "about.title": "About",
   "about.description":
     "A local proxy and settings page that connect any agent harness to any model provider, with fallback across free tiers.",

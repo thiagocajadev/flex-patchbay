@@ -42,13 +42,17 @@ type ErrorEnvelope = {
 
 const STATUS_OK = 200;
 
-function composeSuccess<Payload>(action: string, payload: Payload): Response {
+function composeSuccess<Payload>(
+  action: string,
+  payload: Payload,
+  status: number = STATUS_OK,
+): Response {
   const envelope: SuccessEnvelope<Payload> = {
     ok: true,
     meta: { action, traceId: randomUUID() },
     data: payload,
   };
-  const response = Response.json(envelope, { status: STATUS_OK });
+  const response = Response.json(envelope, { status });
 
   return response;
 }

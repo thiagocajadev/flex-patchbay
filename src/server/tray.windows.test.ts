@@ -64,10 +64,10 @@ describe("Windows tray", () => {
       onFailure: () => undefined,
       spawnTray: () => fake.child,
     });
-    fake.stdout.write("ready\nopen\nautostart on\nrm -rf /\nquit\n");
+    fake.stdout.write("ready\nopen\nautostart on\nrm -rf /\nrestart\nquit\n");
     await waitForLines();
 
-    const expected = ["open", "autostart on", "quit"];
+    const expected = ["open", "autostart on", "restart", "quit"];
 
     expect(commands).toEqual(expected);
   });

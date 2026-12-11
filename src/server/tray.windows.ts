@@ -5,7 +5,14 @@ import type { Readable, Writable } from "node:stream";
 import type { AutostartState } from "./autostart.contract.ts";
 import { TRAY_SCRIPT } from "./tray.script.ts";
 
-type TrayCommand = "open" | "status" | "menu" | "autostart on" | "autostart off" | "quit";
+type TrayCommand =
+  | "open"
+  | "status"
+  | "menu"
+  | "autostart on"
+  | "autostart off"
+  | "restart"
+  | "quit";
 
 type TrayChild = {
   stdin: Writable | null;
@@ -34,6 +41,7 @@ const TRAY_COMMANDS: ReadonlySet<string> = new Set<TrayCommand>([
   "menu",
   "autostart on",
   "autostart off",
+  "restart",
   "quit",
 ]);
 

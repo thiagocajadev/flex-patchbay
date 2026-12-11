@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createScratchFolder, removeScratchFolder } from "./service.fixtures.ts";
+import { composeHandoff, type HandoffMessage } from "./service.handoff.ts";
 import { type LaunchedChild, launchService } from "./service.launch.ts";
 import { readPidRecord, writePidRecord } from "./service.pid.ts";
 
@@ -19,10 +20,19 @@ afterEach(async () => {
 function createFakeChild() {
   const events = new EventEmitter();
   const record = { isKilled: false, isDisconnected: false, isUnreferenced: false };
+  const sent: unknown[] = [];
   const child: LaunchedChild = {
     pid: CHILD_PID,
     connected: true,
     once: (event, listener) => events.once(event, listener),
+    on: (event, listener) => events.on(event, listener),
+    off: (event, listener) => events.off(event, listener),
+    send: (message, callback) => {
+      sent.push(message);
+      callback(null);
+
+      return true;
+    },
     disconnect: () => {
       record.isDisconnected = true;
     },
@@ -35,18 +45,23 @@ function createFakeChild() {
       return true;
     },
   };
-  const fake = { child, events, record, args: [] as string[] };
+  const fake = { child, events, record, sent, args: [] as string[] };
 
   return fake;
 }
 
-function launchWith(fake: ReturnType<typeof createFakeChild>, timeoutMs = 1000) {
+function launchWith(
+  fake: ReturnType<typeof createFakeChild>,
+  timeoutMs = 1000,
+  handoff?: HandoffMessage,
+) {
   const launched = launchService({
     nodePath: "node",
     cliFile: "cli.start.js",
     port: 4180,
     settingsDirectory: directory,
     timeoutMs,
+    handoff,
     spawnChild: (_file, args) => {
       fake.args.push(...args);
 
@@ -126,5 +141,33 @@ describe("launchService", () => {
     expect(actual.isOk ? "" : actual.reason).toContain(expectedReason);
     expect(fake.record.isKilled).toBe(true);
     expect(actualRecord).toBeUndefined();
+  });
+
+  it("answers a restart's successor with the page sessions, then waits for ready", async () => {
+    const fake = createFakeChild();
+    const handoff = composeHandoff([{ sessionId: "a".repeat(43), createdAt: 1, seenAt: 2 }]);
+
+    const pending = launchWith(fake, 1000, handoff);
+    fake.events.emit("message", { kind: "handoff-request" });
+    fake.events.emit("message", { kind: "ready", address: "http://127.0.0.1:4180" });
+    const actual = await pending;
+
+    const expectedArgs = ["cli.start.js", "--service", "--port", "4180", "--adopt-sessions"];
+
+    expect(actual.isOk).toBe(true);
+    expect(fake.args).toEqual(expectedArgs);
+    expect(fake.sent).toEqual([handoff]);
+  });
+
+  it("hands nothing to a child the CLI starts, and reads its request as a failure", async () => {
+    const fake = createFakeChild();
+
+    const pending = launchWith(fake);
+    fake.events.emit("message", { kind: "handoff-request" });
+    const actual = await pending;
+
+    expect(actual.isOk).toBe(false);
+    expect(fake.sent).toEqual([]);
+    expect(fake.args).not.toContain("--adopt-sessions");
   });
 });

@@ -269,6 +269,53 @@ describe("createCooldownTracker", () => {
     expect(actualEndsAt).toBe(expectedEndsAt);
   });
 
+  it("ends every rest of a provider when no model is named", () => {
+    const tracker = createCooldownTracker(createFakeClock(NOW).clock);
+    const otherProvider: ChainEntry = { provider: "mistral", model: "mistral-small" };
+
+    tracker.coolDown(ZAI_LLAMA, { scope: "entry", durationMs: 60_000 });
+    tracker.coolDown(ZAI_QWEN, { scope: "provider", durationMs: 300_000 });
+    tracker.coolDown(otherProvider, { scope: "entry", durationMs: 60_000 });
+    tracker.end({ provider: "zai" });
+
+    const expected = [{ ...otherProvider, scope: "entry", endsAt: NOW + 60_000 }];
+    const actual = tracker.list();
+    const actualZai = tracker.cooldownEndsAt(ZAI_LLAMA);
+
+    expect(actual).toEqual(expected);
+    expect(actualZai).toBeUndefined();
+  });
+
+  it("ends only the named entry's rest and keeps the provider-wide one", () => {
+    const tracker = createCooldownTracker(createFakeClock(NOW).clock);
+
+    tracker.coolDown(ZAI_LLAMA, { scope: "entry", durationMs: 60_000 });
+    tracker.coolDown(ZAI_QWEN, { scope: "entry", durationMs: 60_000 });
+    tracker.coolDown(ZAI_QWEN, { scope: "provider", durationMs: 300_000 });
+    tracker.end({ provider: "zai", model: ZAI_LLAMA.model });
+
+    const expected = [
+      { ...ZAI_QWEN, scope: "entry", endsAt: NOW + 60_000 },
+      { scope: "provider", provider: "zai", endsAt: NOW + 300_000 },
+    ];
+    const actual = tracker.list();
+
+    expect(actual).toEqual(expected);
+  });
+
+  it("ends nothing when no rest matches", () => {
+    const tracker = createCooldownTracker(createFakeClock(NOW).clock);
+
+    tracker.coolDown(ZAI_LLAMA, { scope: "entry", durationMs: 60_000 });
+    tracker.end({ provider: "mistral" });
+    tracker.end({ provider: "zai", model: "unknown-model" });
+
+    const expectedCount = 1;
+    const actualCount = tracker.list().length;
+
+    expect(actualCount).toBe(expectedCount);
+  });
+
   it("lists only the cooldowns that have not ended yet", () => {
     const { clock, advance } = createFakeClock(NOW);
     const tracker = createCooldownTracker(clock);

@@ -109,6 +109,8 @@ flex-patchbay stop     # para o proxy; sai com 0 quando nada está rodando
 
 O proxy não se reinicia depois de uma queda, e a página de configuração não o para: parar fica na linha de comando e na bandeja.
 
+**Restart** na bandeja, ou na página **Status** de um proxy em segundo plano, sobe um proxy novo na mesma porta e encerra o antigo. Carrega uma versão nova, ou um build novo de um checkout ligado com `npm link`, sem terminal. As requisições em andamento param, e os descansos e a lista de **Requisições recentes** começam vazios. Uma página de configuração aberta continua conectada: o proxy antigo passa as sessões da página ao novo pelo canal privado entre os dois processos, nunca por linha de comando, variável ou URL. Quando o proxy novo não sobe, o antigo retoma a porta e continua rodando, então um restart nunca deixa o proxy parado. Um proxy iniciado com `--foreground` reinicia com Ctrl+C e uma nova execução. Configurações e chaves não pedem restart: o proxy as lê a cada requisição.
+
 <details>
 <summary><strong>Iniciar com o sistema</strong>: precisa de instalação global</summary>
 
@@ -167,7 +169,7 @@ O Chrome e o Edge oferecem instalar a página de configuração (o ícone de ins
 <details>
 <summary><strong>Ícone na bandeja e log</strong></summary>
 
-**Ícone na bandeja (Windows).** Enquanto o proxy roda, um ícone na área de notificação oferece **Open settings**, **Status**, **Start with Windows** e **Quit**. **Quit** faz o mesmo que `flex-patchbay stop`. macOS e Linux não têm ícone na bandeja.
+**Ícone na bandeja (Windows).** Enquanto o proxy roda, um ícone na área de notificação oferece **Open settings**, **Status**, **Restart**, **Start with Windows** e **Quit**. **Quit** faz o mesmo que `flex-patchbay stop`. macOS e Linux não têm ícone na bandeja.
 
 **Log.** O proxy em segundo plano grava início, parada e erros inesperados em `proxy.log` na [pasta de configuração](#pasta-de-configuracao), com toda chave salva mascarada. Passando de 1 MB, o arquivo vira `proxy.log.1`, e só essa cópia anterior fica.
 
@@ -202,6 +204,7 @@ O proxy tenta as entradas da rota correspondente em ordem.
 - Uma entrada que responde com limite de taxa, erro de servidor, chave recusada ou modelo desconhecido entra em descanso, e a requisição passa para a próxima entrada.
 - Depois que o primeiro byte de uma resposta chega ao harness, o proxy fica com aquele provedor, porque o harness já começou a ler.
 - Quando todas as entradas falham, o erro cita cada entrada e o motivo da falha. Quando todas estão em descanso, o proxy responde 429 com `retry-after`.
+- Salvar a chave de um provedor, removê-la ou mudar o provedor na página **Providers** encerra os descansos dele, então uma chave ou um modelo corrigido é tentado na próxima requisição. Salvar rotas não encerra nenhum. A **Status** lista cada descanso com um botão que o encerra.
 
 <details>
 <summary>Quanto tempo cada falha descansa, e quanto o proxy espera</summary>

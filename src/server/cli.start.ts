@@ -3,7 +3,12 @@
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { requestPageEntry } from "./access.client.ts";
-import { CODE_PARAMETER, composePageEntry } from "./access.page.ts";
+import {
+  CODE_PARAMETER,
+  composePageEntry,
+  createPageAccess,
+  type PageSessionRecord,
+} from "./access.page.ts";
 import { readAccessToken } from "./access.token.ts";
 import { type Autostart, runCommand } from "./autostart.contract.ts";
 import { createAutostart } from "./autostart.select.ts";
@@ -24,7 +29,8 @@ import type { Launcher } from "./launcher.contract.ts";
 import { createLauncher } from "./launcher.select.ts";
 import { createSystemKeychain } from "./secret.keychain.ts";
 import { createSecretVault } from "./secret.vault.ts";
-import { launchService, type ServiceMessage } from "./service.launch.ts";
+import { composeHandoff, type HandoffMessage, requestHandoff } from "./service.handoff.ts";
+import { type LaunchResult, launchService, type ServiceMessage } from "./service.launch.ts";
 import { createServiceLog, logFilePath, type ServiceLog } from "./service.log.ts";
 import { readPidRecord } from "./service.pid.ts";
 import { probePort } from "./service.probe.ts";
@@ -35,6 +41,12 @@ import { createSettingsService } from "./settings.service.ts";
 import { startTray } from "./tray.windows.ts";
 
 type CliPlace = { directory: string; version: string; port: number };
+
+type InProcessStart = {
+  mode: "foreground" | "service";
+  shouldOpen: boolean;
+  shouldAdoptSessions: boolean;
+};
 
 const CLI_FILE = fileURLToPath(import.meta.url);
 // why: the icons ship with the page in dist/web, and the same path holds from src/server and dist/server
@@ -70,7 +82,11 @@ async function dispatchCommand(command: CliCommand): Promise<void> {
   };
 
   if (command.kind === "start" && command.mode === "service") {
-    await runInProcess(place, command.mode, command.shouldOpen);
+    await runInProcess(place, {
+      mode: command.mode,
+      shouldOpen: command.shouldOpen,
+      shouldAdoptSessions: command.shouldAdoptSessions === true,
+    });
     return;
   }
 
@@ -115,7 +131,7 @@ async function startForeground(
     return refused;
   }
 
-  await runInProcess(place, "foreground", shouldOpen);
+  await runInProcess(place, { mode: "foreground", shouldOpen, shouldAdoptSessions: false });
 
   return undefined;
 }
@@ -128,13 +144,7 @@ async function createCliDependencies(place: CliPlace): Promise<CliServiceDepende
     settingsDirectory: place.directory,
     version: place.version,
     probe: async (port) => probePort({ port, token: await readVaultToken(place.directory) }),
-    launch: (port) =>
-      launchService({
-        nodePath: process.execPath,
-        cliFile: CLI_FILE,
-        port,
-        settingsDirectory: place.directory,
-      }),
+    launch: (port) => launchHiddenService(place.directory, port),
     endProcess: (pid) => process.kill(pid),
     openPage: (address) => openPageFromCli(address, place.directory),
     autostart: createSystemAutostart(record?.port ?? place.port),
@@ -146,11 +156,14 @@ async function createCliDependencies(place: CliPlace): Promise<CliServiceDepende
 }
 
 // why: a foreground run keeps today's behavior and a service run is the hidden child; both record their pid, so stop and a version restart find them
-async function runInProcess(
-  place: CliPlace,
-  mode: "foreground" | "service",
-  shouldOpen: boolean,
-): Promise<void> {
+async function runInProcess(place: CliPlace, start: InProcessStart): Promise<void> {
+  const { mode, shouldOpen } = start;
+  const pageAccess = createPageAccess();
+
+  if (start.shouldAdoptSessions) {
+    pageAccess.adoptSessions(await receivePageSessions());
+  }
+
   const isService = mode === "service";
   const log = createLog(place.directory);
   const running = await runService({
@@ -165,6 +178,10 @@ async function runInProcess(
     openPage: openPageInBrowser,
     onStopped: () => process.exit(EXIT_OK),
     startTray: isService && process.platform === "win32" ? startTray : undefined,
+    pageAccess,
+    relaunch: isService
+      ? (port, sessions) => launchHiddenService(place.directory, port, composeHandoff(sessions))
+      : undefined,
   });
 
   if (!running.isOk) {
@@ -193,6 +210,37 @@ async function runInProcess(
   if (shouldOpen) {
     openPageInBrowser(composePageEntry(running.address, running.mintPageCode()));
   }
+}
+
+function launchHiddenService(
+  directory: string,
+  port: number,
+  handoff?: HandoffMessage,
+): Promise<LaunchResult> {
+  const launched = launchService({
+    nodePath: process.execPath,
+    cliFile: CLI_FILE,
+    port,
+    settingsDirectory: directory,
+    handoff,
+  });
+
+  return launched;
+}
+
+// why: a successor started without its parent's IPC channel has no one to ask, and starts with no page session
+function receivePageSessions(): Promise<PageSessionRecord[]> {
+  if (process.send === undefined) {
+    return Promise.resolve([]);
+  }
+
+  const sessions = requestHandoff({
+    send: (message) => process.send?.(message),
+    on: (event, listener) => process.on(event, listener),
+    off: (event, listener) => process.off(event, listener),
+  });
+
+  return sessions;
 }
 
 // why: the launcher waits on this one message, then the channel is let go so the parent can exit and the service outlives it

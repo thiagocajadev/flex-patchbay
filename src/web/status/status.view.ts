@@ -1,5 +1,6 @@
 import type {
   ActiveCooldown,
+  ApiResult,
   FailureClass,
   RequestRecord,
   ServerFacts,
@@ -37,9 +38,22 @@ type ServiceView = {
   shortcut: AutostartView;
 };
 
+// why: the old process is seen gone before the new one answers; the same pid after that is the old process that took the port back
+type RestartWatch = { oldPid: number; startedMs: number; hasSeenDown: boolean };
+
+type RestartJudgment =
+  | { outcome: "waiting"; watch: RestartWatch }
+  | { outcome: "back" }
+  | { outcome: "rolled-back" }
+  | { outcome: "timed-out" };
+
 type Desktop = "windows" | "mac" | "linux" | "other";
 
 const STATUS_OK = 200;
+const OFFLINE_STATUS = 0;
+const UNAUTHORIZED_STATUS = 401;
+// why: the successor waits up to 15 s for its own start, so the page gives it that plus the close and the launch
+const RESTART_TIMEOUT_MS = 20_000;
 // why: a request refused before its body was read (a wrong token, a body that is not JSON) names no model
 const NO_MODEL = "—";
 const MILLISECONDS_PER_SECOND = 1000;
@@ -176,6 +190,29 @@ function describeAutostart(autostart: ServerFacts["autostart"]): AutostartView {
   return view;
 }
 
+function judgeRestartAnswer(
+  watch: RestartWatch,
+  answer: ApiResult<ServerFacts>,
+  nowMs: number,
+): RestartJudgment {
+  const pid = answer.isOk ? answer.value.pid : undefined;
+  const isDown = !answer.isOk && answer.problem.status === OFFLINE_STATUS;
+  const seen: RestartWatch = { ...watch, hasSeenDown: watch.hasSeenDown || isDown };
+  // why: a successor that did not receive this page's session refuses it; reloading then shows the way back in instead of waiting out the 20 s
+  const isRefusedBySuccessor =
+    seen.hasSeenDown && !answer.isOk && answer.problem.status === UNAUTHORIZED_STATUS;
+  const judgment: RestartJudgment =
+    (pid !== undefined && pid !== watch.oldPid) || isRefusedBySuccessor
+      ? { outcome: "back" }
+      : pid === watch.oldPid && seen.hasSeenDown
+        ? { outcome: "rolled-back" }
+        : nowMs - watch.startedMs > RESTART_TIMEOUT_MS
+          ? { outcome: "timed-out" }
+          : { outcome: "waiting", watch: seen };
+
+  return judgment;
+}
+
 // why: the page runs on the proxy's own machine (loopback only), so the browser's system names where the shortcut goes
 function detectDesktop(userAgent: string): Desktop {
   const desktop: Desktop = /Windows/i.test(userAgent)
@@ -210,7 +247,15 @@ function formatDuration(milliseconds: number): string {
   return duration;
 }
 
-export type { AutostartView, CooldownRow, Desktop, RequestRow, ServiceView };
+export type {
+  AutostartView,
+  CooldownRow,
+  Desktop,
+  RequestRow,
+  RestartJudgment,
+  RestartWatch,
+  ServiceView,
+};
 export {
   buildCooldownRows,
   buildRequestRows,
@@ -218,4 +263,5 @@ export {
   describeShortcutPlace,
   detectDesktop,
   formatDuration,
+  judgeRestartAnswer,
 };

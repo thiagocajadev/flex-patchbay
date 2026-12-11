@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Autostart, AutostartChange, AutostartState } from "./autostart.contract.ts";
 import { createServiceApi, type ServiceControl } from "./service.api.ts";
 
@@ -184,6 +184,94 @@ describe("POST /api/autostart", () => {
     const expectedStatus = 503;
 
     expect(response.status).toBe(expectedStatus);
+  });
+});
+
+describe("POST /api/restart", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function postRestart(): Request {
+    const request = new Request("http://127.0.0.1:4180/api/restart", { method: "POST" });
+
+    return request;
+  }
+
+  function createRestartable(mode: ServiceControl["mode"], restarts: number[]): ServiceControl {
+    const service: ServiceControl = {
+      ...createService(createFakeAutostart({ state: "off" })),
+      mode,
+      restart: () => restarts.push(Date.now()),
+    };
+
+    return service;
+  }
+
+  it("answers 202 with the old pid and restarts only after the answer has left", async () => {
+    vi.useFakeTimers();
+    const restarts: number[] = [];
+    const api = createServiceApi({
+      server: SERVER,
+      service: createRestartable("service", restarts),
+    });
+
+    const response = await api.request(postRestart());
+    const envelope = await readEnvelope(response);
+    const restartsBeforeDelay = restarts.length;
+
+    vi.advanceTimersByTime(250);
+
+    const expectedStatus = 202;
+    const expectedData = { pid: 4242, startedAt: "2026-11-26T10:00:00.000Z" };
+    const expectedBefore = 0;
+    const expectedAfter = 1;
+
+    expect(response.status).toBe(expectedStatus);
+    expect(envelope.data).toEqual(expectedData);
+    expect(restartsBeforeDelay).toBe(expectedBefore);
+    expect(restarts).toHaveLength(expectedAfter);
+  });
+
+  it("refuses a proxy that runs in a terminal with 409 and a fix, and restarts nothing", async () => {
+    vi.useFakeTimers();
+    const restarts: number[] = [];
+    const api = createServiceApi({
+      server: SERVER,
+      service: createRestartable("foreground", restarts),
+    });
+
+    const response = await api.request(postRestart());
+    const envelope = await readEnvelope(response);
+
+    vi.advanceTimersByTime(1000);
+
+    const expectedStatus = 409;
+    const expectedCode = "CONFLICT";
+    const expectedFix = "press Ctrl+C in its terminal, then run flex-patchbay again";
+
+    expect(response.status).toBe(expectedStatus);
+    expect(envelope.error.code).toBe(expectedCode);
+    expect(envelope.error.errors[0]?.fix).toBe(expectedFix);
+    expect(restarts).toHaveLength(0);
+  });
+
+  it.each([
+    ["no service", undefined],
+    ["a service with no way to start a successor", "no-restart"],
+  ] as const)("answers 503 for %s", async (_case, shape) => {
+    const service =
+      shape === undefined ? undefined : createService(createFakeAutostart({ state: "off" }));
+    const api = createServiceApi({ server: SERVER, service });
+
+    const response = await api.request(postRestart());
+    const envelope = await readEnvelope(response);
+
+    const expectedStatus = 503;
+    const expectedCode = "UNAVAILABLE";
+
+    expect(response.status).toBe(expectedStatus);
+    expect(envelope.error.code).toBe(expectedCode);
   });
 });
 

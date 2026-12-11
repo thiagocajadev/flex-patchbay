@@ -10,6 +10,8 @@ import { createTokenReader } from "./access.token.ts";
 import { composeFailure } from "./api.envelope.ts";
 import { readPageFile } from "./app.static.ts";
 import type { InboundProtocol } from "./conversation.contract.ts";
+import { createCooldownApi } from "./cooldown.api.ts";
+import { releaseRestsOnSave } from "./cooldown.release.ts";
 import { createCooldownTracker } from "./fallback.policy.ts";
 import { createHarnessApi, createHarnessConnectors } from "./harness.api.ts";
 import { createHarnessRefresher, watchSettingsChanges } from "./harness.refresh.ts";
@@ -95,8 +97,11 @@ function createApp(options: AppOptions): Hono {
     },
     log: options.log,
   });
-  const settings = watchSettingsChanges(watchKeyAdditions(plainSettings), refresher.refresh);
   const cooldowns = createCooldownTracker();
+  const settings = watchSettingsChanges(
+    watchKeyAdditions(releaseRestsOnSave(plainSettings, cooldowns)),
+    refresher.refresh,
+  );
   const recorder = createStatusRecorder();
   const transport = options.transport ?? { fetch };
   const pageAccess = options.pageAccess ?? createPageAccess();
@@ -133,6 +138,7 @@ function createApp(options: AppOptions): Hono {
       transport,
     }),
   );
+  app.route("/", createCooldownApi(cooldowns));
   app.route(
     "/",
     createServiceApi({

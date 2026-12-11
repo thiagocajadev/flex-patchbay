@@ -13,6 +13,8 @@ type ServiceControl = {
   startedAt: string;
   autostart: Autostart;
   onAutostartChange: (state: AutostartState) => void;
+  // why: present only in service mode with a way to start the successor; a foreground proxy belongs to its terminal
+  restart?: () => void;
   shortcut?: Launcher;
   onShortcutChange?: (state: AutostartState) => void;
 };
@@ -23,6 +25,8 @@ type SwitchWording = { action: string; name: string; changeTitle: string };
 
 type ServiceApiDependencies = { server: ServerFacts; service?: ServiceControl };
 
+const ACTION_RESTART = "service.restart";
+const STATUS_ACCEPTED = 202;
 const AUTOSTART_WORDING: SwitchWording = {
   action: "autostart.save",
   name: "Start with the system",
@@ -37,8 +41,10 @@ const STATUS_BAD_REQUEST = 400;
 const STATUS_CONFLICT = 409;
 const STATUS_INTERNAL = 500;
 const STATUS_UNAVAILABLE = 503;
+// why: the restart closes every connection, so it waits until the 202 has left; the page then watches /api/server for the new pid
+const RESTART_AFTER_ANSWER_MS = 200;
 
-// why: the guard holds every route here to the token and this machine's page; stopping the proxy stays in the CLI, so no route here stops it (SPEC)
+// why: the guard holds every route here to the token and this machine's page; stopping the proxy stays in the CLI, and a restart that fails takes the port back, so no route here stops it (SPEC)
 function createServiceApi(dependencies: ServiceApiDependencies): Hono {
   const api = new Hono();
 
@@ -49,6 +55,7 @@ function createServiceApi(dependencies: ServiceApiDependencies): Hono {
   api.post("/api/shortcut", (context) =>
     saveSwitch(context, SHORTCUT_WORDING, findShortcut(dependencies.service)),
   );
+  api.post("/api/restart", (context) => restartProxy(context, dependencies));
 
   return api;
 }
@@ -69,6 +76,50 @@ async function readServer(dependencies: ServiceApiDependencies): Promise<Respons
   const response = composeSuccess("server.read", facts);
 
   return response;
+}
+
+function restartProxy(context: Context, dependencies: ServiceApiDependencies): Response {
+  const { service } = dependencies;
+
+  if (service?.mode === "foreground") {
+    const inTerminal = composeFailure(ACTION_RESTART, context.req.path, {
+      status: STATUS_CONFLICT,
+      code: "CONFLICT",
+      title: "The proxy runs in a terminal",
+      detail: "a proxy started with --foreground belongs to its terminal",
+      errors: [
+        {
+          field: "mode",
+          reason: "the proxy runs in a terminal",
+          fix: "press Ctrl+C in its terminal, then run flex-patchbay again",
+        },
+      ],
+    });
+
+    return inTerminal;
+  }
+
+  const restart = service?.restart;
+
+  if (service === undefined || restart === undefined) {
+    const unmanaged = composeFailure(ACTION_RESTART, context.req.path, {
+      status: STATUS_UNAVAILABLE,
+      code: "UNAVAILABLE",
+      title: "Restart is not available",
+      detail: "this server was started without a service to manage",
+    });
+
+    return unmanaged;
+  }
+
+  setTimeout(restart, RESTART_AFTER_ANSWER_MS);
+  const accepted = composeSuccess(
+    ACTION_RESTART,
+    { pid: service.pid, startedAt: service.startedAt },
+    STATUS_ACCEPTED,
+  );
+
+  return accepted;
 }
 
 function findAutostart(service: ServiceControl | undefined): SystemSwitch | undefined {

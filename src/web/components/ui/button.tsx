@@ -1,5 +1,5 @@
 import { cva, type VariantProps } from "class-variance-authority";
-import type { ButtonHTMLAttributes } from "react";
+import type { ComponentProps } from "react";
 import { cn } from "@/lib/ui.classes.ts";
 
 const buttonVariants = cva(
@@ -23,7 +23,8 @@ const buttonVariants = cva(
   },
 );
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & VariantProps<typeof buttonVariants>;
+// why: React 19 passes ref as a prop, so a screen can move focus onto a button that has just appeared
+type ButtonProps = ComponentProps<"button"> & VariantProps<typeof buttonVariants>;
 
 function Button({ className, variant, size, type = "button", ...props }: ButtonProps) {
   const view = (
