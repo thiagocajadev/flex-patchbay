@@ -123,6 +123,33 @@ describe("resolveRoute", () => {
     expect(actualAfterwards).toEqual(expectedAfterwards);
   });
 
+  it("tries Nemotron 3.5 Super VL first on an automatic NVIDIA NIM entry, and 3 Ultra while Super VL rests", () => {
+    const cooldowns = createCooldownTracker(() => NOW);
+    const nimRequest = {
+      requestedModel: "claude-sonnet-5-5",
+      routes: [{ model: "*", chain: [{ provider: "nvidia-nim" }] }],
+      registry: presetRegistry(),
+      keys: { NVIDIA_API_KEY: "nvapi-example" },
+      cooldowns,
+    };
+
+    const expectedFirst = "nvidia/nemotron-3.5-super-vl-120b-a12b";
+    const expectedWhileResting = "nvidia/nemotron-3-ultra-550b-a55b";
+    const fresh = resolveRoute(nimRequest);
+    const actualFirst = fresh.isOk ? fresh.value[0]?.model : undefined;
+
+    cooldowns.coolDown(
+      { provider: "nvidia-nim", model: expectedFirst },
+      { scope: "entry", durationMs: 300_000 },
+    );
+
+    const resting = resolveRoute(nimRequest);
+    const actualWhileResting = resting.isOk ? resting.value[0]?.model : undefined;
+
+    expect(actualFirst).toBe(expectedFirst);
+    expect(actualWhileResting).toBe(expectedWhileResting);
+  });
+
   it("fails at once, naming each entry and when it frees, when every entry is cooling down", () => {
     const cooldowns = createCooldownTracker(() => NOW);
 

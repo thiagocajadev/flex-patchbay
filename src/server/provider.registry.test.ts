@@ -42,6 +42,31 @@ describe("PROVIDER_PRESETS", () => {
     expect(actualIds).toEqual(expectedIds);
   });
 
+  it("leads NVIDIA NIM with Nemotron 3.5 Super VL, then 3 Ultra, then 3.5 Lightning", () => {
+    const expectedLead = [
+      "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning-30b-a3b",
+    ];
+    const actualLead = PROVIDER_PRESETS.find((preset) => preset.id === "nvidia-nim")?.models.slice(
+      0,
+      expectedLead.length,
+    );
+
+    expect(actualLead).toEqual(expectedLead);
+  });
+
+  it("offers the same three Nemotron, free and in the same order, on OpenRouter", () => {
+    const expectedModels = [
+      "nvidia/nemotron-3.5-super-vl:free",
+      "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "nvidia/nemotron-3.5-lightning:free",
+    ];
+    const actualModels = PROVIDER_PRESETS.find((preset) => preset.id === "openrouter")?.models;
+
+    expect(actualModels).toEqual(expectedModels);
+  });
+
   it("offers the two Flash models that answered an agent-sized request in the free Z.ai preset", () => {
     const expectedModels = ["glm-4.7-flash", "glm-4.5-flash"];
     const actualModels = PROVIDER_PRESETS.find((preset) => preset.id === "zai")?.models;

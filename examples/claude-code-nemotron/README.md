@@ -2,11 +2,11 @@
 
 This example runs Claude Code on NVIDIA Nemotron at no cost. The route `*` catches every model name Claude Code asks for, including the smaller model it uses for background tasks. The route tries three entries in order:
 
-1. Nemotron on NVIDIA NIM.
+1. Nemotron 3.5 Super VL on NVIDIA NIM, the strongest Nemotron for code that answers fastest.
 2. The free copy of the same model on OpenRouter, when NIM fails or reaches its limit.
-3. The small Nemotron Bolt model on NIM, when both fail.
+3. The small Nemotron 3.5 Lightning model on NIM, when both fail.
 
-Bolt helps when the Ultra model is down. When NIM rejects your key, every NIM entry rests for 5 minutes, Bolt included.
+Lightning helps when Super VL is down. When NIM rejects your key, every NIM entry rests for 5 minutes, Lightning included.
 
 Both providers are on the free tier. Read the [provider notes](../../docs/guides/providers.md) before you send private code: the NVIDIA trial terms allow NVIDIA to use what you send to improve its models.
 

@@ -89,7 +89,7 @@ Cada exemplo é um `settings.json` com um README curto. Copie para a sua [pasta 
 | Exemplo | Harness | Cadeia |
 | :-- | :-- | :-- |
 | [Hermes com Claude](examples/hermes-claude/README.md) | Hermes Agent | Claude Sonnet, depois Claude Haiku, depois Nemotron gratuito no OpenRouter |
-| [Claude Code com Nemotron](examples/claude-code-nemotron/README.md) | Claude Code | Nemotron na NVIDIA NIM, depois no OpenRouter, depois Nemotron Bolt |
+| [Claude Code com Nemotron](examples/claude-code-nemotron/README.md) | Claude Code | Nemotron Super VL na NVIDIA NIM, depois no OpenRouter, depois Nemotron Lightning |
 | [Codex com Mistral](examples/codex-mistral/README.md) | Codex | Mistral Large, depois Mistral Small, depois Nemotron na NVIDIA NIM |
 
 <a id="servico-em-segundo-plano"></a>

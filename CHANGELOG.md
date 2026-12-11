@@ -6,6 +6,8 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Added
 
+- NVIDIA Nemotron 3.5 Super VL and Lightning are now the preferred NVIDIA models. The NIM preset tries `nvidia/nemotron-3.5-super-vl-120b-a12b` first, then 3 Ultra, then `nvidia/nemotron-3.5-lightning-30b-a3b`, ahead of Kimi, MiniMax and Bolt; OpenRouter offers the free copies of the same three in that order. NVIDIA reports Super VL above 3 Ultra on SWE-bench Pro, and it answered an agent-sized tool call in 1.3 s against Ultra's 2.4 s. The three examples use Super VL, and the Claude Code example falls back to Lightning instead of Bolt. A model list you saved for NIM or OpenRouter keeps its own order. Nemotron 4 is announced for 2027 and is not available yet.
+
 ### Fixed
 
 ## [0.16.0] - 2026-11-28

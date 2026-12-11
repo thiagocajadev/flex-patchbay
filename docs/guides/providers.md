@@ -63,7 +63,7 @@ Click a provider to open its free tier, its data use and its setup notes.
 
 **Free models.** When you save or test the key, the proxy reads OpenRouter's model list and keeps every `:free` model at zero price that supports tools ([models API](https://openrouter.ai/docs/api/api-reference/models/get-models)).
 
-- The preset's two Nemotron models stay first, a free model no longer listed is dropped, and a new one joins at the end, longest context first.
+- The preset's three Nemotron models (3.5 Super VL, 3 Ultra, 3.5 Lightning) stay first, a free model no longer listed is dropped, and a new one joins at the end, longest context first. A list you saved earlier keeps its own order.
 - `google/gemma-4-31b-it:free` stays out, since it answered 429 on every try in the measurement of 2026-11-27.
 - A free model you delete from the list comes back on the next Test or key save while OpenRouter still lists it. To skip it, list the OpenRouter models you want in the route instead of **Automatic (best)**.
 - An answer with no free tool model at all leaves the list as it was.
