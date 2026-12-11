@@ -1,4 +1,5 @@
 import type { Autostart, AutostartState } from "./autostart.contract.ts";
+import type { Launcher } from "./launcher.contract.ts";
 import type { LaunchResult } from "./service.launch.ts";
 import type { ServiceLog } from "./service.log.ts";
 import { readPidRecord, removePidRecord } from "./service.pid.ts";
@@ -14,6 +15,7 @@ type CliServiceDependencies = {
   endProcess: (pid: number) => void;
   openPage: (address: string) => Promise<void>;
   autostart: Autostart;
+  shortcut: Launcher;
   log: ServiceLog;
   pause?: (milliseconds: number) => Promise<void>;
 };

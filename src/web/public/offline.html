@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f2f2f4" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)" />
+    <title>flex-patchbay is not running</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --background: #f2f2f4;
+        --card: #fcfcfd;
+        --foreground: #18181b;
+        --muted: #52525b;
+        --border: #e4e4e7;
+        --code: #ececee;
+        --primary: #0365af;
+        --primary-foreground: #fafafa;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --background: #09090b;
+          --card: #1e1e21;
+          --foreground: #e4e4e7;
+          --muted: #a1a1aa;
+          --border: #27272a;
+          --code: #27272a;
+          --primary: #61a3e6;
+          --primary-foreground: #09090b;
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: var(--background);
+        color: var(--foreground);
+        font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+
+      main {
+        width: 100%;
+        max-width: 440px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        padding: 32px;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: var(--card);
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 20px;
+        line-height: 1.3;
+      }
+
+      p {
+        margin: 0;
+        color: var(--muted);
+      }
+
+      code {
+        padding: 1px 6px;
+        border-radius: 4px;
+        background: var(--code);
+        color: var(--foreground);
+        font-family: ui-monospace, "Cascadia Mono", Menlo, monospace;
+        font-size: 13px;
+      }
+
+      button {
+        align-self: flex-start;
+        min-height: 36px;
+        padding: 0 16px;
+        border: 0;
+        border-radius: 8px;
+        background: var(--primary);
+        color: var(--primary-foreground);
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      button:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="72" height="72" aria-hidden="true">
+        <rect width="128" height="128" rx="28" fill="#323A4B"/>
+        <rect x="66" y="12" width="50" height="50" rx="11" fill="#FFFFFF" stroke="#1C1F26" stroke-width="4"/>
+        <circle cx="81" cy="27" r="8.5" fill="#2F6FD6" stroke="#1C1F26" stroke-width="2.5"/>
+        <path d="M81 22.4l4.6 4.6-4.6 4.6-4.6-4.6z" fill="#FFFFFF"/>
+        <circle cx="101" cy="27" r="8.5" fill="#FF6B4A" stroke="#1C1F26" stroke-width="2.5"/>
+        <path d="M101 22.8l3.6 2.1v4.2l-3.6 2.1-3.6-2.1v-4.2z" fill="#FFFFFF"/>
+        <circle cx="81" cy="47" r="8.5" fill="#F2A33A" stroke="#1C1F26" stroke-width="2.5"/>
+        <path d="M81 42.6l4.3 7.4h-8.6z" fill="#FFFFFF"/>
+        <circle cx="101" cy="47" r="8.5" fill="#14B8A6" stroke="#1C1F26" stroke-width="2.5"/>
+        <circle cx="101" cy="47" r="2.9" fill="none" stroke="#FFFFFF" stroke-width="2.2"/>
+        <path d="M45 66C45 43 51 37 62 37" fill="none" stroke="#FF6B4A" stroke-width="5.5" stroke-linecap="round"/>
+        <circle cx="66" cy="37" r="5" fill="#FF6B4A" stroke="#1C1F26" stroke-width="2.5"/>
+        <path d="M28 68V57" stroke="#2F6FD6" stroke-width="3.5" stroke-linecap="round"/>
+        <circle cx="28" cy="53" r="4.5" fill="#2F6FD6"/>
+        <rect x="8" y="81" width="11" height="21" rx="5.5" fill="#2F6FD6"/>
+        <rect x="61" y="81" width="11" height="21" rx="5.5" fill="#2F6FD6"/>
+        <rect x="14" y="68" width="52" height="46" rx="12" fill="#FFFFFF" stroke="#1C1F26" stroke-width="4"/>
+        <circle cx="45" cy="68" r="5" fill="#2F6FD6" stroke="#1C1F26" stroke-width="2.5"/>
+        <circle cx="32" cy="89" r="4" fill="#1C1F26"/>
+        <circle cx="48" cy="89" r="4" fill="#1C1F26"/>
+        <path d="M34 100q6 5.5 12 0" fill="none" stroke="#1C1F26" stroke-width="3.5" stroke-linecap="round"/>
+      </svg>
+      <h1 data-text="title">flex-patchbay is not running</h1>
+      <p data-text="start">
+        Start it from the flex-patchbay app shortcut, or run <code>flex-patchbay</code> in a
+        terminal. Then try again.
+      </p>
+      <button type="button" data-text="retry">Try again</button>
+    </main>
+    <script>
+      // why: the settings page keeps its language here, and this page shares its origin
+      const PORTUGUESE = {
+        title: "O flex-patchbay não está rodando",
+        start:
+          "Abra pelo atalho do app flex-patchbay, ou rode <code>flex-patchbay</code> em um terminal. Depois tente de novo.",
+        retry: "Tentar de novo",
+      };
+      const isPortuguese = localStorage.getItem("flex-patchbay.language") === "pt-BR";
+
+      if (isPortuguese) {
+        document.documentElement.lang = "pt-BR";
+        document.title = PORTUGUESE.title;
+
+        for (const element of document.querySelectorAll("[data-text]")) {
+          element.innerHTML = PORTUGUESE[element.dataset.text];
+        }
+      }
+
+      document.querySelector("button").addEventListener("click", () => location.reload());
+    </script>
+  </body>
+</html>

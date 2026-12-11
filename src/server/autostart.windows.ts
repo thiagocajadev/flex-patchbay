@@ -105,4 +105,4 @@ async function changeRegistry(
   }
 }
 
-export { composeRunCommand, createWindowsAutostart, RUN_KEY };
+export { composeRunCommand, createWindowsAutostart, quoteWhenSpaced, RUN_KEY };

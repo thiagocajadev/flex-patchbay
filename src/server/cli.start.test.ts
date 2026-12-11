@@ -103,23 +103,31 @@ describe("parseCliCommand", () => {
     expect(actualOff).toEqual(expectedOff);
   });
 
-  it("refuses an unknown command, a bad autostart value and a start flag on a command", () => {
+  it("reads the shortcut command with the port", () => {
+    const expectedOn = { kind: "shortcut", port: 4199, enabled: true };
+    const expectedOff = { kind: "shortcut", port: 4180, enabled: false };
+    const actualOn = parseCliCommand(["shortcut", "on", "--port", "4199"], {});
+    const actualOff = parseCliCommand(["shortcut", "off"], {});
+
+    expect(actualOn).toEqual(expectedOn);
+    expect(actualOff).toEqual(expectedOff);
+  });
+
+  it("refuses an unknown command, a bad switch value and a start flag on a command", () => {
     const expectedExitCode = 2;
     const actualReplies = [
       ["restart"],
       ["autostart", "maybe"],
       ["autostart"],
       ["stop", "--foreground"],
+      ["shortcut"],
+      ["shortcut", "on", "now"],
+      ["shortcut", "off", "--foreground"],
     ]
       .map((argv) => parseCliCommand(argv, {}))
       .map((command) => (command.kind === "reply" ? command.reply.exitCode : undefined));
 
-    expect(actualReplies).toEqual([
-      expectedExitCode,
-      expectedExitCode,
-      expectedExitCode,
-      expectedExitCode,
-    ]);
+    expect(actualReplies).toEqual(Array.from({ length: 7 }, () => expectedExitCode));
   });
 
   it("refuses a port that is not a whole number in range", () => {

@@ -35,6 +35,7 @@ type ServiceView = {
   pid: string | undefined;
   since: string | undefined;
   autostart: AutostartView;
+  shortcut: AutostartView;
 };
 
 // why: the old process is seen gone before the new one answers; the same pid after that is the old process that took the port back
@@ -45,6 +46,8 @@ type RestartJudgment =
   | { outcome: "back" }
   | { outcome: "rolled-back" }
   | { outcome: "timed-out" };
+
+type Desktop = "windows" | "mac" | "linux" | "other";
 
 const STATUS_OK = 200;
 const OFFLINE_STATUS = 0;
@@ -61,6 +64,12 @@ const TIME_FORMAT: Intl.DateTimeFormatOptions = {
 };
 const UNKNOWN_AUTOSTART: AutostartView = { kind: "unknown" };
 const SINCE_FORMAT: Intl.DateTimeFormatOptions = { dateStyle: "short", timeStyle: "short" };
+const SHORTCUT_HINTS: Readonly<Record<Desktop, TextKey>> = {
+  windows: "status.shortcutHintWindows",
+  mac: "status.shortcutHintMac",
+  linux: "status.shortcutHintLinux",
+  other: "status.shortcutHintOther",
+};
 const REASON_LABELS: Readonly<Record<FailureClass, TextKey>> = {
   rate_limited: "status.reasonRateLimited",
   billing: "status.reasonBilling",
@@ -162,6 +171,7 @@ function buildServiceView(facts: ServerFacts, language: Language): ServiceView {
         ? undefined
         : new Date(facts.startedAt).toLocaleString(language, SINCE_FORMAT),
     autostart: describeAutostart(facts.autostart),
+    shortcut: describeAutostart(facts.shortcut),
   };
 
   return view;
@@ -203,6 +213,25 @@ function judgeRestartAnswer(
   return judgment;
 }
 
+// why: the page runs on the proxy's own machine (loopback only), so the browser's system names where the shortcut goes
+function detectDesktop(userAgent: string): Desktop {
+  const desktop: Desktop = /Windows/i.test(userAgent)
+    ? "windows"
+    : /Macintosh|Mac OS X/i.test(userAgent)
+      ? "mac"
+      : /Linux|X11|CrOS/i.test(userAgent)
+        ? "linux"
+        : "other";
+
+  return desktop;
+}
+
+function describeShortcutPlace(userAgent: string): TextKey {
+  const hint = SHORTCUT_HINTS[detectDesktop(userAgent)];
+
+  return hint;
+}
+
 function formatClock(epochMs: number, language: Language): string {
   const clock = new Date(epochMs).toLocaleTimeString(language, TIME_FORMAT);
 
@@ -218,11 +247,21 @@ function formatDuration(milliseconds: number): string {
   return duration;
 }
 
-export type { AutostartView, CooldownRow, RequestRow, RestartJudgment, RestartWatch, ServiceView };
+export type {
+  AutostartView,
+  CooldownRow,
+  Desktop,
+  RequestRow,
+  RestartJudgment,
+  RestartWatch,
+  ServiceView,
+};
 export {
   buildCooldownRows,
   buildRequestRows,
   buildServiceView,
+  describeShortcutPlace,
+  detectDesktop,
   formatDuration,
   judgeRestartAnswer,
 };

@@ -1,19 +1,27 @@
 import { useState } from "react";
-import type { ApiProblem, ServerFacts, StatusPage } from "@/api/api.contract.ts";
+import type {
+  ApiProblem,
+  ApiResult,
+  AutostartState,
+  ServerFacts,
+  StatusPage,
+} from "@/api/api.contract.ts";
 import { useAction, useApi } from "@/api/api.hooks.ts";
 import { settingsApi } from "@/api/settings.service.ts";
 import { Badge } from "@/components/ui/badge.tsx";
 import { Card } from "@/components/ui/card.tsx";
 import { Switch } from "@/components/ui/switch.tsx";
 import { useText } from "@/i18n/language.context.tsx";
+import type { TextKey } from "@/i18n/text.en.ts";
 import { LoadError, LoadingRows, ProblemAlert, ScreenFrame } from "@/shell/screen.frame.tsx";
 import { CooldownSection } from "./status.cooldowns.tsx";
 import { RestartRow } from "./status.restart.tsx";
 import {
+  type AutostartView,
   buildRequestRows,
   buildServiceView,
+  describeShortcutPlace,
   type RequestRow,
-  type ServiceView,
 } from "./status.view.ts";
 
 const REFRESH_MS = 2000;
@@ -86,7 +94,10 @@ function ServiceSection() {
   const { text, language } = useText();
   const server = useApi(settingsApi.fetchServer, SERVICE_REFRESH_MS);
   const autostartChange = useAction(settingsApi.setAutostart);
-  const [problem, setProblem] = useState<ApiProblem | undefined>(undefined);
+  const shortcutChange = useAction(settingsApi.setShortcut);
+  const [failure, setFailure] = useState<
+    { entry: "autostart" | "shortcut"; problem: ApiProblem } | undefined
+  >(undefined);
   const facts = server.data;
 
   if (facts === undefined) {
@@ -100,18 +111,22 @@ function ServiceSection() {
     return pending;
   }
 
-  const switchAutostart = async (isOn: boolean) => {
-    const result = await autostartChange.start(isOn);
+  const switchEntry = async (
+    entry: "autostart" | "shortcut",
+    change: Promise<ApiResult<AutostartState>>,
+  ) => {
+    const result = await change;
 
     if (!result.isOk) {
-      setProblem(result.problem);
+      setFailure({ entry, problem: result.problem });
       return;
     }
 
-    const saved: ServerFacts = { ...facts, autostart: result.value };
+    const saved: ServerFacts = { ...facts, [entry]: result.value };
 
     server.replace(saved);
-    setProblem(undefined);
+    // why: a save clears only its own row's error, so the other switch's failure stays on screen
+    setFailure((current) => (current?.entry === entry ? undefined : current));
   };
   const service = buildServiceView(facts, language);
   const view = (
@@ -128,10 +143,23 @@ function ServiceSection() {
             <ServiceFact label={text("status.serviceSince")} value={service.since} />
           </dl>
         </div>
-        <AutostartRow
-          service={service}
+        <SystemSwitchRow
+          id="autostart"
+          label="status.autostart"
+          hint="status.autostartHint"
+          unknownHint="status.autostartUnknown"
+          view={service.autostart}
           isBusy={autostartChange.isRunning}
-          onChange={(isOn) => void switchAutostart(isOn)}
+          onChange={(isOn) => void switchEntry("autostart", autostartChange.start(isOn))}
+        />
+        <SystemSwitchRow
+          id="shortcut"
+          label="status.shortcut"
+          hint={describeShortcutPlace(navigator.userAgent)}
+          unknownHint="status.shortcutUnknown"
+          view={service.shortcut}
+          isBusy={shortcutChange.isRunning}
+          onChange={(isOn) => void switchEntry("shortcut", shortcutChange.start(isOn))}
         />
         <RestartRow facts={facts} />
         <p className="px-4 py-3 text-xs text-muted-foreground">
@@ -139,8 +167,8 @@ function ServiceSection() {
           <code className="font-mono text-foreground">flex-patchbay stop</code>
         </p>
       </Card>
-      {problem === undefined ? null : (
-        <ProblemAlert problem={problem} title={text("state.saveFailed")} />
+      {failure === undefined ? null : (
+        <ProblemAlert problem={failure.problem} title={text("state.saveFailed")} />
       )}
     </section>
   );
@@ -163,45 +191,48 @@ function ServiceFact({ label, value }: { label: string; value: string | undefine
   return view;
 }
 
-function AutostartRow({
-  service,
-  isBusy,
-  onChange,
-}: {
-  service: ServiceView;
+type SystemSwitchRowProps = {
+  id: string;
+  label: TextKey;
+  hint: TextKey;
+  unknownHint: TextKey;
+  view: AutostartView;
   isBusy: boolean;
   onChange: (isOn: boolean) => void;
-}) {
+};
+
+// why: Start with the system and the app shortcut are per-user entries with the same switch, install note and unknown state
+function SystemSwitchRow(props: SystemSwitchRowProps) {
   const { text } = useText();
-  const { autostart } = service;
+  const { id, view: entry } = props;
   const hint =
-    autostart.kind === "switch"
-      ? text("status.autostartHint")
-      : autostart.kind === "unavailable"
+    entry.kind === "switch"
+      ? text(props.hint)
+      : entry.kind === "unavailable"
         ? text("status.autostartUnavailable")
-        : text("status.autostartUnknown");
+        : text(props.unknownHint);
   const view = (
     <div className="flex items-center justify-between gap-4 px-4 py-3">
       <div className="flex min-w-0 flex-col gap-1">
-        <span id="autostart-label" className="text-sm font-medium">
-          {text("status.autostart")}
+        <span id={`${id}-label`} className="text-sm font-medium">
+          {text(props.label)}
         </span>
-        <span id="autostart-hint" className="text-xs text-muted-foreground">
+        <span id={`${id}-hint`} className="text-xs text-muted-foreground">
           {hint}
         </span>
-        {autostart.kind === "unavailable" ? (
+        {entry.kind === "unavailable" ? (
           <code className="w-fit rounded-sm bg-muted px-1.5 py-0.5 font-mono text-xs">
-            {autostart.installCommand}
+            {entry.installCommand}
           </code>
         ) : null}
       </div>
-      {autostart.kind === "switch" ? (
+      {entry.kind === "switch" ? (
         <Switch
-          isOn={autostart.isOn}
-          disabled={isBusy}
-          aria-labelledby="autostart-label"
-          aria-describedby="autostart-hint"
-          onChange={onChange}
+          isOn={entry.isOn}
+          disabled={props.isBusy}
+          aria-labelledby={`${id}-label`}
+          aria-describedby={`${id}-hint`}
+          onChange={props.onChange}
         />
       ) : null}
     </div>

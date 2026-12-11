@@ -22,6 +22,7 @@ function PageEntryScreen({ onRetry }: { onRetry: () => void }) {
             {START_COMMAND}
           </code>
           <p className="text-muted-foreground">{text("entry.tray")}</p>
+          <p className="text-muted-foreground">{text("entry.shortcut")}</p>
         </div>
         <Button className="self-start" onClick={onRetry}>
           {text("state.retry")}

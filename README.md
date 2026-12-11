@@ -99,7 +99,7 @@ Each example is a `settings.json` with a short README. Copy it into your [settin
 - It never starts a second proxy for the same settings folder.
 
 ```sh
-flex-patchbay status   # version, address, process, since when, and start with the system
+flex-patchbay status   # version, address, process, since when, start with the system, app shortcut
 flex-patchbay stop     # stops the proxy; exits 0 when nothing runs
 ```
 
@@ -130,6 +130,39 @@ The macOS and Linux entries follow what each system documents, but only the Wind
 </details>
 
 <details>
+<summary><strong>App shortcut</strong>: find flex-patchbay in system search</summary>
+
+With a global install, add flex-patchbay to the system's app list, so you start it like any other app: type its name in Windows search, Spotlight or the app menu, and click the icon. Turn it on from the command line or with the **App shortcut** switch on the **Status** screen:
+
+```sh
+npm i -g flex-patchbay
+flex-patchbay shortcut on    # shortcut off removes everything it wrote
+```
+
+The shortcut runs `flex-patchbay`: it starts the proxy in the background when it is not running, and opens the settings page. It needs a global install for the same reason as Start with the system. Nothing is written at install time; only `shortcut on` writes it.
+
+| System | What `shortcut on` writes |
+| :-- | :-- |
+| Windows | `flex-patchbay.lnk` in `%APPDATA%\Microsoft\Windows\Start Menu\Programs`, with no admin rights. It runs Node through `conhost.exe --headless`, so no window opens, and shows the flex-patchbay icon |
+| macOS | An app, `~/Applications/flex-patchbay.app`, with the flex-patchbay icon |
+| Linux | `~/.local/share/applications/flex-patchbay.desktop` (or under `XDG_DATA_HOME`), and the icon under `icons/hicolor` there |
+
+Run `shortcut on` again after you change `--port` or move Node. As with Start with the system, only the Windows shortcut has been tried on a real machine so far.
+
+</details>
+
+<details>
+<summary><strong>Install the settings page as an app</strong></summary>
+
+Chrome and Edge offer to install the settings page (the install icon in the address bar, or **Install flex-patchbay** in the menu). It then opens in its own window, with its own icon in the taskbar and the Start menu or Launchpad.
+
+- The installed page shows the settings while the proxy runs. When the proxy is not running, it shows how to start it, instead of a connection error. It cannot start the proxy itself; use the app shortcut or `flex-patchbay`.
+- It stores only that one offline page. No setting, key or answer from the proxy is cached.
+- The app belongs to the address, port included: a proxy started with another `--port` is another app.
+
+</details>
+
+<details>
 <summary><strong>Tray icon and log</strong></summary>
 
 **Tray icon (Windows).** While the proxy runs, an icon in the notification area offers **Open settings**, **Status**, **Restart**, **Start with Windows** and **Quit**. **Quit** does what `flex-patchbay stop` does. macOS and Linux have no tray icon.
@@ -145,9 +178,10 @@ The macOS and Linux entries follow what each system documents, but only the Wind
 
 | Command or option | What it does |
 | :-- | :-- |
-| `status` | Shows whether the proxy runs, where, since when, and whether it starts with the system |
+| `status` | Shows whether the proxy runs, where, since when, whether it starts with the system, and whether the app shortcut is on |
 | `stop` | Stops the proxy |
 | `autostart on`, `autostart off` | Starts the proxy when you log in, or stops doing so. Needs a global install |
+| `shortcut on`, `shortcut off` | Adds flex-patchbay to the Start menu, Applications or the app menu, so system search finds it, or removes it. Needs a global install |
 | `--port <number>` | Listens on another port of `127.0.0.1`. The default is `4180`, or the value of `FLEX_PATCHBAY_PORT` |
 | `--no-open` | Starts without opening the settings page |
 | `--foreground` | Runs the proxy in this terminal until Ctrl+C, as versions before 0.9.0 did |

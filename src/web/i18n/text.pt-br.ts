@@ -28,6 +28,8 @@ const TEXT_PT_BR: Record<TextKey, string> = {
   "entry.command": "Rode isto no terminal, e a página abre com acesso:",
   "entry.tray":
     "No Windows, você também pode escolher Open settings no ícone do flex-patchbay na área de notificação.",
+  "entry.shortcut":
+    "Se você criou o atalho do app (flex-patchbay shortcut on), abrir o flex-patchbay pelo menu Iniciar, por Aplicativos ou pelo menu de apps faz o mesmo.",
   "providers.title": "Provedores",
   "providers.description":
     "Cole uma chave, teste e salve. As chaves salvas ficam cifradas em {folder}, com a chave guardada no chaveiro do sistema, e no máximo os quatro últimos caracteres aparecem de novo.",
@@ -254,6 +256,13 @@ const TEXT_PT_BR: Record<TextKey, string> = {
   "status.autostartUnavailable":
     "Precisa de uma instalação global, porque um cache do npx ou um checkout pode ser apagado ou movido. Rode isto e inicie o flex-patchbay de novo:",
   "status.autostartUnknown": "Esta versão do proxy não inicia com o sistema.",
+  "status.shortcut": "Atalho do app",
+  "status.shortcutHintWindows":
+    "Coloca o flex-patchbay no menu Iniciar, para a busca do Windows encontrar.",
+  "status.shortcutHintMac": "Coloca o flex-patchbay em Aplicativos, para o Spotlight encontrar.",
+  "status.shortcutHintLinux": "Coloca o flex-patchbay no menu de aplicativos.",
+  "status.shortcutHintOther": "Coloca o flex-patchbay na lista de apps do sistema.",
+  "status.shortcutUnknown": "Esta versão do proxy não cria atalho do app.",
   "status.stopHint": "Para parar o proxy, rode",
   "status.restart": "Reiniciar",
   "status.restartHint":

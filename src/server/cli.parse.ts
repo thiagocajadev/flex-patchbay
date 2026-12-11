@@ -14,7 +14,8 @@ type CliCommand =
     }
   | { kind: "status"; port: number }
   | { kind: "stop"; port: number }
-  | { kind: "autostart"; port: number; enabled: boolean };
+  | { kind: "autostart"; port: number; enabled: boolean }
+  | { kind: "shortcut"; port: number; enabled: boolean };
 
 const PACKAGE_FILE = new URL("../../package.json", import.meta.url);
 const EXIT_OK = 0;
@@ -31,7 +32,7 @@ const FOREGROUND_FLAG = "--foreground";
 const SERVICE_FLAG = "--service";
 // why: set only by a restarting service for its successor, so it stays out of --help
 const ADOPT_SESSIONS_FLAG = "--adopt-sessions";
-const AUTOSTART_VALUES: ReadonlyMap<string, boolean> = new Map([
+const SWITCH_VALUES: ReadonlyMap<string, boolean> = new Map([
   ["on", true],
   ["off", false],
 ]);
@@ -185,12 +186,13 @@ function composeCommand(options: ParsedOptions, port: number): CliCommand {
     return query;
   }
 
-  const enabled = value === undefined ? undefined : AUTOSTART_VALUES.get(value);
+  const enabled = value === undefined ? undefined : SWITCH_VALUES.get(value);
+  const isSwitch = word === "autostart" || word === "shortcut";
 
-  if (word === "autostart" && enabled !== undefined && extra === undefined && isFlagless) {
-    const autostart: CliCommand = { kind: "autostart", port, enabled };
+  if (isSwitch && enabled !== undefined && extra === undefined && isFlagless) {
+    const switched: CliCommand = { kind: word, port, enabled };
 
-    return autostart;
+    return switched;
   }
 
   const unknown = usageError(
@@ -229,6 +231,9 @@ function composeHelpText(version: string): string {
     "  stop             Stop the proxy",
     "  autostart on     Start the proxy when you log in (needs npm i -g flex-patchbay)",
     "  autostart off    Do not start the proxy when you log in",
+    "  shortcut on      Add flex-patchbay to the Start menu, Applications or the app",
+    "                   menu, so system search finds it (needs npm i -g flex-patchbay)",
+    "  shortcut off     Remove that app shortcut",
     "",
     "Options:",
     `  --port <number>  Port on 127.0.0.1 (default ${DEFAULT_PORT}, or ${PORT_VARIABLE})`,
