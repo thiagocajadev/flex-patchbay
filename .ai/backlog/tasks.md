@@ -10,6 +10,8 @@
 
 <!-- - [TODO] description -->
 
+- [TODO] fix: bind a saved key to its provider's host. Found in the 0.16.1 token SPEC (Q4, developer chose to defer it on 2026-12-10): a settings entry with a preset's id merges over the preset (`provider.registry.ts` `buildProviderRegistry`), so `{ "id": "openai", "baseUrl": "https://other.example/v1" }` keeps `OPENAI_API_KEY`, and a custom provider may name any stored key's variable; `settings.validate.ts` checks only the URL's shape. Check or Detect then sends the key to that host. Since 0.16.1 only a holder of the token or a page session can save settings, so this is defense in depth: changing a preset's host, or naming a stored key from a custom provider, would ask for the key again.
+
 
 ## Done
 

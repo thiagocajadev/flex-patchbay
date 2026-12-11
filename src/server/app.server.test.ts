@@ -2,18 +2,27 @@ import fileSystem from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createPageAccess, type PageAccess } from "./access.page.ts";
+import { composeIdentityProof } from "./access.proof.ts";
+import { createTokenReader, readAccessToken } from "./access.token.ts";
 import { createApp, type Listening, listenApp } from "./app.server.ts";
 import type { AutostartState } from "./autostart.contract.ts";
 import { createMemoryKeychain } from "./secret.fixtures.ts";
+import type { Keychain } from "./secret.keychain.ts";
+import { createSecretVault } from "./secret.vault.ts";
 
 const ANY_FREE_PORT = 0;
 
 let directory: string;
 let webRoot: string;
+let keychain: Keychain;
 const openServers: Listening[] = [];
 
 beforeEach(async () => {
   directory = await fileSystem.mkdtemp(path.join(os.tmpdir(), "flex-patchbay-app-"));
+  keychain = createMemoryKeychain();
+  // why: a vault reads the keychain once when it is built, so the key and token exist before any app's vault does, as they do when the CLI reads a running proxy's vault
+  await createTokenReader(createSecretVault({ directory, keychain }))();
   webRoot = path.join(directory, "web");
   await fileSystem.mkdir(path.join(webRoot, "assets"), { recursive: true });
   await fileSystem.writeFile(
@@ -41,7 +50,7 @@ afterEach(async () => {
 
 const ADDRESS = "http://127.0.0.1:4180";
 
-function createTestApp(root = webRoot, keychain = createMemoryKeychain()) {
+function createTestApp(root = webRoot, appKeychain = keychain) {
   const app = createApp({
     settingsDirectory: directory,
     version: "0.4.0",
@@ -49,7 +58,7 @@ function createTestApp(root = webRoot, keychain = createMemoryKeychain()) {
     webRoot: root,
     environment: {},
     homeDirectory: path.join(directory, "home"),
-    keychain,
+    keychain: appKeychain,
   });
 
   return app;
@@ -61,12 +70,15 @@ function local(route: string, init?: RequestInit): Request {
   return request;
 }
 
-async function readSessionToken(app: ReturnType<typeof createApp>): Promise<string> {
-  const response = await app.request(local("/api/session"));
-  const body = (await response.json()) as { data: { token: string } };
-  const { token } = body.data;
+// why: the CLI reads the token from the user's vault, never over HTTP, so the tests do the same
+async function readVaultToken(): Promise<string> {
+  const token = await readAccessToken(createSecretVault({ directory, keychain }));
 
-  return token;
+  if (!token.isOk || token.value === undefined) {
+    throw new Error("the test vault holds no access token");
+  }
+
+  return token.value;
 }
 
 describe("listenApp", () => {
@@ -77,7 +89,7 @@ describe("listenApp", () => {
       port: ANY_FREE_PORT,
       webRoot,
       environment: {},
-      keychain: createMemoryKeychain(),
+      keychain,
     });
     openServers.push(listening);
 
@@ -85,10 +97,7 @@ describe("listenApp", () => {
       throw new Error(listening.reason);
     }
 
-    const session = (await (await fetch(`${listening.address}/api/session`)).json()) as {
-      data: { token: string };
-    };
-    const { token } = session.data;
+    const token = await readVaultToken();
     const models = await fetch(`${listening.address}/v1/models`, {
       headers: { authorization: `Bearer ${token}` },
     });
@@ -110,7 +119,7 @@ describe("listenApp", () => {
 
   it("lists a wrong-token request on Status, but not one from another site", async () => {
     const app = createTestApp();
-    const token = await readSessionToken(app);
+    const token = await readVaultToken();
     const body = JSON.stringify({ model: "fast", messages: [{ role: "user", content: "hi" }] });
     const headers = { "content-type": "application/json" };
 
@@ -157,7 +166,7 @@ describe("listenApp", () => {
       webRoot,
       environment: {},
       homeDirectory: path.join(directory, "home"),
-      keychain: createMemoryKeychain(),
+      keychain,
       service: {
         pid: 4242,
         mode: "service",
@@ -174,7 +183,7 @@ describe("listenApp", () => {
         onAutostartChange: () => undefined,
       },
     });
-    const token = await readSessionToken(app);
+    const token = await readVaultToken();
     const body = JSON.stringify({ enabled: true });
     const headers = { "content-type": "application/json" };
 
@@ -285,7 +294,7 @@ describe("createApp page", () => {
 
   it("answers a missing asset of a built page with 404, and an unknown API path in the envelope", async () => {
     const app = createTestApp();
-    const token = await readSessionToken(app);
+    const token = await readVaultToken();
 
     const asset = await app.request(local("/assets/gone.js"));
     const api = await app.request(
@@ -382,7 +391,7 @@ describe("access guard", () => {
 
   it("accepts the token as a bearer or as x-api-key", async () => {
     const app = createTestApp();
-    const token = await readSessionToken(app);
+    const token = await readVaultToken();
 
     const bearer = await app.request(
       local("/v1/models", { headers: { authorization: `Bearer ${token}` } }),
@@ -395,16 +404,35 @@ describe("access guard", () => {
     expect(apiKey.status).toBe(expectedStatus);
   });
 
-  it("keeps the same token across restarts", async () => {
-    const keychain = createMemoryKeychain();
+  it("keeps the token it created across restarts", async () => {
+    const freshDirectory = path.join(directory, "fresh");
+    const freshKeychain = createMemoryKeychain();
+    const startApp = () =>
+      createApp({
+        settingsDirectory: freshDirectory,
+        version: "0.4.0",
+        address: ADDRESS,
+        webRoot,
+        environment: {},
+        homeDirectory: path.join(freshDirectory, "home"),
+        keychain: freshKeychain,
+      });
 
-    const first = await readSessionToken(createTestApp(webRoot, keychain));
-    const second = await readSessionToken(createTestApp(webRoot, keychain));
+    await fileSystem.mkdir(freshDirectory);
+    await startApp().request(local("/v1/models"));
+    const stored = await readAccessToken(
+      createSecretVault({ directory: freshDirectory, keychain: freshKeychain }),
+    );
+    const token = stored.isOk ? (stored.value ?? "") : "";
+    const afterRestart = await startApp().request(
+      local("/v1/models", { headers: { authorization: `Bearer ${token}` } }),
+    );
 
     const expectedMinimumLength = 40;
+    const expectedStatus = 200;
 
-    expect(first.length).toBeGreaterThanOrEqual(expectedMinimumLength);
-    expect(second).toBe(first);
+    expect(token.length).toBeGreaterThanOrEqual(expectedMinimumLength);
+    expect(afterRestart.status).toBe(expectedStatus);
   });
 });
 
@@ -443,7 +471,7 @@ describe("cancellation", () => {
           version: "0.4.0",
           port: ANY_FREE_PORT,
           environment: { ZAI_API_KEY: "test-zai-key" },
-          keychain: createMemoryKeychain(),
+          keychain,
           transport,
         }).then(async (listening) => {
           openServers.push(listening);
@@ -452,16 +480,14 @@ describe("cancellation", () => {
             throw new Error(listening.reason);
           }
 
-          const session = (await (await fetch(`${listening.address}/api/session`)).json()) as {
-            data: { token: string };
-          };
+          const token = await readVaultToken();
           const harness = new AbortController();
 
           void fetch(`${listening.address}${endpoint}`, {
             method: "POST",
             signal: harness.signal,
             headers: {
-              authorization: `Bearer ${session.data.token}`,
+              authorization: `Bearer ${token}`,
               "content-type": "application/json",
             },
             body: JSON.stringify({
@@ -496,7 +522,7 @@ describe("access guard, review follow-ups", () => {
 
   it("reads x-api-key when the bearer is empty", async () => {
     const app = createTestApp();
-    const token = await readSessionToken(app);
+    const token = await readVaultToken();
 
     const response = await app.request(
       local("/v1/models", { headers: { authorization: "Bearer ", "x-api-key": token } }),
@@ -507,7 +533,7 @@ describe("access guard, review follow-ups", () => {
 
   it("shows only a masked token in the harness preview", async () => {
     const app = createTestApp();
-    const token = await readSessionToken(app);
+    const token = await readVaultToken();
 
     const response = await app.request(
       local("/api/harnesses/codex/preview", {
@@ -521,5 +547,208 @@ describe("access guard, review follow-ups", () => {
     expect(response.status).toBe(200);
     expect(actualText).not.toContain(token);
     expect(actualText).toContain(`••••${token.slice(-4)}`);
+  });
+});
+
+describe("access per OS user", () => {
+  const TOKEN_HEADER = "x-flex-patchbay-token";
+
+  async function mintPageCode(app: ReturnType<typeof createApp>, token: string): Promise<string> {
+    const response = await app.request(
+      local("/api/page-codes", { method: "POST", headers: { [TOKEN_HEADER]: token } }),
+    );
+    const body = (await response.json()) as { data: { code: string } };
+    const { code } = body.data;
+
+    return code;
+  }
+
+  function readPageCookie(entry: Response): string {
+    const cookie = entry.headers.get("set-cookie")?.split(";").at(0) ?? "";
+
+    return cookie;
+  }
+
+  function createAppWith(pageAccess: PageAccess, appKeychain = keychain) {
+    const app = createApp({
+      settingsDirectory: directory,
+      version: "0.4.0",
+      address: ADDRESS,
+      webRoot,
+      environment: {},
+      homeDirectory: path.join(directory, "home"),
+      keychain: appKeychain,
+      pageAccess,
+    });
+
+    return app;
+  }
+
+  it("hands the access token to no caller without a credential", async () => {
+    const app = createTestApp();
+    const token = await readVaultToken();
+
+    const anonymous = await app.request(local("/api/session"));
+    const wrongToken = await app.request(
+      local("/api/session", { headers: { [TOKEN_HEADER]: "wrong-token" } }),
+    );
+    const actualBody = await anonymous.text();
+
+    const expectedStatus = 401;
+
+    expect(anonymous.status).toBe(expectedStatus);
+    expect(wrongToken.status).toBe(expectedStatus);
+    expect(actualBody).not.toContain(token);
+  });
+
+  it("lets the page in through a one-time code and serves it the token", async () => {
+    const app = createTestApp();
+    const token = await readVaultToken();
+    const code = await mintPageCode(app, token);
+
+    const entry = await app.request(local(`/?code=${code}`));
+    const cookie = readPageCookie(entry);
+    const session = await app.request(local("/api/session", { headers: { cookie } }));
+    const settings = await app.request(local("/api/settings", { headers: { cookie } }));
+    const actualSession = (await session.json()) as { data: { token: string } };
+    const actualAttributes = entry.headers.get("set-cookie") ?? "";
+
+    const expectedEntryStatus = 303;
+    const expectedLocation = "/";
+    const expectedCookieName = /^flex-patchbay-4180=/;
+    const expectedStatus = 200;
+
+    expect(entry.status).toBe(expectedEntryStatus);
+    expect(entry.headers.get("location")).toBe(expectedLocation);
+    expect(cookie).toMatch(expectedCookieName);
+    expect(actualAttributes).toContain("HttpOnly");
+    expect(actualAttributes).toContain("SameSite=Strict");
+    expect(session.status).toBe(expectedStatus);
+    expect(actualSession.data.token).toBe(token);
+    expect(settings.status).toBe(expectedStatus);
+  });
+
+  it("refuses a code used twice or after it expires", async () => {
+    let now = 0;
+    const pageAccess = createPageAccess({ now: () => now });
+    const app = createAppWith(pageAccess);
+    const usedCode = pageAccess.mintCode();
+    const lateCode = pageAccess.mintCode();
+
+    await app.request(local(`/?code=${usedCode}`));
+    const reused = await app.request(local(`/?code=${usedCode}`));
+    now += 121_000;
+    const late = await app.request(local(`/?code=${lateCode}`));
+
+    const expectedStatus = 303;
+
+    expect(reused.status).toBe(expectedStatus);
+    expect(reused.headers.get("set-cookie")).toBeNull();
+    expect(late.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("sends the page back to its own address, never to a host written in the path", async () => {
+    const pageAccess = createPageAccess();
+    const app = createAppWith(pageAccess);
+
+    const entry = await app.request(local(`//evil.example/?code=${pageAccess.mintCode()}`));
+
+    const expectedLocation = "/";
+
+    expect(entry.headers.get("location")).toBe(expectedLocation);
+  });
+
+  it("refuses the page cookie on a request from another site or another local port", async () => {
+    const pageAccess = createPageAccess();
+    const app = createAppWith(pageAccess);
+    const cookie = readPageCookie(await app.request(local(`/?code=${pageAccess.mintCode()}`)));
+    const write = { method: "PUT", body: JSON.stringify({ routes: [] }) };
+
+    const fromOtherSite = await app.request(
+      local("/api/routes", {
+        ...write,
+        headers: { cookie, origin: "https://evil.example", "content-type": "application/json" },
+      }),
+    );
+    const fromOtherPort = await app.request(
+      local("/api/routes", {
+        ...write,
+        headers: {
+          cookie,
+          origin: "http://127.0.0.1:5173",
+          "sec-fetch-site": "same-site",
+          "content-type": "application/json",
+        },
+      }),
+    );
+
+    const expectedStatus = 403;
+
+    expect(fromOtherSite.status).toBe(expectedStatus);
+    expect(fromOtherPort.status).toBe(expectedStatus);
+  });
+
+  it("ends page sessions when the proxy restarts, and reads no cookie named for another port", async () => {
+    const pageAccess = createPageAccess();
+    const app = createAppWith(pageAccess);
+    const cookie = readPageCookie(await app.request(local(`/?code=${pageAccess.mintCode()}`)));
+    const otherPortCookie = cookie.replace("flex-patchbay-4180=", "flex-patchbay-4199=");
+
+    const afterRestart = await createTestApp().request(
+      local("/api/session", { headers: { cookie } }),
+    );
+    const otherPort = await app.request(
+      local("/api/session", { headers: { cookie: otherPortCookie } }),
+    );
+
+    const expectedStatus = 401;
+
+    expect(afterRestart.status).toBe(expectedStatus);
+    expect(otherPort.status).toBe(expectedStatus);
+  });
+
+  it("proves its identity to anyone without handing out the token", async () => {
+    const app = createTestApp();
+    const token = await readVaultToken();
+    const nonce = "probe-nonce-0123456789";
+
+    const identity = await app.request(local(`/api/identity?nonce=${nonce}`));
+    const badNonce = await app.request(local("/api/identity?nonce=short"));
+    const actualText = await identity.text();
+    const actualProof = (JSON.parse(actualText) as { data: { proof: string } }).data.proof;
+
+    const expectedProof = composeIdentityProof(token, "4180", nonce);
+    const expectedBadStatus = 400;
+
+    expect(actualProof).toBe(expectedProof);
+    expect(actualText).not.toContain(token);
+    expect(badNonce.status).toBe(expectedBadStatus);
+  });
+
+  it("refuses another user's token, since each user's vault holds its own", async () => {
+    const otherDirectory = path.join(directory, "other-user");
+    await fileSystem.mkdir(otherDirectory);
+    const otherUsersApp = createApp({
+      settingsDirectory: otherDirectory,
+      version: "0.4.0",
+      address: ADDRESS,
+      webRoot,
+      environment: {},
+      homeDirectory: path.join(otherDirectory, "home"),
+      keychain: createMemoryKeychain(),
+    });
+    const token = await readVaultToken();
+
+    const api = await otherUsersApp.request(
+      local("/api/server", { headers: { [TOKEN_HEADER]: token } }),
+    );
+    const proxy = await otherUsersApp.request(
+      local("/v1/models", { headers: { authorization: `Bearer ${token}` } }),
+    );
+
+    const expectedStatus = 401;
+
+    expect(api.status).toBe(expectedStatus);
+    expect(proxy.status).toBe(expectedStatus);
   });
 });

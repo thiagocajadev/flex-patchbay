@@ -21,6 +21,14 @@ const TEXT_EN = {
     "Check that flex-patchbay is still running in your terminal, then try again.",
   "state.loadFailed": "This screen could not load",
   "state.saveFailed": "Not saved",
+  "entry.title": "Open this page from flex-patchbay",
+  "entry.detail":
+    "The settings page opens only from your own flex-patchbay, so other programs and other users on this computer cannot reach your keys. Links opened this way work once.",
+  "entry.command": "Run this in a terminal, and the page opens with access:",
+  "entry.tray":
+    "On Windows you can also choose Open settings in the flex-patchbay icon in the notification area.",
+  "entry.shortcut":
+    "If you added the app shortcut (flex-patchbay shortcut on), opening flex-patchbay from the Start menu, Applications or the app menu does the same.",
   "providers.title": "Providers",
   "providers.description":
     "Paste a key, test it and save it. Saved keys are encrypted in {folder} with a key kept in your system keychain, and at most their last four characters are shown again.",

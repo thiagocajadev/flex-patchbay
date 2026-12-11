@@ -1,4 +1,6 @@
+import { useEffect, useState } from "react";
 import { AboutScreen } from "@/about/about.screen.tsx";
+import { UNAUTHORIZED_STATUS, watchLockout } from "@/api/api.client.ts";
 import { useApi } from "@/api/api.hooks.ts";
 import { settingsApi } from "@/api/settings.service.ts";
 import { HarnessesScreen } from "@/harnesses/harnesses.screen.tsx";
@@ -7,6 +9,7 @@ import { cn } from "@/lib/ui.classes.ts";
 import { LogoMark } from "@/logo/logo.mark.tsx";
 import { ProvidersScreen } from "@/providers/providers.screen.tsx";
 import { RoutesScreen } from "@/routes/routes.screen.tsx";
+import { PageEntryScreen } from "@/shell/page.entry.tsx";
 import { ShellHeader } from "@/shell/shell.header.tsx";
 import {
   type MenuPlacement,
@@ -31,6 +34,20 @@ function ShellLayout() {
   const { text } = useText();
   const screen = useHashScreen();
   const server = useApi(settingsApi.fetchServer);
+  const [isLockedOut, setLockedOut] = useState(false);
+
+  useEffect(() => watchLockout(() => setLockedOut(true)), []);
+
+  if (isLockedOut || server.error?.status === UNAUTHORIZED_STATUS) {
+    const retry = () => {
+      setLockedOut(false);
+      server.reload();
+    };
+    const entry = <PageEntryScreen onRetry={retry} />;
+
+    return entry;
+  }
+
   const view = (
     <div className="min-h-dvh md:grid md:grid-cols-[15rem_minmax(0,1fr)]">
       <a

@@ -13,7 +13,7 @@ type CliServiceDependencies = {
   probe: (port: number) => Promise<PortAnswer>;
   launch: (port: number) => Promise<LaunchResult>;
   endProcess: (pid: number) => void;
-  openPage: (address: string) => void;
+  openPage: (address: string) => Promise<void>;
   autostart: Autostart;
   shortcut: Launcher;
   log: ServiceLog;
@@ -40,8 +40,11 @@ async function findRunning(
 
   if (record !== undefined) {
     const answer = await dependencies.probe(record.port);
+    // why: a proxy that refuses this user's token cannot be told apart from this folder's own when the keychain is locked, so its record is kept rather than lost
     const isRecordAlive =
-      answer.kind === "silent" || (answer.kind === "patchbay" && answer.facts.pid === record.pid);
+      answer.kind === "silent" ||
+      answer.kind === "foreign" ||
+      (answer.kind === "patchbay" && answer.facts.pid === record.pid);
 
     if (isRecordAlive) {
       const recorded: RunningProxy = { port: record.port, answer };
@@ -77,6 +80,7 @@ async function stopProcess(
     const isGone =
       answer.kind === "nothing" ||
       answer.kind === "other" ||
+      answer.kind === "foreign" ||
       (answer.kind === "patchbay" && answer.facts.pid !== pid);
 
     if (isGone) {
@@ -106,6 +110,16 @@ function refusePortTaken(port: number): CliReply {
   const refused: CliReply = {
     exitCode: EXIT_FAILURE,
     text: `port ${port} on ${LOOPBACK_HOST} is already in use by another program. Fix: stop the program that uses it, or start with --port <number>`,
+  };
+
+  return refused;
+}
+
+// why: the proxy on the port refused this user's token, so it belongs to another OS user or another settings folder, and its keys are not this user's to reach
+function refuseForeign(port: number): CliReply {
+  const refused: CliReply = {
+    exitCode: EXIT_FAILURE,
+    text: `port ${port} on ${LOOPBACK_HOST} is taken by a flex-patchbay that does not accept this user's access token: another user's, or one that uses another settings folder. Fix: start with --port <number>; if it is yours, unlock the system keychain and try again`,
   };
 
   return refused;
@@ -145,6 +159,7 @@ export {
   EXIT_FAILURE,
   EXIT_OK,
   findRunning,
+  refuseForeign,
   refusePortTaken,
   refuseSilent,
   refuseStillRunning,

@@ -5,6 +5,7 @@ import {
   EXIT_FAILURE,
   EXIT_OK,
   findRunning,
+  refuseForeign,
   refusePortTaken,
   refuseSilent,
   refuseStillRunning,
@@ -35,12 +36,18 @@ async function startInBackground(
     return refusePortTaken(running.port);
   }
 
+  if (answer.kind === "foreign") {
+    return refuseForeign(running.port);
+  }
+
   if (answer.kind === "silent") {
     return refuseSilent(running.port);
   }
 
   if (answer.kind === "patchbay" && answer.facts.version === dependencies.version) {
-    return reuseRunning(answer.facts, shouldOpen, dependencies);
+    const reused = await reuseRunning(answer.facts, shouldOpen, dependencies);
+
+    return reused;
   }
 
   if (answer.kind === "patchbay") {
@@ -56,13 +63,13 @@ async function startInBackground(
   return launched;
 }
 
-function reuseRunning(
+async function reuseRunning(
   facts: RunningFacts,
   shouldOpen: boolean,
   dependencies: CliServiceDependencies,
-): CliReply {
+): Promise<CliReply> {
   if (shouldOpen) {
-    dependencies.openPage(facts.address);
+    await dependencies.openPage(facts.address);
   }
 
   const reply: CliReply = {
@@ -104,7 +111,9 @@ async function launchAndOpen(
     const winner = await dependencies.probe(port);
 
     if (winner.kind === "patchbay" && winner.facts.version === dependencies.version) {
-      return reuseRunning(winner.facts, shouldOpen, dependencies);
+      const reused = await reuseRunning(winner.facts, shouldOpen, dependencies);
+
+      return reused;
     }
 
     const failed: CliReply = {
@@ -116,7 +125,7 @@ async function launchAndOpen(
   }
 
   if (shouldOpen) {
-    dependencies.openPage(launched.address);
+    await dependencies.openPage(launched.address);
   }
 
   const banner = [
@@ -141,6 +150,10 @@ async function checkBeforeForeground(
     return refuseSilent(answeringPort);
   }
 
+  if (answer.kind === "foreign") {
+    return refuseForeign(answeringPort);
+  }
+
   if (answer.kind !== "patchbay") {
     return undefined;
   }
@@ -163,7 +176,11 @@ async function printStatus(port: number, dependencies: CliServiceDependencies): 
 
   if (answer.kind !== "patchbay") {
     const otherNote =
-      answer.kind === "other" ? ` (another program answers on port ${running.port})` : "";
+      answer.kind === "other"
+        ? ` (another program answers on port ${running.port})`
+        : answer.kind === "foreign"
+          ? ` (another user's flex-patchbay, or one with another settings folder, answers on port ${running.port})`
+          : "";
     const idle: CliReply = { exitCode: EXIT_OK, text: `flex-patchbay is not running${otherNote}.` };
 
     return idle;

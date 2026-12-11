@@ -1,3 +1,4 @@
+import { composePageEntry } from "./access.page.ts";
 import { type Listening, type ListenOptions, listenApp } from "./app.server.ts";
 import type { Autostart, AutostartState } from "./autostart.contract.ts";
 import type { Launcher } from "./launcher.contract.ts";
@@ -28,7 +29,7 @@ type ServiceRunOptions = {
 };
 
 type RunningService =
-  | { isOk: true; address: string; stop: () => Promise<void> }
+  | { isOk: true; address: string; stop: () => Promise<void>; mintPageCode: () => string }
   | { isOk: false; reason: string; fix: string };
 
 const STATUS_SCREEN_PATH = "/#/status";
@@ -78,12 +79,18 @@ async function runService(options: ServiceRunOptions): Promise<RunningService> {
         service,
         stop,
         address: listening.address,
+        mintPageCode: listening.mintPageCode,
         refreshTray: (state) => tray?.showAutostart(state),
       }),
     onFailure: (reason) => void options.log.write("tray.failed", reason),
   });
   void showCurrentAutostart(tray, options.autostart);
-  const running: RunningService = { isOk: true, address: listening.address, stop };
+  const running: RunningService = {
+    isOk: true,
+    address: listening.address,
+    stop,
+    mintPageCode: listening.mintPageCode,
+  };
 
   return running;
 }
@@ -143,14 +150,18 @@ type TrayContext = {
   service: ServiceControl;
   stop: () => Promise<void>;
   address: string;
+  mintPageCode: () => string;
   refreshTray: (state: AutostartState["state"]) => void;
 };
 
+// why: the tray runs inside the service, so it mints the page's one-time code itself and never holds the token
 function answerTrayCommand(command: TrayCommand, context: TrayContext): void {
-  const { options, address } = context;
+  const { options, address, mintPageCode } = context;
+  const openWithCode = (target: string) =>
+    options.openPage(composePageEntry(target, mintPageCode()));
   const actions: Record<TrayCommand, () => void> = {
-    open: () => options.openPage(address),
-    status: () => options.openPage(`${address}${STATUS_SCREEN_PATH}`),
+    open: () => openWithCode(address),
+    status: () => openWithCode(`${address}${STATUS_SCREEN_PATH}`),
     menu: () => void refreshTrayState(context),
     "autostart on": () => void switchAutostart(true, context),
     "autostart off": () => void switchAutostart(false, context),

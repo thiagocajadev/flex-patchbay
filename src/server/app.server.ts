@@ -3,7 +3,9 @@ import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { createAdaptorServer, type ServerType } from "@hono/node-server";
 import { Hono } from "hono";
+import { createAccessApi, createPageEntry } from "./access.api.ts";
 import { type AccessRefusal, createAccessGuard } from "./access.guard.ts";
+import { createPageAccess, type PageAccess } from "./access.page.ts";
 import { createTokenReader } from "./access.token.ts";
 import { composeFailure } from "./api.envelope.ts";
 import { readPageFile } from "./app.static.ts";
@@ -37,12 +39,13 @@ type AppOptions = {
   service?: ServiceControl;
   log?: ServiceLog;
   refreshesHarnessesOnStart?: boolean;
+  pageAccess?: PageAccess;
 };
 
 type ListenOptions = Omit<AppOptions, "address"> & { port: number };
 
 type Listening =
-  | { isOk: true; address: string; close: () => Promise<void> }
+  | { isOk: true; address: string; close: () => Promise<void>; mintPageCode: () => string }
   | { isOk: false; reason: string; fix: string };
 
 const LOOPBACK_HOST = "127.0.0.1";
@@ -96,6 +99,7 @@ function createApp(options: AppOptions): Hono {
   const cooldowns = createCooldownTracker();
   const recorder = createStatusRecorder();
   const transport = options.transport ?? { fetch };
+  const pageAccess = options.pageAccess ?? createPageAccess();
   const app = new Hono();
 
   app.use(
@@ -103,9 +107,12 @@ function createApp(options: AppOptions): Hono {
     createAccessGuard({
       address: options.address,
       readToken,
+      pageAccess,
       onTokenRefused: (refusal) => recordTokenRefusal(recorder, refusal),
     }),
   );
+  app.use("*", createPageEntry({ address: options.address, pageAccess }));
+  app.route("/", createAccessApi({ address: options.address, pageAccess, readToken }));
   app.route(
     "/",
     createProxyRoutes({
@@ -237,6 +244,7 @@ async function servePage(webRoot: string, requestPath: string): Promise<Response
 // why: the app is built after the bind, so --port 0 gives the page and the harness files the port actually bound
 function listenApp(options: ListenOptions): Promise<Listening> {
   let app: Hono | undefined;
+  const pageAccess = options.pageAccess ?? createPageAccess();
   const server = createAdaptorServer({
     fetch: (request, environment) =>
       app === undefined
@@ -252,8 +260,13 @@ function listenApp(options: ListenOptions): Promise<Listening> {
       const bound = server.address() as AddressInfo;
       const address = `http://${LOOPBACK_HOST}:${bound.port}`;
 
-      app = createApp({ ...options, address });
-      resolve({ isOk: true, address, close: () => closeServer(server) });
+      app = createApp({ ...options, address, pageAccess });
+      resolve({
+        isOk: true,
+        address,
+        close: () => closeServer(server),
+        mintPageCode: pageAccess.mintCode,
+      });
     });
   });
 
