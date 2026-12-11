@@ -4,7 +4,7 @@ This example sends Codex requests for `mistral-large-4` down three entries, in o
 
 1. Mistral Large.
 2. Mistral Small, when Mistral Large fails or reaches its limit.
-3. The free Nemotron 3 Ultra model on NVIDIA NIM, when Mistral is down altogether.
+3. The free Nemotron 3.5 Super VL model on NVIDIA NIM, when Mistral is down altogether.
 
 The preset marks Mistral as paid, because the current Mistral docs offer no free API plan (see the [provider notes](../../docs/guides/providers.md#mistral-mistral-paid)). So `settings.json` opts in with `allowPaid` and caps it at 200 requests a day. Past the cap, the chain moves to NVIDIA NIM.
 

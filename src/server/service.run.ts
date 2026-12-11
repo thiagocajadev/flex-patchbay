@@ -1,3 +1,8 @@
+import {
+  composePageEntry,
+  createPageAccess,
+  type PageAccess,
+} from "./access.page.ts";
 import { type Listening, type ListenOptions, listenApp } from "./app.server.ts";
 import type { Autostart, AutostartState } from "./autostart.contract.ts";
 import type { ServiceControl } from "./service.api.ts";
@@ -30,13 +35,14 @@ type ServiceRunOptions = {
 };
 
 type RunningService =
-  | { isOk: true; address: string; stop: () => Promise<void> }
+  | { isOk: true; address: string; stop: () => Promise<void>; mintPageCode: () => string }
   | { isOk: false; reason: string; fix: string };
 
 type ServiceContext = {
   options: ServiceRunOptions;
   service: ServiceControl;
   state: ServiceState;
+  pageAccess: PageAccess;
   startedAt: string;
   stop: () => Promise<void>;
 };
@@ -50,6 +56,8 @@ async function runService(options: ServiceRunOptions): Promise<RunningService> {
   // why: the first read runs npm to find the install, so it starts now and /api/server, the tray and the probe find it ready
   void options.autostart.read();
   const state: ServiceState = { isRestarting: false, isStopping: false };
+  // why: one page access for the life of this process, so a restart whose successor fails keeps the page signed in
+  const pageAccess = createPageAccess();
   let context: ServiceContext | undefined;
   const canRestart = options.mode === "service" && options.relaunch !== undefined;
   const service: ServiceControl = {
@@ -63,7 +71,7 @@ async function runService(options: ServiceRunOptions): Promise<RunningService> {
     },
     restart: canRestart ? () => void restartWhenReady(context) : undefined,
   };
-  const listening = await listenService(options, service, options.port);
+  const listening = await listenService(options, { service, pageAccess, port: options.port });
 
   if (!listening.isOk) {
     await options.log.write("service.failed", `${listening.reason}. Fix: ${listening.fix}`);
@@ -73,24 +81,29 @@ async function runService(options: ServiceRunOptions): Promise<RunningService> {
   state.listening = listening;
   const stop = createStopper(options, state);
 
-  context = { options, service, state, startedAt, stop };
+  context = { options, service, state, pageAccess, startedAt, stop };
   await recordStart(options, listening.address, startedAt);
   openTray(context);
-  const running: RunningService = { isOk: true, address: listening.address, stop };
+  const running: RunningService = {
+    isOk: true,
+    address: listening.address,
+    stop,
+    mintPageCode: pageAccess.mintCode,
+  };
 
   return running;
 }
 
-function listenService(
-  options: ServiceRunOptions,
-  service: ServiceControl,
-  port: number,
-): Promise<Listening> {
+type ListenPlace = { service: ServiceControl; pageAccess: PageAccess; port: number };
+
+function listenService(options: ServiceRunOptions, place: ListenPlace): Promise<Listening> {
+  const { service, pageAccess, port } = place;
   const listening = (options.listen ?? listenApp)({
     settingsDirectory: options.settingsDirectory,
     version: options.version,
     port,
     service,
+    pageAccess,
     log: options.log,
     refreshesHarnessesOnStart: true,
   });
@@ -177,7 +190,8 @@ function composeRestartPlace(context: ServiceContext): RestartPlace | undefined 
     pid: options.pid,
     log: options.log,
     relaunch,
-    listenAgain: (port) => listenService(options, context.service, port),
+    listenAgain: (port) =>
+      listenService(options, { service: context.service, pageAccess: context.pageAccess, port }),
     resume: async (listening) => {
       await recordStart(options, listening.address, context.startedAt);
       openTray(context);
@@ -196,9 +210,11 @@ function answerTrayCommand(command: TrayCommand, context: ServiceContext): void 
     return;
   }
 
+  const openWithCode = (target: string) =>
+    options.openPage(composePageEntry(target, context.pageAccess.mintCode()));
   const actions: Record<TrayCommand, () => void> = {
-    open: () => options.openPage(address),
-    status: () => options.openPage(`${address}${STATUS_SCREEN_PATH}`),
+    open: () => openWithCode(address),
+    status: () => openWithCode(`${address}${STATUS_SCREEN_PATH}`),
     menu: () => void refreshTrayState(context),
     "autostart on": () => void switchAutostart(true, context),
     "autostart off": () => void switchAutostart(false, context),

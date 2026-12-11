@@ -22,6 +22,12 @@ const TEXT_PT_BR: Record<TextKey, string> = {
   "state.offlineDetail": "Confira se o flex-patchbay continua rodando no terminal e tente de novo.",
   "state.loadFailed": "Esta tela não carregou",
   "state.saveFailed": "Não foi salvo",
+  "entry.title": "Abra esta página pelo flex-patchbay",
+  "entry.detail":
+    "A página de configurações só abre pelo seu próprio flex-patchbay, para que outros programas e outros usuários deste computador não alcancem suas chaves. O link aberto assim vale uma vez.",
+  "entry.command": "Rode isto no terminal, e a página abre com acesso:",
+  "entry.tray":
+    "No Windows, você também pode escolher Open settings no ícone do flex-patchbay na área de notificação.",
   "providers.title": "Provedores",
   "providers.description":
     "Cole uma chave, teste e salve. As chaves salvas ficam cifradas em {folder}, com a chave guardada no chaveiro do sistema, e no máximo os quatro últimos caracteres aparecem de novo.",

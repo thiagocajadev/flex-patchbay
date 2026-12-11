@@ -47,7 +47,7 @@ If you want to use it, read from [Quick start](#quick-start) to [Security](#secu
 | **Provider** | A service that runs models behind an API key, such as NVIDIA NIM, OpenRouter or Anthropic |
 | **Route** | A rule that maps the model name a harness asks for to a fallback chain. `*` matches every name, and `claude-*` every name that starts with `claude-` |
 | **Fallback chain** | The ordered list of providers a route tries, first to last. An entry on **Automatic** has no model in `settings.json` and takes the provider's preset models, best first |
-| **Access token** | A secret the proxy creates. Harnesses send it with each request, so other programs and web pages cannot use the proxy |
+| **Access token** | A secret the proxy creates and keeps in your user's encrypted vault. Harnesses send it with each request, so other users, other programs and web pages cannot use the proxy |
 | **Settings folder** | The folder where flex-patchbay keeps its settings and encrypted keys |
 
 ## Quick start
@@ -87,7 +87,7 @@ Each example is a `settings.json` with a short README. Copy it into your [settin
 | Example | Harness | Chain |
 | :-- | :-- | :-- |
 | [Hermes with Claude](examples/hermes-claude/README.md) | Hermes Agent | Claude Sonnet, then Claude Haiku, then free Nemotron on OpenRouter |
-| [Claude Code with Nemotron](examples/claude-code-nemotron/README.md) | Claude Code | Nemotron on NVIDIA NIM, then on OpenRouter, then Nemotron Bolt |
+| [Claude Code with Nemotron](examples/claude-code-nemotron/README.md) | Claude Code | Nemotron Super VL on NVIDIA NIM, then on OpenRouter, then Nemotron Lightning |
 | [Codex with Mistral](examples/codex-mistral/README.md) | Codex | Mistral Large, then Mistral Small, then Nemotron on NVIDIA NIM |
 
 ## Background service
@@ -243,6 +243,8 @@ flex-patchbay is a tool to connect agent harnesses to models and test how they w
 - **Where a key comes from.** The proxy reads a key from the process environment first, then from `secrets.enc`, then from `.env`. Saving a key on the page moves it out of `.env`.
 - **Keys stay out of sight.** The page shows a key's last four characters at most. Keys never appear in URLs, logs, error messages or settings responses, and the proxy removes a key from a provider error before passing it on.
 - **Local only.** The proxy listens on `127.0.0.1`. It refuses requests without the access token, requests whose Host is not loopback, and requests from other web pages.
+- **Your user only.** The proxy never hands out its access token: the command line reads it from your vault, which only your user can open, and a harness reads it from the settings file Connect wrote. The settings page opens from `flex-patchbay` or the tray's **Open settings**, with a link that works once and within 2 minutes; the page then keeps an HttpOnly cookie until the proxy stops, unused for 12 hours, or 7 days old. An address typed by hand or a bookmark shows how to get in.
+- **Limits.** A program that runs as your own user can open your vault, and an administrator can read everything. On Linux and macOS, other users can see a process's command line, so the one-time link is visible to them while the browser starts; it still lets one browser in, once. A browser sends the page's cookie to every port on `127.0.0.1`, so a page you open yourself on another local port while the proxy runs receives it; pages that other sites open do not.
 
 ## Not supported
 

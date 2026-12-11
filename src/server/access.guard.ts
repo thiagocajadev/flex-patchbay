@@ -1,4 +1,6 @@
 import type { MiddlewareHandler } from "hono";
+import { getCookie } from "hono/cookie";
+import { composePageCookieName, type PageAccess } from "./access.page.ts";
 import { matchesToken, type TokenReader } from "./access.token.ts";
 import { type ApiProblem, composeFailure } from "./api.envelope.ts";
 import { composeProblemResponse, type ProxyProblem } from "./proxy.errors.ts";
@@ -8,8 +10,11 @@ type AccessRefusal = { method: string; path: string; status: number; reason: str
 type AccessPlace = {
   address: string;
   readToken: TokenReader;
+  pageAccess: PageAccess;
   onTokenRefused?: (refusal: AccessRefusal) => void;
 };
+
+type OfferedCredentials = { request: Request; path: string; pageSessionId: string | undefined };
 
 type AccessDecision =
   | { isAllowed: true }
@@ -17,7 +22,8 @@ type AccessDecision =
 
 const PAGE_TOKEN_HEADER = "x-flex-patchbay-token";
 const ALLOWED: AccessDecision = { isAllowed: true };
-const SESSION_PATH = "/api/session";
+// why: it answers only a proof bound to the caller's nonce, so the CLI can tell its own proxy before it sends the token (access.api.ts)
+const OPEN_API_PATHS: ReadonlySet<string> = new Set(["/api/identity"]);
 const STATUS_UNAUTHORIZED = 401;
 const STATUS_FORBIDDEN = 403;
 const STATUS_UNAVAILABLE = 503;
@@ -40,12 +46,18 @@ function createAccessGuard(place: AccessPlace): MiddlewareHandler {
   const port = new URL(place.address).port;
   const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
   const allowedOrigins = new Set([...allowedHosts].map((host) => `http://${host}`));
+  const cookieName = composePageCookieName(place.address);
 
   const guard: MiddlewareHandler = async (context, next) => {
     const request = context.req.raw;
     const path = context.req.path;
     const placement = checkPlacement(request, allowedHosts, allowedOrigins);
-    const decision = placement.isAllowed ? await checkToken(request, path, place) : placement;
+    const offered: OfferedCredentials = {
+      request,
+      path,
+      pageSessionId: getCookie(context, cookieName),
+    };
+    const decision = placement.isAllowed ? await checkCredentials(offered, place) : placement;
 
     if (!decision.isAllowed) {
       // why: only a missing or wrong token is reported; a 403 comes from a browser page, and any page could fill the Status list with them (fix SPEC Q2)
@@ -96,14 +108,20 @@ function checkPlacement(
   return decision;
 }
 
-async function checkToken(
-  request: Request,
-  path: string,
+// why: /api/session is not open any more, since a CLI or another user's process sends no Origin and the placement checks let it through; only the identity proof is (fix SPEC)
+async function checkCredentials(
+  offered: OfferedCredentials,
   place: AccessPlace,
 ): Promise<AccessDecision> {
-  const needsToken = path.startsWith("/v1/") || (path.startsWith("/api/") && path !== SESSION_PATH);
+  const { request, path } = offered;
+  const isApi = path.startsWith("/api/");
+  const needsCredential = path.startsWith("/v1/") || (isApi && !OPEN_API_PATHS.has(path));
 
-  if (!needsToken) {
+  if (!needsCredential) {
+    return ALLOWED;
+  }
+
+  if (isApi && place.pageAccess.admitSession(offered.pageSessionId)) {
     return ALLOWED;
   }
 
@@ -120,10 +138,10 @@ async function checkToken(
     return unavailable;
   }
 
-  const offered = path.startsWith("/api/")
+  const offeredToken = isApi
     ? (request.headers.get(PAGE_TOKEN_HEADER) ?? undefined)
     : readHarnessToken(request.headers);
-  const decision: AccessDecision = matchesToken(offered, token.value)
+  const decision: AccessDecision = matchesToken(offeredToken, token.value)
     ? ALLOWED
     : {
         isAllowed: false,
@@ -151,9 +169,11 @@ function refuseRequest(
   path: string,
   decision: Extract<AccessDecision, { isAllowed: false }>,
 ): Response {
-  const fix = decision.isTokenProblem
-    ? "connect the harness again from the settings page, or copy the token from its Harnesses screen"
-    : "open the settings page at the address flex-patchbay printed";
+  const fix = !decision.isTokenProblem
+    ? "open the settings page at the address flex-patchbay printed"
+    : path.startsWith("/api/")
+      ? 'open the settings page with "flex-patchbay", or Open settings in its tray icon'
+      : "connect the harness again from the settings page, or copy the token from its Harnesses screen";
   const message = `${decision.reason}. Fix: ${fix}`;
 
   if (path.startsWith("/v1/")) {

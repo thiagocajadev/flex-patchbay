@@ -48,6 +48,7 @@ const BASE_URL_VARIABLE = /\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
 // why: a base URL follows its protocol's SDK, so Anthropic's has no "/v1" (sources: learned.md)
 // why: a free model stays only if it answers an agent-sized request with a tool call; on 2026-11-27 NIM z-ai/glm-5.3-flash sent no headers for 128 s or more, OpenRouter google/gemma-4-31b-it:free and Z.ai glm-4.6v-flash answered 429 every time, gemini-3.8-flash failed 5 of 7 tries with 503 or no answer in 150 s, and Cloudflare granite-4.0-h-micro sent its tool arguments as a JSON string inside a string at agent size (docs/wire-contracts.md)
 const PROVIDER_PRESETS: readonly Provider[] = [
+  // why: Super VL leads, since NVIDIA reports it above 3 Ultra on SWE-bench Pro with 4.6x fewer active parameters (arxiv.org/abs/2610.38095), and it answered an agent-sized tool call in 1.3 s against Ultra's 2.4 s (docs/wire-contracts.md, 2026-12-10)
   {
     id: "nvidia-nim",
     label: "NVIDIA NIM",
@@ -55,7 +56,9 @@ const PROVIDER_PRESETS: readonly Provider[] = [
     baseUrl: "https://integrate.api.nvidia.com/v1",
     keyVariable: "NVIDIA_API_KEY",
     models: [
+      "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning-30b-a3b",
       "moonshotai/kimi-k3.1-pro",
       "minimaxai/minimax-m3.1-flash",
       "nvidia/nemotron-3.5-bolt-e4b",
@@ -68,7 +71,11 @@ const PROVIDER_PRESETS: readonly Provider[] = [
     protocol: "openai-chat",
     baseUrl: "https://openrouter.ai/api/v1",
     keyVariable: "OPENROUTER_API_KEY",
-    models: ["nvidia/nemotron-3-ultra-550b-a55b:free", "nvidia/nemotron-3.5-super-vl:free"],
+    models: [
+      "nvidia/nemotron-3.5-super-vl:free",
+      "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "nvidia/nemotron-3.5-lightning:free",
+    ],
     tier: "free",
   },
   {

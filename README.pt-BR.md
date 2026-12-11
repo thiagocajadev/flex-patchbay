@@ -47,7 +47,7 @@ Quem vai usar lê de [Começo rápido](#comeco-rapido) até [Segurança](#segura
 | **Provider** (provedor) | Um serviço que roda modelos atrás de uma chave de API, como NVIDIA NIM, OpenRouter ou Anthropic |
 | **Route** (rota) | Uma regra que liga o nome de modelo pedido pelo harness a uma cadeia de fallback. `*` vale para qualquer nome, e `claude-*` para todo nome que começa com `claude-` |
 | **Fallback chain** (cadeia de fallback) | A lista ordenada de provedores que uma rota tenta, do primeiro ao último. Uma entrada em **Automático** não tem modelo no `settings.json` e usa os modelos do preset do provedor, do melhor para o seguinte |
-| **Access token** (token de acesso) | Um segredo que o proxy cria. O harness o envia em cada requisição, e assim outros programas e páginas web não conseguem usar o proxy |
+| **Access token** (token de acesso) | Um segredo que o proxy cria e guarda no cofre criptografado do seu usuário. O harness o envia em cada requisição, e assim outros usuários, outros programas e páginas web não conseguem usar o proxy |
 | **Settings folder** (pasta de configuração) | A pasta onde o flex-patchbay guarda as configurações e as chaves criptografadas |
 
 <a id="comeco-rapido"></a>
@@ -89,7 +89,7 @@ Cada exemplo é um `settings.json` com um README curto. Copie para a sua [pasta 
 | Exemplo | Harness | Cadeia |
 | :-- | :-- | :-- |
 | [Hermes com Claude](examples/hermes-claude/README.md) | Hermes Agent | Claude Sonnet, depois Claude Haiku, depois Nemotron gratuito no OpenRouter |
-| [Claude Code com Nemotron](examples/claude-code-nemotron/README.md) | Claude Code | Nemotron na NVIDIA NIM, depois no OpenRouter, depois Nemotron Bolt |
+| [Claude Code com Nemotron](examples/claude-code-nemotron/README.md) | Claude Code | Nemotron Super VL na NVIDIA NIM, depois no OpenRouter, depois Nemotron Lightning |
 | [Codex com Mistral](examples/codex-mistral/README.md) | Codex | Mistral Large, depois Mistral Small, depois Nemotron na NVIDIA NIM |
 
 <a id="servico-em-segundo-plano"></a>
@@ -251,6 +251,8 @@ O flex-patchbay é uma ferramenta para conectar harnesses de agente a modelos e 
 - **De onde vem uma chave.** O proxy lê a chave primeiro das variáveis de ambiente do processo, depois do `secrets.enc`, depois do `.env`. Salvar uma chave pela página tira essa chave do `.env`.
 - **Chaves fora de vista.** A página mostra no máximo os quatro últimos caracteres de uma chave. As chaves nunca aparecem em URLs, logs, mensagens de erro ou respostas da API de configuração, e o proxy remove a chave de um erro do provedor antes de repassá-lo.
 - **Só local.** O proxy escuta em `127.0.0.1`. Ele recusa requisições sem o token de acesso, requisições cujo Host não é loopback e requisições vindas de outras páginas web.
+- **Só o seu usuário.** O proxy nunca entrega o token de acesso: a linha de comando o lê do seu cofre, que só o seu usuário abre, e o harness o lê do arquivo de configuração que o Conectar gravou. A página de configurações abre pelo `flex-patchbay` ou pelo **Open settings** do ícone na bandeja, com um link que vale uma vez e por 2 minutos; depois a página guarda um cookie HttpOnly até o proxy parar, ficar 12 horas sem uso ou completar 7 dias. Um endereço digitado à mão ou um favorito mostra como entrar.
+- **Limites.** Um programa que roda como o seu próprio usuário consegue abrir o seu cofre, e um administrador lê tudo. No Linux e no macOS, outros usuários veem a linha de comando de um processo, então o link de uso único fica visível para eles enquanto o navegador abre; mesmo assim ele deixa entrar um navegador, uma vez. O navegador envia o cookie da página para todas as portas de `127.0.0.1`, então uma página que você mesmo abre em outra porta local enquanto o proxy roda o recebe; páginas abertas por outros sites, não.
 
 ## Fora do escopo
 

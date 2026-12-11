@@ -8,62 +8,44 @@ type ApiClient = <Value>(
   body?: unknown,
 ) => Promise<ApiResult<Value>>;
 
-type ApiCall = { method: HttpMethod; path: string; body: unknown; token: string };
+type ApiCall = { method: HttpMethod; path: string; body: unknown };
+
+type LockoutListener = () => void;
 
 const OFFLINE_STATUS = 0;
 const UNAUTHORIZED_STATUS = 401;
-const SESSION_PATH = "/api/session";
-const TOKEN_HEADER = "x-flex-patchbay-token";
+const lockoutListeners = new Set<LockoutListener>();
 
 // why: the only module that calls fetch; services and screens see ApiResult, never a raw response
-// why: every settings call carries the access token the server hands this same-origin page (Epic 6 SPEC)
+// why: the page proves itself with the HttpOnly cookie it got from a one-time code, which a same-origin fetch sends, so no script on the page holds a credential (fix SPEC)
 function createApiClient(fetchApi: typeof fetch = globalThis.fetch.bind(globalThis)): ApiClient {
-  let session: Promise<ApiResult<{ token: string }>> | undefined;
-  // why: after a 401 only the first caller fetches a new session; the others reuse it instead of each fetching one
-  const readToken = (staleSession: typeof session) => {
-    if (session === undefined || session === staleSession) {
-      session = callApi<{ token: string }>(fetchApi, {
-        method: "GET",
-        path: SESSION_PATH,
-        body: undefined,
-        token: "",
-      });
-    }
-
-    return session;
-  };
   const client: ApiClient = async <Value>(method: HttpMethod, path: string, body?: unknown) => {
-    const first = await callWithSession<Value>({ method, path, body }, undefined);
-    const isRefused = !first.result.isOk && first.result.problem.status === UNAUTHORIZED_STATUS;
-    const retried = isRefused
-      ? await callWithSession<Value>({ method, path, body }, first.usedSession)
-      : first;
+    const result = await callApi<Value>(fetchApi, { method, path, body });
 
-    return retried.result;
-  };
-
-  async function callWithSession<Value>(
-    call: Omit<ApiCall, "token">,
-    staleSession: typeof session,
-  ): Promise<{ result: ApiResult<Value>; usedSession: typeof session }> {
-    const usedSession = readToken(staleSession);
-    const token = await usedSession;
-
-    if (!token.isOk) {
-      if (session === usedSession) {
-        session = undefined;
-      }
-
-      return { result: token, usedSession };
+    if (!result.isOk && result.problem.status === UNAUTHORIZED_STATUS) {
+      announceLockout();
     }
 
-    const result = await callApi<Value>(fetchApi, { ...call, token: token.value.token });
-    const answered = { result, usedSession };
-
-    return answered;
-  }
+    return result;
+  };
 
   return client;
+}
+
+// why: a session can end while a screen is open (a restart, 12 idle hours), and every screen then shows how to get in, not its own error
+function watchLockout(listener: LockoutListener): () => void {
+  lockoutListeners.add(listener);
+  const unwatch = () => {
+    lockoutListeners.delete(listener);
+  };
+
+  return unwatch;
+}
+
+function announceLockout(): void {
+  for (const listener of lockoutListeners) {
+    listener();
+  }
 }
 
 async function callApi<Value>(fetchApi: typeof fetch, call: ApiCall): Promise<ApiResult<Value>> {
@@ -79,8 +61,8 @@ async function callApi<Value>(fetchApi: typeof fetch, call: ApiCall): Promise<Ap
 }
 
 async function sendRequest(fetchApi: typeof fetch, call: ApiCall): Promise<Response | undefined> {
-  const { method, path, body, token } = call;
-  const headers: Record<string, string> = token === "" ? {} : { [TOKEN_HEADER]: token };
+  const { method, path, body } = call;
+  const headers: Record<string, string> = {};
 
   if (body !== undefined) {
     headers["content-type"] = "application/json";
@@ -90,6 +72,7 @@ async function sendRequest(fetchApi: typeof fetch, call: ApiCall): Promise<Respo
     const response = await fetchApi(path, {
       method,
       headers,
+      credentials: "same-origin",
       body: body === undefined ? undefined : JSON.stringify(body),
     });
 
@@ -141,4 +124,4 @@ function offline<Value>(): ApiResult<Value> {
 }
 
 export type { ApiClient, HttpMethod };
-export { createApiClient, OFFLINE_STATUS };
+export { createApiClient, OFFLINE_STATUS, UNAUTHORIZED_STATUS, watchLockout };

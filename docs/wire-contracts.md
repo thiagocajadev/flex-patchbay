@@ -137,7 +137,7 @@ Every preset with a key takes `Authorization: Bearer`; Ollama, which has no key,
 | Google AI Studio | **unverified** | `stream_options.include_usage` (doc example) | `reasoning_effort` maps to thinking levels / **unverified** field | **400** `INVALID_ARGUMENT` "Please pass a valid API key" (probe) | yes, status 400 (probe) |
 
 Sources:
-- NVIDIA: `docs.api.nvidia.com/nim/reference/nvidia-nemotron-3-ultra-550b-a55b-infer`, `/nvidia-nemotron-3_5-bolt-e4b-infer`.
+- NVIDIA: `docs.api.nvidia.com/nim/reference/nvidia-nemotron-3-ultra-550b-a55b-infer`, `/nvidia-nemotron-3_5-bolt-e4b-infer`. The 3.5 Super VL and Lightning ids come from the public `GET /v1/models` list read on 2026-12-10.
 - OpenRouter: `openrouter.ai/docs/api-reference/overview`, `/parameters`, `/chat-completion`, `/streaming`, `/errors`, `/limits`, and `/docs/guides/best-practices/reasoning-tokens`.
 - Mistral: `docs.mistral.ai/openapi.yaml`, `/api/`, `/capabilities/reasoning/`, `/capabilities/function_calling/`, `/capabilities/vision/`, `/resources/known-limitations`, `/resources/error-glossary`.
 - Cerebras: `inference-docs.cerebras.ai/api-reference/chat-completions`, `/api-reference/models/list-models`, `/support/error`, `/support/rate-limits`.
@@ -249,6 +249,22 @@ Measured on 2026-11-27 through `sendOpenAiChat`, each model asked to call a `rea
 - **Groq, every chat model** (`openai/gpt-oss-120b`, `openai/gpt-oss-20b`, `qwen/qwen3.8-27b`): 0.5 s at the short size, and 413 at the agent size, because the free organization allows 8,000 tokens a minute per model (`x-ratelimit-limit-tokens: 8000`). A 413 moved on at once, but Groq never helped an agent, so the developer removed the preset on 2026-11-27; a settings file that still names `groq` loads without it (`settings.retired.ts`), unless it defines `groq` in full as a custom provider.
 - **Removed from the presets:** NIM `z-ai/glm-5.3-flash` sent no headers for 128 s or more on every try; OpenRouter `google/gemma-4-31b-it:free` got 429 on every try (`limit_source: upstream_provider_shared_pool`); Z.ai `glm-4.6v-flash` got 429 code 1305 on every try; Google `gemini-3.8-flash` failed 5 of 7 tries with 503 "high demand", sent after 15 to 60 s, or with no answer in 150 s; Cloudflare `@cf/ibm-granite/granite-4.0-h-micro` called the tool at both sizes, but at agent size its arguments arrived as a JSON string inside a string, which a harness reads as text instead of an object.
 - A model that answers sends its headers within 10 s, so the first-byte wait for a provider with a key is 60 s, and an entry that times out rests 5 minutes.
+
+## Nemotron 3.5 measured (2026-12-10)
+
+The same request, sent with `fetch` to each provider's `/chat/completions`, asked for a `read_file` call once with a short prompt and once with a system prompt of about 12,000 tokens. Every model called the tool with object arguments:
+
+| Provider | Model | Short | Agent size |
+|---|---|---|---|
+| NIM | `nvidia/nemotron-3.5-super-vl-120b-a12b` | 0.8 s | 1.3 s |
+| NIM | `nvidia/nemotron-3-ultra-550b-a55b` | 1.7 s | 2.4 s |
+| NIM | `nvidia/nemotron-3.5-lightning-30b-a3b` | 1.1 s | 0.9 s |
+| NIM | `nvidia/nemotron-3.5-bolt-e4b` | 0.4 s | 1.4 s |
+| OpenRouter | `nvidia/nemotron-3.5-lightning:free` | 0.6 s | 1.0 s |
+
+- Through the proxy, a streamed Anthropic Messages request with thinking on, one tool and a 12,000-token system prompt ended in `tool_use` with object input on NIM Super VL (1.1 s) and Lightning (0.9 s) and on OpenRouter `super-vl:free` (1.2 s) and `lightning:free` (1.0 s).
+- Super VL now leads the NIM and OpenRouter presets: NVIDIA reports 51.8% on SWE-bench Pro for 3.5 Super against 49.7% for 3 Ultra, with about 4.6 times fewer active parameters ([technical report](https://arxiv.org/abs/2610.38095)). The scores are NVIDIA's own.
+- Nemotron 4 was announced on 2026-12-01 and ships in 2027; it joins after the same measurement.
 
 ## Facts that touch the presets
 

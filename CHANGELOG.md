@@ -8,8 +8,15 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 - Restart the proxy from the Windows tray (**Restart**) or from the **Proxy** card on **Status**, without a terminal. The running proxy frees its port, starts a new one from the installed files, so a new version or a rebuilt `npm link` checkout loads, and ends once the new one answers. When the new one fails, the old one takes the port back and keeps running. A proxy started with `--foreground` keeps restarting with Ctrl+C. The page asks before it restarts, waits for the new process, then reloads.
 - Saving a provider's key, removing it, or changing the provider ends that provider's cooldowns, so a fixed key or model is tried on the next request instead of after a rest of up to a day. Each cooldown on **Status** has a button that ends it.
+- NVIDIA Nemotron 3.5 Super VL and Lightning are now the preferred NVIDIA models. The NIM preset tries `nvidia/nemotron-3.5-super-vl-120b-a12b` first, then 3 Ultra, then `nvidia/nemotron-3.5-lightning-30b-a3b`, ahead of Kimi, MiniMax and Bolt; OpenRouter offers the free copies of the same three in that order. NVIDIA reports Super VL above 3 Ultra on SWE-bench Pro, and it answered an agent-sized tool call in 1.3 s against Ultra's 2.4 s. The three examples use Super VL, and the Claude Code example falls back to Lightning instead of Bolt. A model list you saved for NIM or OpenRouter keeps its own order. Nemotron 4 is announced for 2027 and is not available yet.
 
 ### Fixed
+
+## [0.16.1] - 2026-12-11
+
+### Fixed
+
+- The settings page now opens only from `flex-patchbay` or the tray's **Open settings**, and an address typed by hand or a bookmark shows how to get in. Before, any program on the computer that reached `127.0.0.1:4180`, another Windows account, WSL or a container included, could read the access token from `/api/session`. With it, that program could use the saved keys through the proxy, change the settings, and even point a provider at another host to receive its key. Now no route hands out the token. The command line reads it from your own encrypted vault, which only your user can open, and sends it only to a proxy that first proves it holds the same token, so a program another user starts on the port first never receives it. The page gets a link that works once and within 2 minutes, which the proxy turns into an HttpOnly, SameSite=Strict cookie that lasts until the proxy stops, 12 hours unused or 7 days. Harnesses keep working with the files Connect already wrote, and `flex-patchbay` still recognizes and restarts a proxy from 0.16.0. A port held by another user's flex-patchbay now reads as that, with a fix, instead of as this user's proxy. A program that runs as your own user can still open your vault.
 
 ## [0.16.0] - 2026-11-28
 
