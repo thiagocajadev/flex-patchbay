@@ -48,6 +48,7 @@ type RestartJudgment =
 
 const STATUS_OK = 200;
 const OFFLINE_STATUS = 0;
+const UNAUTHORIZED_STATUS = 401;
 // why: the successor waits up to 15 s for its own start, so the page gives it that plus the close and the launch
 const RESTART_TIMEOUT_MS = 20_000;
 // why: a request refused before its body was read (a wrong token, a body that is not JSON) names no model
@@ -187,8 +188,11 @@ function judgeRestartAnswer(
   const pid = answer.isOk ? answer.value.pid : undefined;
   const isDown = !answer.isOk && answer.problem.status === OFFLINE_STATUS;
   const seen: RestartWatch = { ...watch, hasSeenDown: watch.hasSeenDown || isDown };
+  // why: a successor that did not receive this page's session refuses it; reloading then shows the way back in instead of waiting out the 20 s
+  const isRefusedBySuccessor =
+    seen.hasSeenDown && !answer.isOk && answer.problem.status === UNAUTHORIZED_STATUS;
   const judgment: RestartJudgment =
-    pid !== undefined && pid !== watch.oldPid
+    (pid !== undefined && pid !== watch.oldPid) || isRefusedBySuccessor
       ? { outcome: "back" }
       : pid === watch.oldPid && seen.hasSeenDown
         ? { outcome: "rolled-back" }

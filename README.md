@@ -105,7 +105,7 @@ flex-patchbay stop     # stops the proxy; exits 0 when nothing runs
 
 The proxy does not restart itself after a crash, and the settings page does not stop it: stopping stays in the command line and the tray.
 
-**Restart** in the tray, or on the **Status** page of a proxy running in the background, starts a new proxy on the same port and ends the old one. It loads a new version, or a new build of a linked checkout (`npm link`), without a terminal. Requests in progress stop, and cooldowns and the **Recent requests** list start empty. When the new proxy does not start, the old one takes its port back and keeps running, so a restart never leaves the proxy stopped. A proxy started with `--foreground` restarts with Ctrl+C and a new run. Settings and keys need no restart: the proxy reads them on every request.
+**Restart** in the tray, or on the **Status** page of a proxy running in the background, starts a new proxy on the same port and ends the old one. It loads a new version, or a new build of a linked checkout (`npm link`), without a terminal. Requests in progress stop, and cooldowns and the **Recent requests** list start empty. An open settings page stays signed in: the old proxy hands its page sessions to the new one over the private channel between the two processes, never in a command line, a variable or a URL. When the new proxy does not start, the old one takes its port back and keeps running, so a restart never leaves the proxy stopped. A proxy started with `--foreground` restarts with Ctrl+C and a new run. Settings and keys need no restart: the proxy reads them on every request.
 
 <details>
 <summary><strong>Start with the system</strong>: needs a global install</summary>

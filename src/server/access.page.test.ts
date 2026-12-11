@@ -83,6 +83,103 @@ describe("createPageAccess", () => {
   });
 });
 
+describe("handing page sessions to a successor", () => {
+  it("lets the successor admit a session the old process issued", () => {
+    const old = createClockedAccess();
+    const successor = createClockedAccess();
+    const sessionId = old.pageAccess.redeemCode(old.pageAccess.mintCode());
+
+    successor.pageAccess.adoptSessions(old.pageAccess.listSessions());
+    const actual = successor.pageAccess.admitSession(sessionId);
+
+    expect(actual).toBe(true);
+  });
+
+  it("hands over no code, so a code minted before the restart is refused after it", () => {
+    const old = createClockedAccess();
+    const successor = createClockedAccess();
+    const code = old.pageAccess.mintCode();
+
+    successor.pageAccess.adoptSessions(old.pageAccess.listSessions());
+    const actualAfter = successor.pageAccess.redeemCode(code);
+    const actualListed = old.pageAccess.listSessions();
+
+    expect(actualAfter).toBeUndefined();
+    expect(actualListed).toEqual([]);
+  });
+
+  it("keeps the session's creation time, so a restart never extends its 7 days", () => {
+    const old = createClockedAccess();
+    const successor = createClockedAccess();
+    const sessionId = old.pageAccess.redeemCode(old.pageAccess.mintCode());
+
+    old.clock.now = 6 * DAY_MS;
+    old.pageAccess.admitSession(sessionId);
+    successor.clock.now = 6 * DAY_MS;
+    successor.pageAccess.adoptSessions(old.pageAccess.listSessions());
+    successor.clock.now = 7 * DAY_MS + 1;
+    const actual = successor.pageAccess.admitSession(sessionId);
+
+    expect(actual).toBe(false);
+  });
+
+  it("refuses after the restart a code the page already used before it", () => {
+    const old = createClockedAccess();
+    const successor = createClockedAccess();
+    const code = old.pageAccess.mintCode();
+
+    old.pageAccess.redeemCode(code);
+    successor.pageAccess.adoptSessions(old.pageAccess.listSessions());
+    const actualOld = old.pageAccess.redeemCode(code);
+    const actualSuccessor = successor.pageAccess.redeemCode(code);
+
+    expect(actualOld).toBeUndefined();
+    expect(actualSuccessor).toBeUndefined();
+  });
+
+  it("still mints codes that sign a new page in after adopting sessions, as the tray's Open does", () => {
+    const old = createClockedAccess();
+    const successor = createClockedAccess();
+
+    old.pageAccess.redeemCode(old.pageAccess.mintCode());
+    successor.pageAccess.adoptSessions(old.pageAccess.listSessions());
+    const newSession = successor.pageAccess.redeemCode(successor.pageAccess.mintCode());
+    const actual = successor.pageAccess.admitSession(newSession);
+
+    expect(actual).toBe(true);
+    expect(successor.pageAccess.listSessions()).toHaveLength(2);
+  });
+
+  it("adopts no session dated after its own clock", () => {
+    const { clock, pageAccess } = createClockedAccess();
+
+    clock.now = HOUR_MS;
+    pageAccess.adoptSessions([
+      { sessionId: "d".repeat(43), createdAt: clock.now, seenAt: clock.now + DAY_MS },
+      { sessionId: "e".repeat(43), createdAt: clock.now + DAY_MS, seenAt: clock.now + DAY_MS },
+    ]);
+
+    expect(pageAccess.listSessions()).toEqual([]);
+  });
+
+  it("adopts no ended session and no session id of the wrong shape", () => {
+    const { clock, pageAccess } = createClockedAccess();
+    const live = "a".repeat(43);
+
+    clock.now = 13 * HOUR_MS;
+    pageAccess.adoptSessions([
+      { sessionId: "b".repeat(43), createdAt: 0, seenAt: 0 },
+      { sessionId: "short", createdAt: clock.now, seenAt: clock.now },
+      { sessionId: `${"c".repeat(42)}!`, createdAt: clock.now, seenAt: clock.now },
+      { sessionId: live, createdAt: clock.now, seenAt: clock.now },
+    ]);
+
+    const actual = pageAccess.listSessions().map((record) => record.sessionId);
+
+    expect(actual).toEqual([live]);
+  });
+});
+
 describe("composePageEntry", () => {
   it("puts the code in the query and keeps a hash screen after it", () => {
     const address = "http://127.0.0.1:4180/#/status";

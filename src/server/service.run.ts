@@ -2,6 +2,7 @@ import {
   composePageEntry,
   createPageAccess,
   type PageAccess,
+  type PageSessionRecord,
 } from "./access.page.ts";
 import { type Listening, type ListenOptions, listenApp } from "./app.server.ts";
 import type { Autostart, AutostartState } from "./autostart.contract.ts";
@@ -29,7 +30,9 @@ type ServiceRunOptions = {
   onStopped: () => void;
   startTray?: TrayStarter;
   // why: the successor is started from this process's own CLI file, so a rebuilt dist/ under npm link, or a new global version, is what runs after a restart
-  relaunch?: (port: number) => Promise<LaunchResult>;
+  relaunch?: (port: number, sessions: PageSessionRecord[]) => Promise<LaunchResult>;
+  // why: one page access for the life of this process, so a restart whose successor fails keeps the page signed in
+  pageAccess?: PageAccess;
   listen?: (options: ListenOptions) => Promise<Listening>;
   now?: () => Date;
 };
@@ -56,8 +59,7 @@ async function runService(options: ServiceRunOptions): Promise<RunningService> {
   // why: the first read runs npm to find the install, so it starts now and /api/server, the tray and the probe find it ready
   void options.autostart.read();
   const state: ServiceState = { isRestarting: false, isStopping: false };
-  // why: one page access for the life of this process, so a restart whose successor fails keeps the page signed in
-  const pageAccess = createPageAccess();
+  const pageAccess = options.pageAccess ?? createPageAccess();
   let context: ServiceContext | undefined;
   const canRestart = options.mode === "service" && options.relaunch !== undefined;
   const service: ServiceControl = {
@@ -189,7 +191,7 @@ function composeRestartPlace(context: ServiceContext): RestartPlace | undefined 
     version: options.version,
     pid: options.pid,
     log: options.log,
-    relaunch,
+    relaunch: (port) => relaunch(port, context.pageAccess.listSessions()),
     listenAgain: (port) =>
       listenService(options, { service: context.service, pageAccess: context.pageAccess, port }),
     resume: async (listening) => {

@@ -16,7 +16,8 @@ async function removeScratchFolder(folder: string): Promise<void> {
     throw new Error("test cleanup escaped the temporary directory");
   }
 
-  await fileSystem.rm(target, { recursive: true, force: true });
+  // why: on Windows a file a test's proxy is still closing refuses removal for a moment (EBUSY), so the removal retries
+  await fileSystem.rm(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 }
 
 export { createScratchFolder, removeScratchFolder };

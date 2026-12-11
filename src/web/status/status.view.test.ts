@@ -258,6 +258,20 @@ describe("judgeRestartAnswer", () => {
     expect(actual).toEqual(expected);
   });
 
+  it("reloads when the proxy that answers after the restart refuses this page", () => {
+    const refused: ApiResult<ServerFacts> = {
+      isOk: false,
+      problem: { status: 401, title: "refused", detail: "sign in again" },
+    };
+    const seenDown: RestartWatch = { ...WATCH, hasSeenDown: true };
+
+    const actual = judgeRestartAnswer(seenDown, refused, STARTED_MS + 3000);
+    const actualBeforeDown = judgeRestartAnswer(WATCH, refused, STARTED_MS + 100);
+
+    expect(actual).toEqual({ outcome: "back" });
+    expect(actualBeforeDown).toEqual({ outcome: "waiting", watch: WATCH });
+  });
+
   it("gives up after 20 s with no new pid", () => {
     const actual = judgeRestartAnswer(WATCH, OFFLINE, STARTED_MS + 20_001);
 

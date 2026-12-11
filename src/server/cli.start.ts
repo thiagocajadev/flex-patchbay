@@ -3,7 +3,12 @@
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { requestPageEntry } from "./access.client.ts";
-import { CODE_PARAMETER, composePageEntry } from "./access.page.ts";
+import {
+  CODE_PARAMETER,
+  composePageEntry,
+  createPageAccess,
+  type PageSessionRecord,
+} from "./access.page.ts";
 import { readAccessToken } from "./access.token.ts";
 import type { Autostart } from "./autostart.contract.ts";
 import { createAutostart } from "./autostart.select.ts";
@@ -20,6 +25,7 @@ import {
 } from "./cli.service.ts";
 import { createSystemKeychain } from "./secret.keychain.ts";
 import { createSecretVault } from "./secret.vault.ts";
+import { composeHandoff, type HandoffMessage, requestHandoff } from "./service.handoff.ts";
 import { type LaunchResult, launchService, type ServiceMessage } from "./service.launch.ts";
 import { createServiceLog, logFilePath, type ServiceLog } from "./service.log.ts";
 import { readPidRecord } from "./service.pid.ts";
@@ -31,6 +37,12 @@ import { createSettingsService } from "./settings.service.ts";
 import { startTray } from "./tray.windows.ts";
 
 type CliPlace = { directory: string; version: string; port: number };
+
+type InProcessStart = {
+  mode: "foreground" | "service";
+  shouldOpen: boolean;
+  shouldAdoptSessions: boolean;
+};
 
 const CLI_FILE = fileURLToPath(import.meta.url);
 const EXIT_OK = 0;
@@ -62,7 +74,11 @@ async function dispatchCommand(command: CliCommand): Promise<void> {
   };
 
   if (command.kind === "start" && command.mode === "service") {
-    await runInProcess(place, command.mode, command.shouldOpen);
+    await runInProcess(place, {
+      mode: command.mode,
+      shouldOpen: command.shouldOpen,
+      shouldAdoptSessions: command.shouldAdoptSessions === true,
+    });
     return;
   }
 
@@ -106,7 +122,7 @@ async function startForeground(
     return refused;
   }
 
-  await runInProcess(place, "foreground", shouldOpen);
+  await runInProcess(place, { mode: "foreground", shouldOpen, shouldAdoptSessions: false });
 
   return undefined;
 }
@@ -130,11 +146,14 @@ async function createCliDependencies(place: CliPlace): Promise<CliServiceDepende
 }
 
 // why: a foreground run keeps today's behavior and a service run is the hidden child; both record their pid, so stop and a version restart find them
-async function runInProcess(
-  place: CliPlace,
-  mode: "foreground" | "service",
-  shouldOpen: boolean,
-): Promise<void> {
+async function runInProcess(place: CliPlace, start: InProcessStart): Promise<void> {
+  const { mode, shouldOpen } = start;
+  const pageAccess = createPageAccess();
+
+  if (start.shouldAdoptSessions) {
+    pageAccess.adoptSessions(await receivePageSessions());
+  }
+
   const isService = mode === "service";
   const log = createLog(place.directory);
   const running = await runService({
@@ -148,7 +167,10 @@ async function runInProcess(
     openPage: openPageInBrowser,
     onStopped: () => process.exit(EXIT_OK),
     startTray: isService && process.platform === "win32" ? startTray : undefined,
-    relaunch: isService ? (port) => launchHiddenService(place.directory, port) : undefined,
+    pageAccess,
+    relaunch: isService
+      ? (port, sessions) => launchHiddenService(place.directory, port, composeHandoff(sessions))
+      : undefined,
   });
 
   if (!running.isOk) {
@@ -179,15 +201,35 @@ async function runInProcess(
   }
 }
 
-function launchHiddenService(directory: string, port: number): Promise<LaunchResult> {
+function launchHiddenService(
+  directory: string,
+  port: number,
+  handoff?: HandoffMessage,
+): Promise<LaunchResult> {
   const launched = launchService({
     nodePath: process.execPath,
     cliFile: CLI_FILE,
     port,
     settingsDirectory: directory,
+    handoff,
   });
 
   return launched;
+}
+
+// why: a successor started without its parent's IPC channel has no one to ask, and starts with no page session
+function receivePageSessions(): Promise<PageSessionRecord[]> {
+  if (process.send === undefined) {
+    return Promise.resolve([]);
+  }
+
+  const sessions = requestHandoff({
+    send: (message) => process.send?.(message),
+    on: (event, listener) => process.on(event, listener),
+    off: (event, listener) => process.off(event, listener),
+  });
+
+  return sessions;
 }
 
 // why: the launcher waits on this one message, then the channel is let go so the parent can exit and the service outlives it

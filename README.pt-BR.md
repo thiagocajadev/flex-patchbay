@@ -109,7 +109,7 @@ flex-patchbay stop     # para o proxy; sai com 0 quando nada está rodando
 
 O proxy não se reinicia depois de uma queda, e a página de configuração não o para: parar fica na linha de comando e na bandeja.
 
-**Restart** na bandeja, ou na página **Status** de um proxy em segundo plano, sobe um proxy novo na mesma porta e encerra o antigo. Carrega uma versão nova, ou um build novo de um checkout ligado com `npm link`, sem terminal. As requisições em andamento param, e os descansos e a lista de **Requisições recentes** começam vazios. Quando o proxy novo não sobe, o antigo retoma a porta e continua rodando, então um restart nunca deixa o proxy parado. Um proxy iniciado com `--foreground` reinicia com Ctrl+C e uma nova execução. Configurações e chaves não pedem restart: o proxy as lê a cada requisição.
+**Restart** na bandeja, ou na página **Status** de um proxy em segundo plano, sobe um proxy novo na mesma porta e encerra o antigo. Carrega uma versão nova, ou um build novo de um checkout ligado com `npm link`, sem terminal. As requisições em andamento param, e os descansos e a lista de **Requisições recentes** começam vazios. Uma página de configuração aberta continua conectada: o proxy antigo passa as sessões da página ao novo pelo canal privado entre os dois processos, nunca por linha de comando, variável ou URL. Quando o proxy novo não sobe, o antigo retoma a porta e continua rodando, então um restart nunca deixa o proxy parado. Um proxy iniciado com `--foreground` reinicia com Ctrl+C e uma nova execução. Configurações e chaves não pedem restart: o proxy as lê a cada requisição.
 
 <details>
 <summary><strong>Iniciar com o sistema</strong>: precisa de instalação global</summary>

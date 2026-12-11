@@ -2,6 +2,7 @@ import fileSystem from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { PageSessionRecord } from "./access.page.ts";
 import { type Listening, type ListenOptions, listenApp } from "./app.server.ts";
 import type { Autostart, AutostartChange, AutostartState } from "./autostart.contract.ts";
 import { createMemoryKeychain } from "./secret.fixtures.ts";
@@ -233,7 +234,7 @@ describe("runService", () => {
 });
 
 describe("runService restart", () => {
-  type Relaunch = { ports: number[]; wasPortFree: boolean[] };
+  type Relaunch = { ports: number[]; wasPortFree: boolean[]; sessions: PageSessionRecord[][] };
 
   function isPortFree(port: number): Promise<boolean> {
     const probe = new Promise<boolean>((resolve) => {
@@ -247,9 +248,10 @@ describe("runService restart", () => {
   }
 
   function createRelauncher(result: LaunchResult) {
-    const seen: Relaunch = { ports: [], wasPortFree: [] };
-    const relaunch = async (port: number): Promise<LaunchResult> => {
+    const seen: Relaunch = { ports: [], wasPortFree: [], sessions: [] };
+    const relaunch = async (port: number, sessions: PageSessionRecord[]): Promise<LaunchResult> => {
       seen.ports.push(port);
+      seen.sessions.push(sessions);
       seen.wasPortFree.push(await isPortFree(port));
 
       return result;
@@ -327,13 +329,12 @@ describe("runService restart", () => {
 
   it("starts one successor when the tray and the page ask together", async () => {
     const successor: LaunchResult = { isOk: true, address: "http://127.0.0.1:1", pid: 5151 };
-    const { starter, seen, control } = await startRestartable(successor);
+    const { starter, seen, control, stopped } = await startRestartable(successor);
 
     control.restart?.();
     (starter.trays[0] as FakeTray).send("restart");
     control.restart?.();
-    await waitUntil(() => seen.ports.length > 0);
-    await settle();
+    await waitUntil(() => stopped.length > 0);
 
     expect(seen.ports).toHaveLength(1);
   });
@@ -432,6 +433,46 @@ describe("runService restart", () => {
 
     expect(actualFree).toBe(true);
     expect(stopped).toEqual([true]);
+  });
+
+  // why: the tray opens the page with a one-time code; following it once is what a browser does, and the cookie it sets is the page session
+  async function signInFromTray(tray: FakeTray, opened: string[]): Promise<string> {
+    tray.send("open");
+    const entry = opened.at(-1) ?? "";
+    const answer = await fetch(entry, { redirect: "manual" });
+    const cookie = (answer.headers.get("set-cookie") ?? "").split(";").at(0) ?? "";
+
+    return cookie;
+  }
+
+  it("hands the live page sessions to the successor, and keeps them when it fails", async () => {
+    const failed: LaunchResult = { isOk: false, reason: "the proxy stopped", fix: "see proxy.log" };
+    const { address, starter, seen, control, opened } = await startRestartable(failed);
+    const cookie = await signInFromTray(starter.trays[0] as FakeTray, opened);
+    const sessionId = cookie.split("=").at(1);
+
+    control.restart?.();
+    await waitUntil(() => starter.trays.length === 2);
+    const afterRollback = await fetch(`${address}/api/server`, { headers: { cookie } });
+    const cookieFromNewTray = await signInFromTray(starter.trays[1] as FakeTray, opened);
+
+    const expectedStatus = 200;
+    const expectedHanded = [sessionId];
+
+    expect(cookie).toMatch(/^flex-patchbay-\d+=[\w-]{43}$/);
+    expect(seen.sessions[0]?.map((record) => record.sessionId)).toEqual(expectedHanded);
+    expect(afterRollback.status).toBe(expectedStatus);
+    expect(cookieFromNewTray).toMatch(/^flex-patchbay-\d+=[\w-]{43}$/);
+  });
+
+  it("hands no session when the page never signed in", async () => {
+    const successor: LaunchResult = { isOk: true, address: "http://127.0.0.1:1", pid: 5151 };
+    const { seen, control, stopped } = await startRestartable(successor);
+
+    control.restart?.();
+    await waitUntil(() => stopped.length > 0);
+
+    expect(seen.sessions).toEqual([[]]);
   });
 
   it("offers no restart to a proxy that runs in a terminal", async () => {

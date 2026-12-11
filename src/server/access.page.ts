@@ -1,9 +1,14 @@
 import { randomBytes } from "node:crypto";
 
+// why: a restart hands the live sessions to the successor, so the page that asked for it stays signed in; codes never travel, being single use
+type PageSessionRecord = { sessionId: string; createdAt: number; seenAt: number };
+
 type PageAccess = {
   mintCode: () => string;
   redeemCode: (code: string) => string | undefined;
   admitSession: (sessionId: string | undefined) => boolean;
+  listSessions: () => PageSessionRecord[];
+  adoptSessions: (records: readonly PageSessionRecord[]) => void;
 };
 
 type PageAccessOptions = { now?: () => number };
@@ -11,6 +16,7 @@ type PageAccessOptions = { now?: () => number };
 type PageSession = { createdAt: number; seenAt: number };
 
 const SECRET_BYTES = 32;
+const SECRET_SHAPE = /^[A-Za-z0-9_-]{43}$/;
 const CODE_LIFETIME_MS = 120_000;
 const SESSION_IDLE_MS = 12 * 60 * 60 * 1000;
 const SESSION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
@@ -68,7 +74,31 @@ function createPageAccess(options: PageAccessOptions = {}): PageAccess {
     return true;
   };
 
-  const pageAccess: PageAccess = { mintCode, redeemCode, admitSession };
+  const listSessions = () => {
+    dropEndedSessions(sessions, now());
+    const records = [...sessions].map(([sessionId, session]) => ({ sessionId, ...session }));
+
+    return records;
+  };
+
+  // why: an adopted session keeps its own creation time, so a restart never extends its absolute lifetime
+  const adoptSessions = (records: readonly PageSessionRecord[]) => {
+    const adoptable = records.filter(
+      (record) => SECRET_SHAPE.test(record.sessionId) && isAdoptable(record, now()),
+    );
+
+    for (const { sessionId, createdAt, seenAt } of adoptable) {
+      sessions.set(sessionId, { createdAt, seenAt });
+    }
+  };
+
+  const pageAccess: PageAccess = {
+    mintCode,
+    redeemCode,
+    admitSession,
+    listSessions,
+    adoptSessions,
+  };
 
   return pageAccess;
 }
@@ -88,6 +118,14 @@ function dropEndedSessions(sessions: Map<string, PageSession>, moment: number): 
       sessions.delete(sessionId);
     }
   }
+}
+
+// why: a time ahead of this clock would make a session that never ends, so only past times that ended no limit are taken
+function isAdoptable(record: PageSessionRecord, moment: number): boolean {
+  const isPast = record.createdAt <= record.seenAt && record.seenAt <= moment;
+  const isAdoptable = isPast && isSessionLive(record, moment);
+
+  return isAdoptable;
 }
 
 function createSecret(): string {
@@ -122,7 +160,7 @@ function composePageEntry(address: string, code: string): string {
   return composed;
 }
 
-export type { PageAccess };
+export type { PageAccess, PageSessionRecord };
 export {
   CODE_LIFETIME_MS,
   CODE_PARAMETER,

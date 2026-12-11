@@ -43,6 +43,24 @@ describe("parseCliCommand", () => {
     expect(actual).toEqual(expected);
   });
 
+  it("marks a service that adopts its parent's page sessions, and refuses the flag elsewhere", () => {
+    const expectedAdopting = {
+      kind: "start",
+      port: 4180,
+      shouldOpen: true,
+      mode: "service",
+      shouldAdoptSessions: true,
+    };
+    const expectedExitCode = 2;
+    const actualAdopting = parseCliCommand(["--service", "--adopt-sessions"], {});
+    const actualMisplaced = parseCliCommand(["--adopt-sessions"], {});
+
+    expect(actualAdopting).toEqual(expectedAdopting);
+    expect(actualMisplaced.kind === "reply" ? actualMisplaced.reply.exitCode : 0).toBe(
+      expectedExitCode,
+    );
+  });
+
   it("reads the port from the environment, and --port wins over it", () => {
     const environment = { FLEX_PATCHBAY_PORT: "4300" };
 

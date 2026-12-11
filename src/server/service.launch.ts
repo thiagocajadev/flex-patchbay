@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { readString } from "./json.read.ts";
+import { type HandoffMessage, isHandoffRequest } from "./service.handoff.ts";
 import { removePidRecord } from "./service.pid.ts";
 
 type LaunchResult =
@@ -14,6 +15,9 @@ type LaunchedChild = {
   pid?: number;
   connected: boolean;
   once: (event: "message" | "exit" | "error", listener: (...args: unknown[]) => void) => unknown;
+  on: (event: "message", listener: (message: unknown) => void) => unknown;
+  off: (event: "message", listener: (message: unknown) => void) => unknown;
+  send: (message: HandoffMessage, callback: (error: Error | null) => void) => boolean;
   disconnect: () => void;
   unref: () => void;
   kill: () => boolean;
@@ -28,11 +32,14 @@ type LaunchOptions = {
   settingsDirectory: string;
   spawnChild?: ChildSpawner;
   timeoutMs?: number;
+  // why: given only by a restarting service; the successor asks for it before it listens, and nothing else answers that request
+  handoff?: HandoffMessage;
 };
 
 const READY_TIMEOUT_MS = 15_000;
+const ADOPT_SESSIONS_FLAG = "--adopt-sessions";
 
-// why: detached with no stdio and windowsHide, the service outlives the terminal and shows no window; the IPC channel only carries "ready" or the failure, then it is let go
+// why: detached with no stdio and windowsHide, the service outlives the terminal and shows no window; the IPC channel carries the page sessions of a restart, then "ready" or the failure, then it is let go
 const spawnDetached: ChildSpawner = (file, args) => {
   const child = spawn(file, [...args], {
     detached: true,
@@ -45,11 +52,13 @@ const spawnDetached: ChildSpawner = (file, args) => {
 
 function launchService(options: LaunchOptions): Promise<LaunchResult> {
   const spawnChild = options.spawnChild ?? spawnDetached;
+  const handoffFlag = options.handoff === undefined ? [] : [ADOPT_SESSIONS_FLAG];
   const child = spawnChild(options.nodePath, [
     options.cliFile,
     "--service",
     "--port",
     String(options.port),
+    ...handoffFlag,
   ]);
   const launched = new Promise<LaunchResult>((resolve) => {
     const timer = setTimeout(() => {
@@ -59,10 +68,19 @@ function launchService(options: LaunchOptions): Promise<LaunchResult> {
       });
     }, options.timeoutMs ?? READY_TIMEOUT_MS);
 
-    child.once("message", (message) => {
+    const listen = (message: unknown) => {
+      if (options.handoff !== undefined && isHandoffRequest(message)) {
+        // why: with a callback, a channel that closed in the meantime reports here instead of as an "error" event nobody listens to any more
+        child.send(options.handoff, () => undefined);
+        return;
+      }
+
+      child.off("message", listen);
       clearTimeout(timer);
       void settleMessage(child, options, resolve, readServiceMessage(message));
-    });
+    };
+
+    child.on("message", listen);
     child.once("exit", (code) => {
       clearTimeout(timer);
       resolve({
@@ -145,4 +163,4 @@ function readServiceMessage(message: unknown): ServiceMessage | undefined {
 }
 
 export type { ChildSpawner, LaunchedChild, LaunchResult, ServiceMessage };
-export { launchService };
+export { ADOPT_SESSIONS_FLAG, launchService };
