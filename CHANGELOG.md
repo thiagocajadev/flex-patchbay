@@ -8,6 +8,16 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Fixed
 
+## [0.18.0] - 2026-12-13
+
+### Added
+
+- flex-patchbay learns of new versions on its own. A global install runs `npm view flex-patchbay` against the registry in your npm config at start and once a day, and the **Proxy** card on **Status** shows the version you run, the newest one and how old it is, with a link to its release notes. Nothing else leaves the machine, and a registry that does not answer leaves the last known state alone with one line in `proxy.log`. The **Check for updates** switch turns the check off, and `FLEX_PATCHBAY_UPDATE_CHECK=off` turns it off where the proxy runs, whatever the switch says.
+- Update in one click. **Update to X.Y.Z** on **Status**, the same item in the Windows tray, or `flex-patchbay update` installs the newest version at once: that exact version, with `npm install -g flex-patchbay@X.Y.Z --ignore-scripts`, so no install script of the package or a dependency runs. The proxy first waits until no harness request is in flight, then hands its port and the open settings pages to a small update process and stops, because Windows keeps a running proxy's files in use. The update process installs, starts the new proxy, and checks within 30 seconds that it answers and runs the version installed. The page reloads on the new version, still signed in. When the registry does not answer the click, nothing is installed and the proxy keeps running.
+- Rollback. When the install fails or the new version does not start, the update process installs the version you had and starts it again, still with the open pages signed in. **Status** says which version failed, every step is in `proxy.log`, and `update-state.json` in the settings folder remembers that version so automatic updates skip it.
+- Automatic updates, off until you turn them on: once from a banner on the settings page, which never returns after an answer, or with the **Automatic updates** switch on **Status**, or with `flex-patchbay update auto on` (`off` turns them off). A version then installs on its own 72 hours after it is published, so a broken release is usually withdrawn first, and never across a major version. The choices live in `choices.json` beside the shortcut offer.
+- What never updates itself: an `npx` run, a checkout and an `npm link`, which **Status** now tells apart and explains, since npm would replace them with a published copy, and a proxy started with `--foreground`, which shows new versions without installing them. Start with the system and the app shortcut keep working from an `npm link`. The proxy never installs an older version, a deprecated one or a prerelease.
+
 ## [0.17.1] - 2026-12-13
 
 ### Fixed

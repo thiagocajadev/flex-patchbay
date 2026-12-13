@@ -4,12 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { requestPageEntry } from "./access.client.ts";
-import {
-  CODE_PARAMETER,
-  composePageEntry,
-  createPageAccess,
-  type PageSessionRecord,
-} from "./access.page.ts";
+import { CODE_PARAMETER, composePageEntry, createPageAccess } from "./access.page.ts";
 import { readAccessToken } from "./access.token.ts";
 import { type Autostart, runCommand } from "./autostart.contract.ts";
 import { createAutostart } from "./autostart.select.ts";
@@ -22,7 +17,9 @@ import {
   printStatus,
   startInBackground,
   stopRunning,
+  switchAutomaticUpdates,
   switchSystemEntry,
+  updateNow,
 } from "./cli.service.ts";
 import { detectInstall } from "./install.detect.ts";
 import { rememberInstall } from "./install.gate.ts";
@@ -30,16 +27,21 @@ import type { Launcher } from "./launcher.contract.ts";
 import { createLauncher } from "./launcher.select.ts";
 import { createSystemKeychain } from "./secret.keychain.ts";
 import { createSecretVault } from "./secret.vault.ts";
-import { composeHandoff, type HandoffMessage, requestHandoff } from "./service.handoff.ts";
-import { type LaunchResult, launchService, type ServiceMessage } from "./service.launch.ts";
+import { receivePageSessions, tellParent } from "./service.channel.ts";
+import { composeHandoff, type HandoffMessage } from "./service.handoff.ts";
+import { type LaunchResult, launchService } from "./service.launch.ts";
 import { createServiceLog, logFilePath, type ServiceLog } from "./service.log.ts";
 import { readPidRecord } from "./service.pid.ts";
 import { probePort } from "./service.probe.ts";
-import { runService } from "./service.run.ts";
+import { runService, type UpdaterLaunch } from "./service.run.ts";
 import { formatSettingsError } from "./settings.contract.ts";
 import { currentSettingsHost, resolveSettingsDir } from "./settings.resolve.ts";
 import { createSettingsService } from "./settings.service.ts";
 import { startTray } from "./tray.windows.ts";
+import { AFTER_PID_FLAG, APPLY_FLAG } from "./update.apply.ts";
+import { createUpdateChoicesStore } from "./update.choices.ts";
+import { askProxyToUpdate } from "./update.client.ts";
+import { findLatestVersion } from "./update.registry.ts";
 
 type CliPlace = { directory: string; version: string; port: number };
 
@@ -50,6 +52,8 @@ type InProcessStart = {
 };
 
 const CLI_FILE = fileURLToPath(import.meta.url);
+// why: the same extension as this file, so a checkout run from src/ and the published dist/ each start their own copy
+const UPDATE_FILE = path.join(path.dirname(CLI_FILE), `update.apply${path.extname(CLI_FILE)}`);
 // why: the icons ship with the page in dist/web, and the same path holds from src/server and dist/server
 const ICON_FOLDER = fileURLToPath(new URL("../../dist/web/icons/", import.meta.url));
 // why: Start with the system and the app shortcut ask the same question, so npm runs once per process
@@ -120,6 +124,10 @@ async function answerCommand(
     case "autostart":
     case "shortcut":
       return switchSystemEntry(command.kind, command.enabled, dependencies);
+    case "update":
+      return updateNow(place.port, dependencies);
+    case "update auto":
+      return switchAutomaticUpdates(command.enabled, dependencies);
   }
 }
 
@@ -153,6 +161,9 @@ async function createCliDependencies(place: CliPlace): Promise<CliServiceDepende
     autostart: createSystemAutostart(record?.port ?? place.port),
     shortcut: createSystemLauncher(record?.port ?? place.port),
     log,
+    askUpdate: (address) =>
+      askProxyToUpdate(address, { readToken: () => readVaultToken(place.directory) }),
+    updateChoices: createUpdateChoicesStore(place.directory, process.env),
   };
 
   return dependencies;
@@ -189,6 +200,14 @@ async function runInProcess(place: CliPlace, start: InProcessStart): Promise<voi
     relaunch: isService
       ? (port, sessions) => launchHiddenService(place.directory, port, composeHandoff(sessions))
       : undefined,
+    update: {
+      environment: process.env,
+      findInstall,
+      findLatest: () => findLatestVersion(runCommand),
+      launchUpdater: isService
+        ? (launch) => launchUpdateProcess(place.directory, launch)
+        : undefined,
+    },
   });
 
   if (!running.isOk) {
@@ -222,6 +241,31 @@ async function runInProcess(place: CliPlace, start: InProcessStart): Promise<voi
   }
 }
 
+// why: the update process is the lean entry beside this file, never this CLI, which loads the keyring (plan decision 1); it runs from the settings folder so no handle stays on the package folder npm replaces
+function launchUpdateProcess(directory: string, launch: UpdaterLaunch): Promise<LaunchResult> {
+  const launched = launchService({
+    nodePath: process.execPath,
+    cliFile: CLI_FILE,
+    port: launch.port,
+    settingsDirectory: directory,
+    handoff: composeHandoff(launch.sessions),
+    entry: {
+      file: UPDATE_FILE,
+      args: [
+        APPLY_FLAG,
+        launch.version,
+        "--port",
+        String(launch.port),
+        AFTER_PID_FLAG,
+        String(launch.afterPid),
+      ],
+      workingFolder: directory,
+    },
+  });
+
+  return launched;
+}
+
 function launchHiddenService(
   directory: string,
   port: number,
@@ -236,34 +280,6 @@ function launchHiddenService(
   });
 
   return launched;
-}
-
-// why: a successor started without its parent's IPC channel has no one to ask, and starts with no page session
-function receivePageSessions(): Promise<PageSessionRecord[]> {
-  if (process.send === undefined) {
-    return Promise.resolve([]);
-  }
-
-  const sessions = requestHandoff({
-    send: (message) => process.send?.(message),
-    on: (event, listener) => process.on(event, listener),
-    off: (event, listener) => process.off(event, listener),
-  });
-
-  return sessions;
-}
-
-// why: the launcher waits on this one message, then the channel is let go so the parent can exit and the service outlives it
-function tellParent(message: ServiceMessage): void {
-  if (process.send === undefined) {
-    return;
-  }
-
-  process.send(message, () => {
-    if (process.connected) {
-      process.disconnect();
-    }
-  });
 }
 
 function createLog(directory: string): ServiceLog {

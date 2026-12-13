@@ -33,6 +33,7 @@ type RequestTrace = {
 type StatusRecorder = {
   begin: (start: RequestStart) => RequestTrace;
   list: () => RequestRecord[];
+  countActive: () => number;
 };
 
 const DEFAULT_CAPACITY = 100;
@@ -45,6 +46,8 @@ function createStatusRecorder(
 ): StatusRecorder {
   const records: RequestRecord[] = [];
   let nextId = 1;
+  // why: an update waits for no request in flight, and a record can leave the capped list before it ends, so the count is kept apart from the records
+  let activeCount = 0;
 
   const begin = (start: RequestStart) => {
     const startedAt = clock();
@@ -62,8 +65,10 @@ function createStatusRecorder(
     };
 
     nextId += 1;
+    activeCount += 1;
     records.unshift(record);
     records.splice(capacity);
+    let isFinished = false;
 
     const trace: RequestTrace = {
       recordAttempt: (outcome) => {
@@ -74,6 +79,11 @@ function createStatusRecorder(
         }
       },
       finish: (ending) => {
+        if (!isFinished) {
+          isFinished = true;
+          activeCount -= 1;
+        }
+
         record.status = ending.status;
         record.detail = capDetail(ending.detail);
         record.durationMs = clock() - startedAt;
@@ -89,7 +99,8 @@ function createStatusRecorder(
     return copies;
   };
 
-  const recorder: StatusRecorder = { begin, list };
+  const countActive = () => activeCount;
+  const recorder: StatusRecorder = { begin, list, countActive };
 
   return recorder;
 }

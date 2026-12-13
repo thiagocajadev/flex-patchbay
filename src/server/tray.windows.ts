@@ -4,6 +4,7 @@ import readline from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import type { AutostartState } from "./autostart.contract.ts";
 import { composeTrayScript } from "./tray.script.ts";
+import { parseStableVersion } from "./update.policy.ts";
 
 type TrayCommand =
   | "open"
@@ -12,6 +13,7 @@ type TrayCommand =
   | "autostart on"
   | "autostart off"
   | "restart"
+  | "update"
   | "quit";
 
 type TrayChild = {
@@ -33,6 +35,7 @@ type TrayOptions = {
 
 type Tray = {
   showAutostart: (state: AutostartState["state"]) => void;
+  showUpdate: (version: string | undefined) => void;
   close: () => void;
 };
 
@@ -43,6 +46,7 @@ const TRAY_COMMANDS: ReadonlySet<string> = new Set<TrayCommand>([
   "autostart on",
   "autostart off",
   "restart",
+  "update",
   "quit",
 ]);
 
@@ -81,12 +85,22 @@ function startTray(options: TrayOptions): Tray {
     }
   };
 
+  // why: the version comes from the registry and joins a line protocol, so only plain digits and dots reach the tray
+  const showUpdate = (version: string | undefined) => {
+    const isPlain = version !== undefined && parseStableVersion(version) !== undefined;
+    const line = isPlain ? `update ${version}` : "update none";
+
+    if (!isClosed) {
+      child.stdin?.write(`${line}\n`);
+    }
+  };
+
   const close = () => {
     isClosed = true;
     child.stdin?.end();
   };
 
-  const tray: Tray = { showAutostart, close };
+  const tray: Tray = { showAutostart, showUpdate, close };
 
   return tray;
 }

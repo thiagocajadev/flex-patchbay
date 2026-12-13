@@ -15,6 +15,9 @@ import type {
   SettingsPage,
   ShortcutChange,
   StatusPage,
+  UpdateAccepted,
+  UpdateChoiceChange,
+  UpdateFacts,
 } from "./api.contract.ts";
 
 type SettingsApi = {
@@ -23,6 +26,9 @@ type SettingsApi = {
   restartProxy: () => Promise<ApiResult<RestartAccepted>>;
   setShortcut: (enabled: boolean) => Promise<ApiResult<ShortcutChange>>;
   answerShortcutOffer: () => Promise<ApiResult<{ shortcutOffer: "answered" }>>;
+  updateNow: () => Promise<ApiResult<UpdateAccepted>>;
+  saveUpdateChoices: (change: UpdateChoiceChange) => Promise<ApiResult<UpdateFacts>>;
+  answerUpdateOffer: () => Promise<ApiResult<UpdateFacts>>;
   fetchSettings: () => Promise<ApiResult<SettingsPage>>;
   saveKey: (name: string, value: string) => Promise<ApiResult<SettingsPage>>;
   removeKey: (name: string) => Promise<ApiResult<SettingsPage>>;
@@ -54,6 +60,9 @@ function createSettingsApi(client: ApiClient = createApiClient()): SettingsApi {
     restartProxy: () => client("POST", "/api/restart"),
     setShortcut: (enabled) => client("POST", "/api/shortcut", { enabled }),
     answerShortcutOffer: () => client("POST", "/api/shortcut-offer"),
+    updateNow: () => client("POST", "/api/update"),
+    saveUpdateChoices: (change) => client("POST", "/api/update/settings", change),
+    answerUpdateOffer: () => client("POST", "/api/update-offer"),
     fetchSettings: () => client("GET", "/api/settings"),
     saveKey: (name, value) => client("PUT", `/api/keys/${encodeURIComponent(name)}`, { value }),
     removeKey: (name) => client("DELETE", `/api/keys/${encodeURIComponent(name)}`),

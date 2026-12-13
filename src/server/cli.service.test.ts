@@ -6,7 +6,9 @@ import {
   printStatus,
   startInBackground,
   stopRunning,
+  switchAutomaticUpdates,
   switchSystemEntry,
+  updateNow,
 } from "./cli.service.ts";
 import { createScratchFolder, removeScratchFolder } from "./service.fixtures.ts";
 import type { LaunchResult } from "./service.launch.ts";
@@ -14,6 +16,8 @@ import { createServiceLog } from "./service.log.ts";
 import { readPidRecord, writePidRecord } from "./service.pid.ts";
 import type { PortAnswer } from "./service.probe.ts";
 import { createShortcutOfferStore } from "./shortcut.offer.ts";
+import { createUpdateChoicesStore } from "./update.choices.ts";
+import type { UpdateRequestAnswer } from "./update.client.ts";
 
 const ADDRESS = "http://127.0.0.1:4180";
 const OLD_PID = 3030;
@@ -367,5 +371,90 @@ describe("switchSystemEntry", () => {
     const actualOffer = await createShortcutOfferStore(directory).read();
 
     expect(actualOffer).toBe("open");
+  });
+});
+
+describe("updateNow", () => {
+  it("starts the proxy when none runs, asks it to update and returns at once", async () => {
+    const { scenario, dependencies } = createScenario({});
+    const asked: string[] = [];
+
+    const actual = await updateNow(4180, {
+      ...dependencies,
+      askUpdate: async (address) => {
+        asked.push(address);
+
+        return { kind: "accepted", version: "0.10.0" };
+      },
+    });
+
+    expect(actual.exitCode).toBe(0);
+    expect(actual.text).toContain("Updating flex-patchbay 0.9.0 to 0.10.0");
+    expect(scenario.launched).toEqual([4180]);
+    expect(scenario.opened).toEqual([]);
+    expect(asked).toEqual([ADDRESS]);
+  });
+
+  it.each([
+    [
+      "nothing to install",
+      {
+        kind: "refused",
+        status: 409,
+        title: "There is no update to install",
+        detail: "0.9.0 is the latest",
+      },
+      0,
+      "There is no update to install",
+    ],
+    [
+      "an npm link",
+      {
+        kind: "refused",
+        status: 503,
+        title: "This install does not update itself",
+        detail: "",
+        reason: "linked",
+      },
+      1,
+      "git pull and npm run build",
+    ],
+    ["a proxy that cannot be asked", { kind: "unreachable", reason: "timeout" }, 1, "timeout"],
+  ])("reports %s", async (_label, answer, expectedExit, expectedText) => {
+    const { dependencies } = createScenario({ 4180: patchbayAnswer("0.9.0", NEW_PID) });
+
+    const actual = await updateNow(4180, {
+      ...dependencies,
+      askUpdate: async () => answer as UpdateRequestAnswer,
+    });
+
+    expect(actual.exitCode).toBe(expectedExit);
+    expect(actual.text).toContain(expectedText);
+  });
+});
+
+describe("switchAutomaticUpdates", () => {
+  it("saves the choice even while no proxy runs, and ends the page's offer", async () => {
+    const { dependencies } = createScenario({});
+    const updateChoices = createUpdateChoicesStore(directory, {});
+
+    const actual = await switchAutomaticUpdates(true, { ...dependencies, updateChoices });
+    const actualChoices = await updateChoices.read();
+
+    expect(actual.exitCode).toBe(0);
+    expect(actual.text).toContain("72 h");
+    expect(actualChoices.isAutomatic).toBe(true);
+    expect(actualChoices.offer).toBe("answered");
+  });
+
+  it("notes that nothing is found while the check is off", async () => {
+    const { dependencies } = createScenario({});
+    const updateChoices = createUpdateChoicesStore(directory, {
+      FLEX_PATCHBAY_UPDATE_CHECK: "off",
+    });
+
+    const actual = await switchAutomaticUpdates(true, { ...dependencies, updateChoices });
+
+    expect(actual.text).toContain("FLEX_PATCHBAY_UPDATE_CHECK=off");
   });
 });

@@ -5,6 +5,23 @@ const NOW = Date.parse("2026-11-21T12:00:00Z");
 const START = { protocol: "openai-chat" as const, requestedModel: "fast", isStream: true };
 
 describe("createStatusRecorder", () => {
+  it("counts the requests still in flight, each one once", () => {
+    const recorder = createStatusRecorder(() => NOW, 1);
+    const first = recorder.begin(START);
+    const second = recorder.begin(START);
+
+    const actualBoth = recorder.countActive();
+    first.finish({ status: 200 });
+    first.finish({ status: 499 });
+    const actualOne = recorder.countActive();
+    second.finish({ status: 200 });
+    const actualNone = recorder.countActive();
+
+    expect(actualBoth).toBe(2);
+    expect(actualOne).toBe(1);
+    expect(actualNone).toBe(0);
+  });
+
   it("records the attempts, the provider that answered and the duration", () => {
     let current = NOW;
     const recorder = createStatusRecorder(() => current);

@@ -70,10 +70,10 @@ describe("Windows tray", () => {
       onFailure: () => undefined,
       spawnTray: () => fake.child,
     });
-    fake.stdout.write("ready\nopen\nautostart on\nrm -rf /\nrestart\nquit\n");
+    fake.stdout.write("ready\nopen\nautostart on\nrm -rf /\nrestart\nupdate\nquit\n");
     await waitForLines();
 
-    const expected = ["open", "autostart on", "restart", "quit"];
+    const expected = ["open", "autostart on", "restart", "update", "quit"];
 
     expect(commands).toEqual(expected);
   });
@@ -96,6 +96,24 @@ describe("Windows tray", () => {
 
     expect(fake.received).toEqual(expected);
     expect(actualEnded).toBe(true);
+  });
+
+  it("sends a plain version to show the update item, and hides it for anything else", async () => {
+    const fake = createFakeTrayChild();
+    const tray = startTray({
+      onCommand: () => undefined,
+      onFailure: () => undefined,
+      spawnTray: () => fake.child,
+    });
+
+    tray.showUpdate("0.18.0");
+    tray.showUpdate("0.18.0\nquit");
+    tray.showUpdate(undefined);
+    await waitForLines();
+
+    const expected = ["update 0.18.0", "update none", "update none"];
+
+    expect(fake.received).toEqual(expected);
   });
 
   it("reports a tray that dies while the service runs, but not one the service closed", () => {

@@ -16,7 +16,7 @@ type InstallGate = {
 const NOT_GLOBAL_REASON =
   "flex-patchbay is not installed globally, and the folder it runs from (an npx cache or a checkout) can be cleared or moved";
 
-// why: an entry the system keeps must point at a folder that stays put, so only a global install may turn one on; turning one off is always allowed
+// why: an entry the system keeps must point at a folder that stays put, so only a global install or an `npm link` may turn one on; turning one off is always allowed
 function gateOnGlobalInstall(gate: InstallGate): Autostart {
   const { platformSwitch } = gate;
 
@@ -27,7 +27,7 @@ function gateOnGlobalInstall(gate: InstallGate): Autostart {
 
     const install = await gate.findInstall();
     const state =
-      install === "global" ? await platformSwitch.read() : unavailable(NOT_GLOBAL_REASON);
+      install === "elsewhere" ? unavailable(NOT_GLOBAL_REASON) : await platformSwitch.read();
 
     return state;
   };

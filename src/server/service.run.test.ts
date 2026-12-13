@@ -11,7 +11,12 @@ import { createScratchFolder, removeScratchFolder } from "./service.fixtures.ts"
 import type { LaunchResult } from "./service.launch.ts";
 import { createServiceLog, LOG_FILE_NAME } from "./service.log.ts";
 import { readPidRecord } from "./service.pid.ts";
-import { type RunningService, runService, type ServiceRunOptions } from "./service.run.ts";
+import {
+  type RunningService,
+  runService,
+  type ServiceRunOptions,
+  type UpdaterLaunch,
+} from "./service.run.ts";
 import type { Tray, TrayCommand } from "./tray.windows.ts";
 
 const ANY_FREE_PORT = 0;
@@ -84,6 +89,7 @@ function createFakeTrayStarter() {
       isClosed: false,
       send: onCommand,
       showAutostart: (state) => tray.shown.push(state),
+      showUpdate: (version) => tray.shown.push(`update ${version ?? "none"}`),
       close: () => {
         tray.isClosed = true;
       },
@@ -501,5 +507,84 @@ describe("runService restart", () => {
     await settle();
 
     expect(seen.ports).toEqual([]);
+  });
+});
+
+describe("runService updates", () => {
+  const LATEST = {
+    version: "0.18.0",
+    publishedAt: "2026-12-01T00:00:00.000Z",
+    isDeprecated: false,
+  };
+
+  async function startUpdatable(handOff: LaunchResult) {
+    const starter = createFakeTrayStarter();
+    const launches: UpdaterLaunch[] = [];
+    const controls: ServiceControl[] = [];
+    const started = await startTestService({
+      startTray: starter.startTray,
+      listen: (options) => {
+        if (options.service !== undefined) {
+          controls.push(options.service);
+        }
+
+        return listenInMemory(options);
+      },
+      update: {
+        environment: {},
+        findInstall: async () => "global",
+        findLatest: async () => ({ isOk: true, latest: LATEST }),
+        launchUpdater: async (launch) => {
+          launches.push(launch);
+
+          return handOff;
+        },
+      },
+    });
+    const updatable = { ...started, starter, launches, control: controls[0] as ServiceControl };
+
+    return updatable;
+  }
+
+  async function waitFor(isDone: () => boolean): Promise<void> {
+    for (let waited = 0; waited < 5000 && !isDone(); waited += 20) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  }
+
+  it("shows the new version in the tray and hands the port to the update process on click", async () => {
+    const handOff: LaunchResult = { isOk: true, address: "http://127.0.0.1:1", pid: 6161 };
+    const { starter, launches, control, stopped } = await startUpdatable(handOff);
+    const tray = starter.trays[0] as FakeTray;
+
+    await control.updates?.saveChoices({ check: true });
+    await waitFor(() => tray.shown.includes("update 0.18.0"));
+    tray.send("update");
+    await waitFor(() => stopped.length > 0);
+
+    const expectedLaunch = { version: "0.18.0", afterPid: OWN_PID, sessions: [] };
+
+    expect(tray.shown).toContain("update 0.18.0");
+    expect(launches[0]).toMatchObject(expectedLaunch);
+    expect(stopped).toEqual([true]);
+  });
+
+  it("listens again, with its tray, when the update process does not start", async () => {
+    const failed: LaunchResult = { isOk: false, reason: "the update process stopped", fix: "x" };
+    const { starter, launches, control, stopped } = await startUpdatable(failed);
+    const tray = starter.trays[0] as FakeTray;
+
+    await control.updates?.saveChoices({ check: true });
+    await waitFor(() => tray.shown.includes("update 0.18.0"));
+    tray.send("update");
+    await waitFor(() => starter.trays.length === 2);
+    await settle();
+    const actualFacts = await control.updates?.read();
+    const actualLog = await fileSystem.readFile(path.join(directory, LOG_FILE_NAME), "utf8");
+
+    expect(launches).toHaveLength(1);
+    expect(stopped).toEqual([]);
+    expect(actualFacts?.state).toBe("available");
+    expect(actualLog).toContain('"event":"update.failed"');
   });
 });

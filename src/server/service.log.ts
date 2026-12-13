@@ -11,7 +11,12 @@ type ServiceLogEvent =
   | "shortcut.change"
   | "tray.failed"
   | "harness.refresh"
-  | "request.error";
+  | "request.error"
+  | "update.check"
+  | "update.apply"
+  | "update.rollback"
+  | "update.failed"
+  | "update.change";
 
 type ServiceLog = {
   write: (event: ServiceLogEvent, message: string) => Promise<void>;

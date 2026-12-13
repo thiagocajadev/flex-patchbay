@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Autostart, AutostartChange, AutostartState } from "./autostart.contract.ts";
 import { createServiceApi, type ServiceControl } from "./service.api.ts";
+import type { UpdateFacts, UpdateService, UpdateStart } from "./update.service.ts";
 
 const SERVER = {
   version: "0.9.0",
@@ -461,5 +462,163 @@ describe("shortcut offer", () => {
     };
 
     expect(actual).toEqual(expected);
+  });
+});
+
+describe("updates", () => {
+  const FACTS: UpdateFacts = {
+    current: "0.17.1",
+    latest: { version: "0.18.0", publishedAt: "2026-12-01T00:00:00.000Z" },
+    state: "available",
+    isAutomatic: false,
+    isCheckOn: true,
+    offer: "open",
+  };
+
+  function createUpdateFake(start: UpdateStart, facts: UpdateFacts = FACTS) {
+    const saved: unknown[] = [];
+    let current = facts;
+    const updates: UpdateService = {
+      read: async () => current,
+      apply: async () => start,
+      saveChoices: async (change) => {
+        saved.push(change);
+        current = {
+          ...current,
+          offer: "answered",
+          isAutomatic: change.automatic ?? current.isAutomatic,
+          isCheckOn: change.check ?? current.isCheckOn,
+        };
+
+        return { isOk: true, value: current };
+      },
+      answerOffer: async () => {
+        current = { ...current, offer: "answered" };
+
+        return { isOk: true, value: current };
+      },
+      start: () => undefined,
+      stop: () => undefined,
+    };
+    const service: ServiceControl = {
+      ...createService(createFakeAutostart({ state: "off" })),
+      updates,
+    };
+    const api = createServiceApi({ server: SERVER, service });
+    const fake = { api, saved };
+
+    return fake;
+  }
+
+  function postJson(route: string, body: unknown): Request {
+    const request = new Request(`http://127.0.0.1:4180${route}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+    return request;
+  }
+
+  it("reports the update facts with the server facts", async () => {
+    const { api } = createUpdateFake({ isOk: true, version: "0.18.0" });
+
+    const actual = (await readEnvelope(await api.request("/api/server"))).data;
+
+    expect(actual).toEqual(expect.objectContaining({ update: FACTS }));
+  });
+
+  it("accepts Update now with 202 and the target version", async () => {
+    const { api } = createUpdateFake({ isOk: true, version: "0.18.0" });
+
+    const actual = await api.request("/api/update", { method: "POST" });
+    const actualData = (await readEnvelope(actual)).data;
+
+    expect(actual.status).toBe(202);
+    expect(actualData).toEqual({ version: "0.18.0" });
+  });
+
+  it.each([
+    ["nothing to install", "none" as const, 409],
+    ["an update under way", "under-way" as const, 409],
+    ["an install that does not update itself", "unavailable" as const, 503],
+    ["a registry that does not answer", "registry" as const, 503],
+  ])("refuses Update now with %s", async (_label, refusal, expected) => {
+    const { api } = createUpdateFake({ isOk: false, refusal });
+
+    const actual = await api.request("/api/update", { method: "POST" });
+
+    expect(actual.status).toBe(expected);
+  });
+
+  it("answers 503 to every update route when no service manages updates", async () => {
+    const api = createServiceApi({ server: SERVER });
+
+    const actualApply = await api.request("/api/update", { method: "POST" });
+    const actualSettings = await api.request(postJson("/api/update/settings", { automatic: true }));
+    const actualOffer = await api.request("/api/update-offer", { method: "POST" });
+
+    expect(actualApply.status).toBe(503);
+    expect(actualSettings.status).toBe(503);
+    expect(actualOffer.status).toBe(503);
+  });
+
+  it("saves the switches and answers with the new facts", async () => {
+    const { api, saved } = createUpdateFake({ isOk: true, version: "0.18.0" });
+
+    const actual = await api.request(postJson("/api/update/settings", { automatic: true }));
+    const actualData = (await readEnvelope(actual)).data;
+
+    expect(actual.status).toBe(200);
+    expect(saved).toEqual([{ automatic: true }]);
+    expect(actualData).toEqual(expect.objectContaining({ isAutomatic: true, offer: "answered" }));
+  });
+
+  it.each([
+    ["an empty body", {}],
+    ["a switch that is not a boolean", { automatic: "yes" }],
+    ["an unknown key", { automatic: true, channel: "beta" }],
+    ["not an object", [true]],
+  ])("refuses update settings with %s", async (_label, body) => {
+    const { api, saved } = createUpdateFake({ isOk: true, version: "0.18.0" });
+
+    const actual = await api.request(postJson("/api/update/settings", body));
+
+    expect(actual.status).toBe(400);
+    expect(saved).toEqual([]);
+  });
+
+  it("says so when the environment keeps the check off", async () => {
+    const { api } = createUpdateFake({ isOk: true, version: "0.18.0" });
+    const locked = createServiceApi({
+      server: SERVER,
+      service: {
+        ...createService(createFakeAutostart({ state: "off" })),
+        updates: {
+          read: async () => ({ ...FACTS, isCheckOn: false }),
+          apply: async () => ({ isOk: false, refusal: "none" }),
+          saveChoices: async () => ({ isOk: true, value: { ...FACTS, isCheckOn: false } }),
+          answerOffer: async () => ({ isOk: true, value: FACTS }),
+          start: () => undefined,
+          stop: () => undefined,
+        },
+      },
+    });
+
+    const actualLocked = await locked.request(postJson("/api/update/settings", { check: true }));
+    const actualOff = await api.request(postJson("/api/update/settings", { check: false }));
+
+    expect(actualLocked.status).toBe(409);
+    expect(actualOff.status).toBe(200);
+  });
+
+  it("answers the update offer for good", async () => {
+    const { api } = createUpdateFake({ isOk: true, version: "0.18.0" });
+
+    const actual = await api.request("/api/update-offer", { method: "POST" });
+    const actualData = (await readEnvelope(actual)).data;
+
+    expect(actual.status).toBe(200);
+    expect(actualData).toEqual(expect.objectContaining({ offer: "answered" }));
   });
 });

@@ -53,7 +53,35 @@ type ServerFacts = {
   autostart?: AutostartState;
   shortcut?: AutostartState;
   shortcutOffer?: "open" | "answered";
+  // why: absent from a proxy before the update feature; the page then shows no update rows
+  update?: UpdateFacts;
 };
+
+type UpdateState = "current" | "available" | "waiting" | "installing" | "failed" | "unavailable";
+
+type UpdateReason =
+  | "soak"
+  | "busy"
+  | "major"
+  | "failed-before"
+  | "not-global"
+  | "linked"
+  | "foreground";
+
+type UpdateFacts = {
+  current: string;
+  latest?: { version: string; publishedAt: string };
+  state: UpdateState;
+  reason?: UpdateReason;
+  isAutomatic: boolean;
+  isCheckOn: boolean;
+  offer: "open" | "answered";
+  checkedAt?: string;
+};
+
+type UpdateAccepted = { version: string };
+
+type UpdateChoiceChange = { automatic?: boolean; check?: boolean };
 
 // why: the app shortcut also makes a desktop item, and a desktop it could not write comes back beside the saved state
 type ShortcutChange = AutostartState & { desktopFailure?: string };
@@ -183,6 +211,11 @@ export type {
   SettingsPage,
   ShortcutChange,
   StatusPage,
+  UpdateAccepted,
+  UpdateChoiceChange,
+  UpdateFacts,
+  UpdateReason,
+  UpdateState,
   UpstreamProtocol,
   VariableStatus,
 };

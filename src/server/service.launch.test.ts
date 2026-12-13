@@ -73,6 +73,38 @@ function launchWith(
 }
 
 describe("launchService", () => {
+  it("starts another entry with its own arguments and working folder", async () => {
+    const fake = createFakeChild();
+    const folders: (string | undefined)[] = [];
+
+    const pending = launchService({
+      nodePath: "node",
+      cliFile: "cli.start.js",
+      port: 4180,
+      settingsDirectory: directory,
+      timeoutMs: 1000,
+      entry: {
+        file: "update.apply.js",
+        args: ["--apply-update", "0.18.0"],
+        workingFolder: directory,
+      },
+      spawnChild: (_file, args, options) => {
+        fake.args.push(...args);
+        folders.push(options?.workingFolder);
+
+        return fake.child;
+      },
+    });
+    fake.events.emit("message", { kind: "ready", address: "http://127.0.0.1:4180" });
+    const actual = await pending;
+
+    const expectedArgs = ["update.apply.js", "--apply-update", "0.18.0"];
+
+    expect(actual.isOk).toBe(true);
+    expect(fake.args).toEqual(expectedArgs);
+    expect(folders).toEqual([directory]);
+  });
+
   it("starts the CLI with --service and lets the child go once it is ready", async () => {
     const fake = createFakeChild();
 

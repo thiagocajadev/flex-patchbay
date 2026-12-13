@@ -1,10 +1,13 @@
 import { type Context, Hono } from "hono";
-import { composeFailure, composeSuccess } from "./api.envelope.ts";
+import { type ApiProblem, composeFailure, composeSuccess } from "./api.envelope.ts";
 import type { Autostart, AutostartState } from "./autostart.contract.ts";
 import type { Launcher } from "./launcher.contract.ts";
 import type { ServiceMode } from "./service.pid.ts";
 import { readBody } from "./settings.api.ts";
+import type { SettingsResult } from "./settings.contract.ts";
 import type { ShortcutOfferStore } from "./shortcut.offer.ts";
+import type { UpdateChoiceChange } from "./update.choices.ts";
+import type { UpdateFacts, UpdateRefusal, UpdateService } from "./update.service.ts";
 
 type ServerFacts = { version: string; address: string; settingsDirectory: string };
 
@@ -19,6 +22,7 @@ type ServiceControl = {
   shortcut?: Launcher;
   onShortcutChange?: (state: AutostartState) => void;
   shortcutOffer?: ShortcutOfferStore;
+  updates?: UpdateService;
 };
 
 type SystemSwitch = { target: Autostart; onChange: (state: AutostartState) => void };
@@ -29,6 +33,16 @@ type ServiceApiDependencies = { server: ServerFacts; service?: ServiceControl };
 
 const ACTION_RESTART = "service.restart";
 const ACTION_OFFER = "shortcut.offer";
+const ACTION_UPDATE = "update.apply";
+const ACTION_UPDATE_SETTINGS = "update.settings";
+const ACTION_UPDATE_OFFER = "update.offer";
+const UPDATE_SWITCHES: ReadonlySet<string> = new Set(["automatic", "check"]);
+const UPDATES_UNMANAGED: ApiProblem = {
+  status: 503,
+  code: "UNAVAILABLE",
+  title: "Updates are not available",
+  detail: "this server was started without a service to manage",
+};
 const STATUS_ACCEPTED = 202;
 const AUTOSTART_WORDING: SwitchWording = {
   action: "autostart.save",
@@ -60,6 +74,13 @@ function createServiceApi(dependencies: ServiceApiDependencies): Hono {
   );
   api.post("/api/shortcut-offer", (context) => answerShortcutOffer(context, dependencies));
   api.post("/api/restart", (context) => restartProxy(context, dependencies));
+  api.post("/api/update", (context) => startUpdate(context, dependencies.service?.updates));
+  api.post("/api/update/settings", (context) =>
+    saveUpdateChoices(context, dependencies.service?.updates),
+  );
+  api.post("/api/update-offer", (context) =>
+    answerUpdateOffer(context, dependencies.service?.updates),
+  );
 
   return api;
 }
@@ -79,6 +100,7 @@ async function readServer(dependencies: ServiceApiDependencies): Promise<Respons
           ...(service.shortcutOffer === undefined
             ? {}
             : { shortcutOffer: await service.shortcutOffer.read() }),
+          ...(service.updates === undefined ? {} : { update: await service.updates.read() }),
         };
   const response = composeSuccess("server.read", facts);
 
@@ -164,6 +186,176 @@ function restartProxy(context: Context, dependencies: ServiceApiDependencies): R
   );
 
   return accepted;
+}
+
+// why: the install waits for no request in flight, so the answer is 202 and the page watches /api/server for the new version (SPEC)
+async function startUpdate(
+  context: Context,
+  updates: UpdateService | undefined,
+): Promise<Response> {
+  if (updates === undefined) {
+    const unmanaged = composeFailure(ACTION_UPDATE, context.req.path, UPDATES_UNMANAGED);
+
+    return unmanaged;
+  }
+
+  const started = await updates.apply();
+
+  if (started.isOk) {
+    const accepted = composeSuccess(ACTION_UPDATE, { version: started.version }, STATUS_ACCEPTED);
+
+    return accepted;
+  }
+
+  const refused = await describeUpdateRefusal(context, updates, started.refusal);
+
+  return refused;
+}
+
+async function describeUpdateRefusal(
+  context: Context,
+  updates: UpdateService,
+  refusal: UpdateRefusal,
+): Promise<Response> {
+  const facts = await updates.read();
+  const problems: Record<UpdateRefusal, ApiProblem> = {
+    none: {
+      status: STATUS_CONFLICT,
+      code: "CONFLICT",
+      title: "There is no update to install",
+      detail: `flex-patchbay ${facts.current} is the latest version this proxy knows of`,
+    },
+    "under-way": {
+      status: STATUS_CONFLICT,
+      code: "CONFLICT",
+      title: "An update is already under way",
+      detail: `the update is ${facts.state}`,
+    },
+    registry: {
+      status: STATUS_UNAVAILABLE,
+      code: "UNAVAILABLE",
+      title: "The npm registry did not answer",
+      detail: "nothing was installed and the proxy keeps running",
+      errors: [
+        {
+          field: "registry",
+          reason: "registry",
+          fix: "check the network or your npm registry, then try again",
+        },
+      ],
+    },
+    unavailable: {
+      status: STATUS_UNAVAILABLE,
+      code: "UNAVAILABLE",
+      title: "This install does not update itself",
+      detail: `reason: ${facts.reason ?? "unknown"}`,
+      errors: [
+        { field: "install", reason: facts.reason ?? "unknown", fix: "run npm i -g flex-patchbay" },
+      ],
+    },
+  };
+  const refused = composeFailure(ACTION_UPDATE, context.req.path, problems[refusal]);
+
+  return refused;
+}
+
+async function saveUpdateChoices(
+  context: Context,
+  updates: UpdateService | undefined,
+): Promise<Response> {
+  const body = await readBody(context);
+  const change = body.isOk ? readUpdateChange(body.value) : undefined;
+
+  if (change === undefined) {
+    const invalid = composeFailure(ACTION_UPDATE_SETTINGS, context.req.path, {
+      status: STATUS_BAD_REQUEST,
+      code: "INVALID_INPUT",
+      title: "The update settings were not changed",
+      detail: "send automatic, check or both, each true or false",
+    });
+
+    return invalid;
+  }
+
+  if (updates === undefined) {
+    const unmanaged = composeFailure(ACTION_UPDATE_SETTINGS, context.req.path, UPDATES_UNMANAGED);
+
+    return unmanaged;
+  }
+
+  const saved = await updates.saveChoices(change);
+
+  // why: the environment switch wins over the page, so a check the page turns on but stays off is said out loud instead of a switch that springs back
+  if (saved.isOk && change.check === true && !saved.value.isCheckOn) {
+    const locked = composeFailure(ACTION_UPDATE_SETTINGS, context.req.path, {
+      status: STATUS_CONFLICT,
+      code: "CONFLICT",
+      title: "The update check stays off",
+      detail: "FLEX_PATCHBAY_UPDATE_CHECK=off is set where the proxy runs",
+      errors: [
+        {
+          field: "check",
+          reason: "FLEX_PATCHBAY_UPDATE_CHECK=off",
+          fix: "remove that variable, then restart the proxy",
+        },
+      ],
+    });
+
+    return locked;
+  }
+
+  const answer = answerUpdateWrite(context, ACTION_UPDATE_SETTINGS, saved);
+
+  return answer;
+}
+
+function readUpdateChange(body: Record<string, unknown>): UpdateChoiceChange | undefined {
+  const keys = Object.keys(body);
+  const isShaped =
+    keys.length > 0 &&
+    keys.every((key) => UPDATE_SWITCHES.has(key) && typeof body[key] === "boolean");
+  const change = isShaped ? (body as UpdateChoiceChange) : undefined;
+
+  return change;
+}
+
+// why: "Not now" on the page's update banner; the choice is kept so the banner never returns (SPEC)
+async function answerUpdateOffer(
+  context: Context,
+  updates: UpdateService | undefined,
+): Promise<Response> {
+  if (updates === undefined) {
+    const unmanaged = composeFailure(ACTION_UPDATE_OFFER, context.req.path, UPDATES_UNMANAGED);
+
+    return unmanaged;
+  }
+
+  const answered = await updates.answerOffer();
+  const answer = answerUpdateWrite(context, ACTION_UPDATE_OFFER, answered);
+
+  return answer;
+}
+
+function answerUpdateWrite(
+  context: Context,
+  action: string,
+  written: SettingsResult<UpdateFacts>,
+): Response {
+  if (!written.isOk) {
+    const failed = composeFailure(action, context.req.path, {
+      status: STATUS_INTERNAL,
+      code: "INTERNAL",
+      title: "The choice was not saved",
+      detail: written.error.reason,
+      errors: [{ field: "choices.json", reason: written.error.reason, fix: written.error.fix }],
+    });
+
+    return failed;
+  }
+
+  const saved = composeSuccess(action, written.value);
+
+  return saved;
 }
 
 function findAutostart(service: ServiceControl | undefined): SystemSwitch | undefined {

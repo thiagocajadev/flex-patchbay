@@ -294,6 +294,51 @@ const TEXT_PT_BR: Record<TextKey, string> = {
     "O proxy não respondeu em 20 segundos. Veja o proxy.log em {folder}, ou rode flex-patchbay.",
   "status.restartForeground":
     "Rodando num terminal: para reiniciar, aperte Ctrl+C nele e rode flex-patchbay de novo.",
+  "update.title": "Atualizações",
+  "update.current": "A versão {current} é a mais recente.",
+  "update.checkOff":
+    "A verificação de atualizações está desligada, então o flex-patchbay não sabe de versões novas.",
+  "update.checked": "Última verificação: {time}",
+  "update.available": "A versão {version} está disponível. Ela foi publicada {age}.",
+  "update.availableMajor":
+    "A versão {version} é uma nova versão major, publicada {age}. As atualizações automáticas não a instalam: leia as notas da versão antes.",
+  "update.waitingSoak":
+    "A versão {version} foi publicada {age}. Ela se instala sozinha em {date}, 72 horas depois do lançamento.",
+  "update.waitingBusy":
+    "A versão {version} se instala assim que as requisições em andamento terminarem.",
+  "update.installing": "Instalando a versão {version}. O proxy volta sozinho.",
+  "update.failed":
+    "A versão {version} não iniciou, então o flex-patchbay voltou para a {current}. As atualizações automáticas a pulam.",
+  "update.unavailableLinked":
+    "Este proxy roda um checkout por npm link. Atualize com git pull e npm run build.",
+  "update.unavailableGlobal":
+    "As atualizações precisam de uma instalação global, porque um cache do npx ou um checkout pode ser apagado ou movido. Rode isto:",
+  "update.unavailableForeground":
+    "Rodando num terminal: só um proxy em segundo plano se atualiza sozinho.",
+  "update.releaseNotes": "Notas da versão {version}",
+  "update.now": "Atualizar para {version}",
+  "update.confirmHint":
+    "O proxy termina as requisições em andamento, para durante a instalação, cerca de um minuto, e volta. As páginas abertas continuam com acesso.",
+  "update.confirm": "Atualizar agora",
+  "update.cancel": "Cancelar",
+  "update.updating": "Atualizando…",
+  "update.problemTitle": "A atualização não terminou",
+  "update.rolledBack":
+    "A versão nova não iniciou, então o flex-patchbay voltou para a que você tinha. Veja o proxy.log em {folder}.",
+  "update.notStarted":
+    "A atualização não começou, então este proxy continuou rodando. Veja o proxy.log em {folder}.",
+  "update.timedOut":
+    "O proxy não voltou em 6 minutos. Veja o proxy.log em {folder}, ou rode flex-patchbay.",
+  "update.automatic": "Atualizações automáticas",
+  "update.automaticHint":
+    "Instala uma versão nova sozinho 72 horas depois de publicada, nunca de uma versão major para outra.",
+  "update.check": "Verificar atualizações",
+  "update.checkHint":
+    "Pergunta ao seu registro do npm qual é a versão mais recente ao iniciar e uma vez por dia.",
+  "update.offerTitle": "Manter o flex-patchbay atualizado sozinho?",
+  "update.offerDetail":
+    "Uma versão nova se instala 72 horas depois de publicada, então uma versão com defeito costuma ser retirada antes. Nunca muda de versão major, espera as requisições em andamento e volta para a versão que você tinha se a nova não iniciar. Você pode mudar isso em Status.",
+  "update.offerTurnOn": "Ligar atualizações automáticas",
   "status.endCooldown": "Encerrar a pausa de {provider}, {model}",
   "status.endCooldownFailed": "A pausa não foi encerrada",
   "about.title": "Sobre",

@@ -23,7 +23,14 @@ type LaunchedChild = {
   kill: () => boolean;
 };
 
-type ChildSpawner = (file: string, args: readonly string[]) => LaunchedChild;
+type ChildSpawner = (
+  file: string,
+  args: readonly string[],
+  options?: { workingFolder?: string },
+) => LaunchedChild;
+
+// why: the update process is another entry with its own arguments, and it runs from a folder outside the package npm replaces
+type LaunchEntry = { file: string; args: readonly string[]; workingFolder?: string };
 
 type LaunchOptions = {
   nodePath: string;
@@ -34,14 +41,16 @@ type LaunchOptions = {
   timeoutMs?: number;
   // why: given only by a restarting service; the successor asks for it before it listens, and nothing else answers that request
   handoff?: HandoffMessage;
+  entry?: LaunchEntry;
 };
 
 const READY_TIMEOUT_MS = 15_000;
 const ADOPT_SESSIONS_FLAG = "--adopt-sessions";
 
 // why: detached with no stdio and windowsHide, the service outlives the terminal and shows no window; the IPC channel carries the page sessions of a restart, then "ready" or the failure, then it is let go
-const spawnDetached: ChildSpawner = (file, args) => {
+const spawnDetached: ChildSpawner = (file, args, options) => {
   const child = spawn(file, [...args], {
+    cwd: options?.workingFolder,
     detached: true,
     windowsHide: true,
     stdio: ["ignore", "ignore", "ignore", "ipc"],
@@ -52,14 +61,10 @@ const spawnDetached: ChildSpawner = (file, args) => {
 
 function launchService(options: LaunchOptions): Promise<LaunchResult> {
   const spawnChild = options.spawnChild ?? spawnDetached;
-  const handoffFlag = options.handoff === undefined ? [] : [ADOPT_SESSIONS_FLAG];
-  const child = spawnChild(options.nodePath, [
-    options.cliFile,
-    "--service",
-    "--port",
-    String(options.port),
-    ...handoffFlag,
-  ]);
+  const entry = options.entry ?? composeServiceEntry(options);
+  const child = spawnChild(options.nodePath, [entry.file, ...entry.args], {
+    workingFolder: entry.workingFolder,
+  });
   const launched = new Promise<LaunchResult>((resolve) => {
     const timer = setTimeout(() => {
       void giveUp(child, options, resolve, {
@@ -100,6 +105,16 @@ function launchService(options: LaunchOptions): Promise<LaunchResult> {
   });
 
   return launched;
+}
+
+function composeServiceEntry(options: LaunchOptions): LaunchEntry {
+  const handoffFlag = options.handoff === undefined ? [] : [ADOPT_SESSIONS_FLAG];
+  const entry: LaunchEntry = {
+    file: options.cliFile,
+    args: ["--service", "--port", String(options.port), ...handoffFlag],
+  };
+
+  return entry;
 }
 
 async function settleMessage(
@@ -162,5 +177,12 @@ function readServiceMessage(message: unknown): ServiceMessage | undefined {
   return failed;
 }
 
-export type { ChildSpawner, LaunchedChild, LaunchResult, ServiceMessage };
+export type {
+  ChildSpawner,
+  LaunchEntry,
+  LaunchedChild,
+  LaunchOptions,
+  LaunchResult,
+  ServiceMessage,
+};
 export { ADOPT_SESSIONS_FLAG, launchService };

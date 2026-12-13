@@ -42,12 +42,19 @@ type AppOptions = {
   log?: ServiceLog;
   refreshesHarnessesOnStart?: boolean;
   pageAccess?: PageAccess;
+  recorder?: StatusRecorder;
 };
 
 type ListenOptions = Omit<AppOptions, "address"> & { port: number };
 
 type Listening =
-  | { isOk: true; address: string; close: () => Promise<void>; mintPageCode: () => string }
+  | {
+      isOk: true;
+      address: string;
+      close: () => Promise<void>;
+      mintPageCode: () => string;
+      countInFlight: () => number;
+    }
   | { isOk: false; reason: string; fix: string };
 
 const LOOPBACK_HOST = "127.0.0.1";
@@ -102,7 +109,7 @@ function createApp(options: AppOptions): Hono {
     watchKeyAdditions(releaseRestsOnSave(plainSettings, cooldowns)),
     refresher.refresh,
   );
-  const recorder = createStatusRecorder();
+  const recorder = options.recorder ?? createStatusRecorder();
   const transport = options.transport ?? { fetch };
   const pageAccess = options.pageAccess ?? createPageAccess();
   const app = new Hono();
@@ -251,6 +258,7 @@ async function servePage(webRoot: string, requestPath: string): Promise<Response
 function listenApp(options: ListenOptions): Promise<Listening> {
   let app: Hono | undefined;
   const pageAccess = options.pageAccess ?? createPageAccess();
+  const recorder = createStatusRecorder();
   const server = createAdaptorServer({
     fetch: (request, environment) =>
       app === undefined
@@ -266,12 +274,13 @@ function listenApp(options: ListenOptions): Promise<Listening> {
       const bound = server.address() as AddressInfo;
       const address = `http://${LOOPBACK_HOST}:${bound.port}`;
 
-      app = createApp({ ...options, address, pageAccess });
+      app = createApp({ ...options, address, pageAccess, recorder });
       resolve({
         isOk: true,
         address,
         close: () => closeServer(server),
         mintPageCode: pageAccess.mintCode,
+        countInFlight: recorder.countActive,
       });
     });
   });

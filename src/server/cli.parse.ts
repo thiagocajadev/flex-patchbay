@@ -15,7 +15,9 @@ type CliCommand =
   | { kind: "status"; port: number }
   | { kind: "stop"; port: number }
   | { kind: "autostart"; port: number; enabled: boolean }
-  | { kind: "shortcut"; port: number; enabled: boolean };
+  | { kind: "shortcut"; port: number; enabled: boolean }
+  | { kind: "update"; port: number }
+  | { kind: "update auto"; port: number; enabled: boolean };
 
 const PACKAGE_FILE = new URL("../../package.json", import.meta.url);
 const EXIT_OK = 0;
@@ -158,7 +160,7 @@ function readOptions(
 }
 
 function composeCommand(options: ParsedOptions, port: number): CliCommand {
-  const [word, value, extra] = options.words;
+  const [word, value, extra, beyond] = options.words;
   const isFlagless = options.mode === "background";
 
   if (word === undefined && options.shouldAdoptSessions && options.mode !== "service") {
@@ -186,6 +188,14 @@ function composeCommand(options: ParsedOptions, port: number): CliCommand {
     return query;
   }
 
+  if (word === "update" && isFlagless) {
+    const update = composeUpdateCommand(port, value, extra, beyond);
+
+    if (update !== undefined) {
+      return update;
+    }
+  }
+
   const enabled = value === undefined ? undefined : SWITCH_VALUES.get(value);
   const isSwitch = word === "autostart" || word === "shortcut";
 
@@ -200,6 +210,27 @@ function composeCommand(options: ParsedOptions, port: number): CliCommand {
   );
 
   return unknown;
+}
+
+function composeUpdateCommand(
+  port: number,
+  value: string | undefined,
+  setting: string | undefined,
+  beyond: string | undefined,
+): CliCommand | undefined {
+  if (value === undefined) {
+    const update: CliCommand = { kind: "update", port };
+
+    return update;
+  }
+
+  const enabled = setting === undefined ? undefined : SWITCH_VALUES.get(setting);
+  const automatic: CliCommand | undefined =
+    value === "auto" && enabled !== undefined && beyond === undefined
+      ? { kind: "update auto", port, enabled }
+      : undefined;
+
+  return automatic;
 }
 
 function usageError(text: string): CliCommand {
@@ -234,6 +265,10 @@ function composeHelpText(version: string): string {
     "  shortcut on      Add flex-patchbay to the Start menu, Applications or the app",
     "                   menu, so system search finds it (needs npm i -g flex-patchbay)",
     "  shortcut off     Remove that app shortcut",
+    "  update           Install the newest version now; the proxy restarts on it,",
+    "                   and goes back to this version if the new one does not start",
+    "  update auto on   Install new versions on their own, 72 h after release",
+    "  update auto off  Only tell you about new versions (the default)",
     "",
     "Options:",
     `  --port <number>  Port on 127.0.0.1 (default ${DEFAULT_PORT}, or ${PORT_VARIABLE})`,

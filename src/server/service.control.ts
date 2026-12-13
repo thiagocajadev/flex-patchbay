@@ -4,6 +4,8 @@ import type { LaunchResult } from "./service.launch.ts";
 import type { ServiceLog } from "./service.log.ts";
 import { readPidRecord, removePidRecord } from "./service.pid.ts";
 import type { PortAnswer, RunningFacts } from "./service.probe.ts";
+import type { UpdateChoicesStore } from "./update.choices.ts";
+import type { UpdateRequestAnswer } from "./update.client.ts";
 
 type CliReply = { exitCode: number; text: string };
 
@@ -18,6 +20,8 @@ type CliServiceDependencies = {
   shortcut: Launcher;
   log: ServiceLog;
   pause?: (milliseconds: number) => Promise<void>;
+  askUpdate?: (address: string) => Promise<UpdateRequestAnswer>;
+  updateChoices?: UpdateChoicesStore;
 };
 
 type RunningProxy = { port: number; answer: PortAnswer };

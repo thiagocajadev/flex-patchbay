@@ -6,6 +6,7 @@ import {
 } from "./access.page.ts";
 import { type Listening, type ListenOptions, listenApp } from "./app.server.ts";
 import type { Autostart, AutostartState } from "./autostart.contract.ts";
+import type { InstallKind } from "./install.detect.ts";
 import type { Launcher } from "./launcher.contract.ts";
 import type { ServiceControl } from "./service.api.ts";
 import type { LaunchResult } from "./service.launch.ts";
@@ -14,11 +15,30 @@ import { removePidRecord, type ServiceMode, writePidRecord } from "./service.pid
 import { type RestartPlace, restartWhenRunning, type ServiceState } from "./service.restart.ts";
 import { createShortcutOfferStore } from "./shortcut.offer.ts";
 import type { Tray, TrayCommand } from "./tray.windows.ts";
+import { createUpdateChoicesStore } from "./update.choices.ts";
+import { createUpdateRecord } from "./update.record.ts";
+import type { RegistryAnswer } from "./update.registry.ts";
+import { createUpdateService, type UpdateFacts, type UpdateService } from "./update.service.ts";
 
 type TrayStarter = (options: {
   onCommand: (command: TrayCommand) => void;
   onFailure: (reason: string) => void;
 }) => Tray;
+
+type UpdaterLaunch = {
+  port: number;
+  sessions: PageSessionRecord[];
+  version: string;
+  afterPid: number;
+};
+
+type UpdateWiring = {
+  environment: Readonly<Record<string, string | undefined>>;
+  findInstall: () => Promise<InstallKind>;
+  findLatest: () => Promise<RegistryAnswer>;
+  // why: present only in service mode; the update process takes this proxy's port and page sessions, as a restart's successor does
+  launchUpdater?: (launch: UpdaterLaunch) => Promise<LaunchResult>;
+};
 
 type ServiceRunOptions = {
   settingsDirectory: string;
@@ -38,6 +58,7 @@ type ServiceRunOptions = {
   pageAccess?: PageAccess;
   listen?: (options: ListenOptions) => Promise<Listening>;
   now?: () => Date;
+  update?: UpdateWiring;
 };
 
 type RunningService =
@@ -47,6 +68,7 @@ type RunningService =
 type ServiceContext = {
   options: ServiceRunOptions;
   service: ServiceControl;
+  updates?: UpdateService;
   state: ServiceState;
   pageAccess: PageAccess;
   startedAt: string;
@@ -66,6 +88,7 @@ async function runService(options: ServiceRunOptions): Promise<RunningService> {
   let context: ServiceContext | undefined;
   const shortcutOffer = createShortcutOfferStore(options.settingsDirectory);
   const canRestart = options.mode === "service" && options.relaunch !== undefined;
+  const updates = createUpdates(options, state, () => context);
   const service: ServiceControl = {
     pid: options.pid,
     mode: options.mode,
@@ -82,6 +105,7 @@ async function runService(options: ServiceRunOptions): Promise<RunningService> {
       void options.log.write("shortcut.change", `the app shortcut is now ${state.state}`);
     },
     shortcutOffer,
+    updates,
   };
   const listening = await listenService(options, { service, pageAccess, port: options.port });
 
@@ -91,11 +115,12 @@ async function runService(options: ServiceRunOptions): Promise<RunningService> {
   }
 
   state.listening = listening;
-  const stop = createStopper(options, state);
+  const stop = createStopper(options, state, updates);
 
-  context = { options, service, state, pageAccess, startedAt, stop };
+  context = { options, service, updates, state, pageAccess, startedAt, stop };
   await recordStart(options, listening.address, startedAt);
   openTray(context);
+  updates?.start();
   const running: RunningService = {
     isOk: true,
     address: listening.address,
@@ -155,15 +180,21 @@ function openTray(context: ServiceContext): void {
     onFailure: (reason) => void options.log.write("tray.failed", reason),
   });
   void showCurrentAutostart(state.tray, options.autostart);
+  void showCurrentUpdate(state.tray, context.updates);
 }
 
 // why: Quit in the tray, a signal and the CLI stop can arrive together, so the stop runs once
-function createStopper(options: ServiceRunOptions, state: ServiceState): () => Promise<void> {
+function createStopper(
+  options: ServiceRunOptions,
+  state: ServiceState,
+  updates: UpdateService | undefined,
+): () => Promise<void> {
   let stopping: Promise<void> | undefined;
 
   const stop = () => {
     stopping ??= (async () => {
       state.isStopping = true;
+      updates?.stop();
       state.tray?.close();
       await state.listening?.close();
       await removePidRecord(options.settingsDirectory, options.pid);
@@ -188,20 +219,31 @@ function restartWhenReady(context: ServiceContext | undefined): Promise<void> {
 }
 
 function composeRestartPlace(context: ServiceContext): RestartPlace | undefined {
-  const { options, state } = context;
-  const { relaunch } = options;
+  const { relaunch } = context.options;
 
   if (relaunch === undefined) {
     return undefined;
   }
 
+  const place = composeSuccession(context, (port) =>
+    relaunch(port, context.pageAccess.listSessions()),
+  );
+
+  return place;
+}
+
+function composeSuccession(
+  context: ServiceContext,
+  relaunch: (port: number) => Promise<LaunchResult>,
+): RestartPlace {
+  const { options, state } = context;
   const place: RestartPlace = {
     state,
     settingsDirectory: options.settingsDirectory,
     version: options.version,
     pid: options.pid,
     log: options.log,
-    relaunch: (port) => relaunch(port, context.pageAccess.listSessions()),
+    relaunch,
     listenAgain: (port) =>
       listenService(options, { service: context.service, pageAccess: context.pageAccess, port }),
     resume: async (listening) => {
@@ -212,6 +254,60 @@ function composeRestartPlace(context: ServiceContext): RestartPlace | undefined 
   };
 
   return place;
+}
+
+function createUpdates(
+  options: ServiceRunOptions,
+  state: ServiceState,
+  findContext: () => ServiceContext | undefined,
+): UpdateService | undefined {
+  const { update } = options;
+
+  if (update === undefined) {
+    return undefined;
+  }
+
+  const updates = createUpdateService({
+    version: options.version,
+    mode: options.mode,
+    findInstall: update.findInstall,
+    choices: createUpdateChoicesStore(options.settingsDirectory, update.environment),
+    record: createUpdateRecord(options.settingsDirectory),
+    findLatest: update.findLatest,
+    countInFlight: () => state.listening?.countInFlight() ?? 0,
+    handOff: (version) => handOffToUpdater(findContext(), version),
+    log: options.log,
+    onLatestChange: () => void showCurrentUpdate(state.tray, findContext()?.updates),
+    now: options.now,
+  });
+
+  return updates;
+}
+
+// why: the update reuses the restart's succession, so the port is released, the page sessions travel over IPC and a process that does not start gives the port back; the old proxy then exits and frees the keyring's .node (plan decision 2)
+async function handOffToUpdater(
+  context: ServiceContext | undefined,
+  version: string,
+): Promise<boolean> {
+  const launchUpdater = context?.options.update?.launchUpdater;
+
+  if (context === undefined || launchUpdater === undefined || context.state.isRestarting) {
+    return false;
+  }
+
+  const place = composeSuccession(context, (port) =>
+    launchUpdater({
+      port,
+      sessions: context.pageAccess.listSessions(),
+      version,
+      afterPid: context.options.pid,
+    }),
+  );
+
+  await restartWhenRunning(place);
+  const isHandedOff = context.state.listening === undefined;
+
+  return isHandedOff;
 }
 
 function answerTrayCommand(command: TrayCommand, context: ServiceContext): void {
@@ -231,6 +327,7 @@ function answerTrayCommand(command: TrayCommand, context: ServiceContext): void 
     "autostart on": () => void switchAutostart(true, context),
     "autostart off": () => void switchAutostart(false, context),
     restart: () => context.service.restart?.(),
+    update: () => void context.updates?.apply(),
     quit: () => void context.stop(),
   };
 
@@ -257,6 +354,29 @@ async function refreshTrayState(context: ServiceContext): Promise<void> {
   const current = await context.options.autostart.read();
 
   context.state.tray?.showAutostart(current.state);
+  await showCurrentUpdate(context.state.tray, context.updates);
+}
+
+// why: the tray offers "Update to X.Y.Z" only while a click would install something
+async function showCurrentUpdate(
+  tray: Tray | undefined,
+  updates: UpdateService | undefined,
+): Promise<void> {
+  if (tray === undefined || updates === undefined) {
+    return;
+  }
+
+  const facts = await updates.read();
+
+  tray.showUpdate(findOfferedVersion(facts));
+}
+
+function findOfferedVersion(facts: UpdateFacts): string | undefined {
+  const isOffered =
+    facts.state === "available" || facts.state === "failed" || facts.reason === "soak";
+  const offered = isOffered ? facts.latest?.version : undefined;
+
+  return offered;
 }
 
 async function showCurrentAutostart(tray: Tray | undefined, autostart: Autostart): Promise<void> {
@@ -269,5 +389,5 @@ async function showCurrentAutostart(tray: Tray | undefined, autostart: Autostart
   tray.showAutostart(current.state);
 }
 
-export type { RunningService, ServiceRunOptions, TrayStarter };
+export type { RunningService, ServiceRunOptions, TrayStarter, UpdaterLaunch, UpdateWiring };
 export { runService, STATUS_SCREEN_PATH };

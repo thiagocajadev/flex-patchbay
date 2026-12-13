@@ -3,13 +3,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CommandRunner } from "./autostart.contract.ts";
 
-type InstallKind = "global" | "elsewhere";
+// why: "linked" is a global entry that is an `npm link` to a checkout; it stays put like a global install, but npm must never replace it with a published version
+type InstallKind = "global" | "linked" | "elsewhere";
 
 const PACKAGE_NAME = "flex-patchbay";
 const NPM_ROOT_COMMAND = "npm root -g";
 const PACKAGE_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
-// why: the npx cache can be cleared at any time, so autostart points only at a global install (SPEC 2A); real paths make `npm link` count as global
+// why: the npx cache can be cleared at any time, so autostart points only at a global install (SPEC 2A); real paths find this folder behind an `npm link`, which a symlink or junction marks
 async function detectInstall(
   runner: CommandRunner,
   packageRoot: string = PACKAGE_ROOT,
@@ -17,10 +18,16 @@ async function detectInstall(
   try {
     // why: npm is a .cmd shim on Windows, which Node starts only through a shell; a fixed command line with no arguments keeps the shell from concatenating anything
     const listed = await runner(NPM_ROOT_COMMAND, [], { shell: true });
-    const globalRoot = listed.stdout.trim();
-    const installed = await fileSystem.realpath(path.join(globalRoot, PACKAGE_NAME));
+    const globalEntry = path.join(listed.stdout.trim(), PACKAGE_NAME);
+    const installed = await fileSystem.realpath(globalEntry);
     const running = await fileSystem.realpath(packageRoot);
-    const kind: InstallKind = samePath(installed, running) ? "global" : "elsewhere";
+
+    if (!samePath(installed, running)) {
+      return "elsewhere";
+    }
+
+    const entry = await fileSystem.lstat(globalEntry);
+    const kind: InstallKind = entry.isSymbolicLink() ? "linked" : "global";
 
     return kind;
   } catch {

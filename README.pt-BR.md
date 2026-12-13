@@ -156,6 +156,26 @@ Uma área de trabalho que não aceita o atalho mantém o do menu Iniciar ou do m
 </details>
 
 <details>
+<summary><strong>Atualizações</strong>: avisadas na página, instaladas com um clique, ou sozinhas se você quiser</summary>
+
+Uma instalação global fica sabendo de versões novas sozinha. Ao iniciar e uma vez por dia, o proxy roda `npm view flex-patchbay` no registro da sua configuração do npm, e a tela **Status**, o ícone na bandeja e a linha de comando mostram o que ele achou. Nada mais sai da sua máquina, e um registro que não responde deixa o último estado conhecido como está.
+
+- **Atualizar agora.** **Atualizar para X.Y.Z** na tela **Status** ou no ícone na bandeja, ou `flex-patchbay update`, instala a versão mais nova na hora e mostra há quanto tempo ela saiu. Ele instala exatamente essa versão com `npm install -g flex-patchbay@X.Y.Z --ignore-scripts`, então nenhum script de instalação do pacote ou de uma dependência roda.
+- **Atualizações automáticas** ficam desligadas até você ligar, pelo aviso que a página de configurações mostra uma vez, pela chave **Atualizações automáticas** na tela **Status** ou com `flex-patchbay update auto on`. Aí uma versão se instala sozinha 72 horas depois de publicada, então uma versão com defeito costuma ser retirada antes. As atualizações automáticas nunca mudam de versão major e nunca tentam de novo uma versão que falhou na sua máquina.
+- **A troca.** Antes de instalar, o proxy espera não haver nenhuma requisição em andamento. Depois entrega a porta e as páginas abertas a um pequeno processo de atualização e para, porque o Windows mantém em uso os arquivos de um programa que está rodando. O processo de atualização instala, inicia o proxy novo e confere que ele responde em 30 segundos e roda a versão instalada. As páginas de configurações abertas continuam com acesso. A porta fica fechada durante a instalação, cerca de um minuto.
+- **Volta atrás.** Se a instalação falha, ou a versão nova não inicia, o processo de atualização instala a versão que você tinha e a inicia de novo. A tela **Status** avisa, e o `proxy.log` na [pasta de configuração](#pasta-de-configuracao) tem cada passo.
+- **O que nunca se atualiza.** Uma execução pelo `npx`, um checkout e um `npm link` ficam como estão, porque o npm os trocaria por uma cópia publicada; a tela **Status** diz por quê. Um proxy iniciado com `--foreground` mostra as versões novas, mas não as instala. O proxy nunca instala uma versão mais antiga, uma descontinuada ou uma prévia.
+- **Desligue a verificação** com a chave **Verificar atualizações**, ou defina `FLEX_PATCHBAY_UPDATE_CHECK=off` onde o proxy roda, que vale mais que a chave.
+
+```sh
+flex-patchbay update            # instala a versão mais nova agora
+flex-patchbay update auto on    # instala versões novas sozinho, 72 h depois do lançamento
+flex-patchbay update auto off   # só me avisa (o padrão)
+```
+
+</details>
+
+<details>
 <summary><strong>Instale a página de configuração como app</strong></summary>
 
 O Chrome e o Edge oferecem instalar a página de configuração (o ícone de instalar na barra de endereço, ou **Instalar flex-patchbay** no menu). Ela passa a abrir na própria janela, com ícone próprio na barra de tarefas e no menu Iniciar ou no Launchpad.
@@ -170,7 +190,7 @@ O Chrome e o Edge oferecem instalar a página de configuração (o ícone de ins
 <details>
 <summary><strong>Ícone na bandeja e log</strong></summary>
 
-**Ícone na bandeja (Windows).** Enquanto o proxy roda, um ícone na área de notificação oferece **Open settings**, **Status**, **Restart**, **Start with Windows** e **Quit**. **Quit** faz o mesmo que `flex-patchbay stop`. macOS e Linux não têm ícone na bandeja.
+**Ícone na bandeja (Windows).** Enquanto o proxy roda, um ícone na área de notificação oferece **Open settings**, **Status**, **Restart**, **Start with Windows** e **Quit**, além de **Update to X.Y.Z** enquanto houver uma versão mais nova. **Quit** faz o mesmo que `flex-patchbay stop`. macOS e Linux não têm ícone na bandeja.
 
 **Log.** O proxy em segundo plano grava início, parada e erros inesperados em `proxy.log` na [pasta de configuração](#pasta-de-configuracao), com toda chave salva mascarada. Passando de 1 MB, o arquivo vira `proxy.log.1`, e só essa cópia anterior fica.
 
@@ -187,13 +207,15 @@ O Chrome e o Edge oferecem instalar a página de configuração (o ícone de ins
 | `stop` | Para o proxy |
 | `autostart on`, `autostart off` | Sobe o proxy quando você entra no sistema, ou deixa de subir. Precisa de instalação global |
 | `shortcut on`, `shortcut off` | Coloca o flex-patchbay na área de trabalho e no menu Iniciar, em Aplicativos ou no menu de apps, para a busca do sistema achar, ou remove. Precisa de instalação global |
+| `update` | Instala a versão mais nova agora. O proxy reinicia nela, e volta para a versão que você tinha se a nova não iniciar. Precisa de instalação global |
+| `update auto on`, `update auto off` | Instala versões novas sozinho, 72 horas depois do lançamento, ou só avisa delas (o padrão) |
 | `--port <número>` | Escuta em outra porta de `127.0.0.1`. O padrão é `4180`, ou o valor de `FLEX_PATCHBAY_PORT` |
 | `--no-open` | Sobe sem abrir a página de configuração |
 | `--foreground` | Roda o proxy neste terminal até o Ctrl+C, como as versões antes da 0.9.0 |
 | `-h`, `--help` | Mostra os comandos e as opções |
 | `-v`, `--version` | Mostra a versão |
 
-`FLEX_PATCHBAY_HOME` muda a pasta de configuração. Ela recebe um caminho absoluto.
+`FLEX_PATCHBAY_HOME` muda a pasta de configuração. Ela recebe um caminho absoluto. `FLEX_PATCHBAY_UPDATE_CHECK=off` desliga a verificação de atualizações.
 
 </details>
 
@@ -265,6 +287,8 @@ O proxy fala os três formatos de requisição que os harnesses usam, nestes cam
 - `usage.json`: as contagens de requisições de cada limite diário;
 - `.env`: as chaves que você escreve à mão, se houver;
 - `secrets.json`: o token de acesso e os registros dos harnesses, só num sistema sem chaveiro;
+- `choices.json`: as suas respostas aos avisos da página e as chaves de atualização;
+- `update-state.json`: uma versão que falhou ao instalar ou iniciar, para as atualizações automáticas a pularem;
 - `proxy.pid`: o processo, a porta e a versão do proxy que está rodando;
 - `proxy.log` e `proxy.log.1`: o log do proxy e a cópia anterior dele.
 
@@ -285,6 +309,7 @@ O flex-patchbay é uma ferramenta para conectar harnesses de agente a modelos e 
 - **Chaves em repouso.** A página criptografa as chaves salvas (AES-256-GCM) em `secrets.enc`. A chave mestra de 32 bytes fica no chaveiro do sistema: Gerenciador de Credenciais do Windows, Keychain do macOS ou Secret Service no Linux. Sem chaveiro, como num servidor Linux sem interface gráfica, as chaves ficam no `.env` e o resto no `secrets.json`, os dois legíveis só pelo seu usuário.
 - **De onde vem uma chave.** O proxy lê a chave primeiro das variáveis de ambiente do processo, depois do `secrets.enc`, depois do `.env`. Salvar uma chave pela página tira essa chave do `.env`.
 - **Chaves fora de vista.** A página mostra no máximo os quatro últimos caracteres de uma chave. As chaves nunca aparecem em URLs, logs, mensagens de erro ou respostas da API de configuração, e o proxy remove a chave de um erro do provedor antes de repassá-lo.
+- **Atualizações.** A verificação roda `npm view` com a sua própria configuração do npm, e uma atualização instala uma versão exata sem scripts de instalação. O processo de atualização nunca carrega o módulo do chaveiro e recebe as sessões das páginas abertas pelo canal privado entre os processos, como no reinício.
 - **Só local.** O proxy escuta em `127.0.0.1`. Ele recusa requisições sem o token de acesso, requisições cujo Host não é loopback e requisições vindas de outras páginas web.
 - **Só o seu usuário.** O proxy nunca entrega o token de acesso: a linha de comando o lê do seu cofre, que só o seu usuário abre, e o harness o lê do arquivo de configuração que o Conectar gravou. A página de configurações abre pelo `flex-patchbay` ou pelo **Open settings** do ícone na bandeja, com um link que vale uma vez e por 2 minutos; depois a página guarda um cookie HttpOnly até o proxy parar, ficar 12 horas sem uso ou completar 7 dias. Um endereço digitado à mão ou um favorito mostra como entrar.
 - **Limites.** Um programa que roda como o seu próprio usuário consegue abrir o seu cofre, e um administrador lê tudo. No Linux e no macOS, outros usuários veem a linha de comando de um processo, então o link de uso único fica visível para eles enquanto o navegador abre; mesmo assim ele deixa entrar um navegador, uma vez. O navegador envia o cookie da página para todas as portas de `127.0.0.1`, então uma página que você mesmo abre em outra porta local enquanto o proxy roda o recebe; páginas abertas por outros sites, não.

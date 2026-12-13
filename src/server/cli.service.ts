@@ -16,8 +16,11 @@ import type { ServiceLogEvent } from "./service.log.ts";
 import { logFilePath } from "./service.log.ts";
 import type { RunningFacts } from "./service.probe.ts";
 import { createShortcutOfferStore } from "./shortcut.offer.ts";
+import type { UpdateRequestAnswer } from "./update.client.ts";
 
 type SystemEntry = "autostart" | "shortcut";
+
+const STATUS_UNAVAILABLE = 503;
 
 const SYSTEM_ENTRIES: Readonly<Record<SystemEntry, { label: string; event: ServiceLogEvent }>> = {
   autostart: { label: "Start with the system", event: "autostart.change" },
@@ -268,5 +271,127 @@ async function switchSystemEntry(
   return reply;
 }
 
+const UPDATE_FIXES: Readonly<Record<string, string>> = {
+  linked: "this is an npm link to a checkout; update it with git pull and npm run build",
+  "not-global": 'install it with "npm i -g flex-patchbay@latest"',
+  foreground: 'press Ctrl+C in the terminal that runs it, then run "flex-patchbay update"',
+  registry: 'check the network or your npm registry, then run "flex-patchbay update" again',
+};
+
+// why: this process holds the keyring's .node loaded, so it asks the proxy to update and returns instead of waiting while npm replaces the package (plan decision 6)
+async function updateNow(port: number, dependencies: CliServiceDependencies): Promise<CliReply> {
+  const started = await startInBackground(port, false, dependencies);
+
+  if (started.exitCode !== EXIT_OK) {
+    return started;
+  }
+
+  const running = await findRunning(port, dependencies);
+  const { answer } = running;
+
+  if (answer.kind !== "patchbay" || dependencies.askUpdate === undefined) {
+    const silent: CliReply = {
+      exitCode: EXIT_FAILURE,
+      text: `flex-patchbay did not answer on port ${running.port}. Fix: run "flex-patchbay status"`,
+    };
+
+    return silent;
+  }
+
+  const asked = await dependencies.askUpdate(answer.facts.address);
+  const reply = describeUpdateAnswer(asked, answer.facts.version, dependencies);
+
+  return reply;
+}
+
+function describeUpdateAnswer(
+  asked: UpdateRequestAnswer,
+  current: string,
+  dependencies: CliServiceDependencies,
+): CliReply {
+  const log = logFilePath(dependencies.settingsDirectory);
+
+  if (asked.kind === "accepted") {
+    const lines = [
+      `Updating flex-patchbay ${current} to ${asked.version}.`,
+      "The proxy waits for requests in flight, stops for the install and starts again on its own; open pages stay signed in.",
+      "If the new version does not start, it goes back to this one.",
+      `Run "flex-patchbay status" in a minute to see the version. Log: ${log}`,
+    ];
+    const accepted: CliReply = { exitCode: EXIT_OK, text: lines.join("\n") };
+
+    return accepted;
+  }
+
+  if (asked.kind === "unreachable") {
+    const unreachable: CliReply = {
+      exitCode: EXIT_FAILURE,
+      text: `The update was not asked: ${asked.reason}. Fix: see ${log}`,
+    };
+
+    return unreachable;
+  }
+
+  const fix = asked.reason === undefined ? undefined : UPDATE_FIXES[asked.reason];
+  const isRefusal = asked.status === STATUS_UNAVAILABLE;
+  const text =
+    fix === undefined ? `${asked.title}: ${asked.detail}.` : `${asked.title}. Fix: ${fix}`;
+  const refused: CliReply = { exitCode: isRefusal ? EXIT_FAILURE : EXIT_OK, text };
+
+  return refused;
+}
+
+// why: a choice of the person, so it is saved even while no proxy runs; a running proxy reads it at its next check
+async function switchAutomaticUpdates(
+  enabled: boolean,
+  dependencies: CliServiceDependencies,
+): Promise<CliReply> {
+  const store = dependencies.updateChoices;
+  const saved = store === undefined ? undefined : await store.save({ automatic: enabled });
+
+  if (store === undefined || saved === undefined || !saved.isOk) {
+    const reason = saved !== undefined && !saved.isOk ? saved.error.reason : "no settings folder";
+    const failed: CliReply = {
+      exitCode: EXIT_FAILURE,
+      text: `Automatic updates were not changed: ${reason}`,
+    };
+
+    return failed;
+  }
+
+  const choices = await store.read();
+  const state = enabled ? "on" : "off";
+
+  await dependencies.log.write(
+    "update.change",
+    `automatic updates are now ${state} (from the CLI)`,
+  );
+  const reply: CliReply = {
+    exitCode: EXIT_OK,
+    text: describeAutomaticChoice(enabled, choices.isCheckOn),
+  };
+
+  return reply;
+}
+
+function describeAutomaticChoice(enabled: boolean, isCheckOn: boolean): string {
+  const checkNote = isCheckOn
+    ? ""
+    : "\nNote: the update check is off (FLEX_PATCHBAY_UPDATE_CHECK=off or the Status switch), so no new version is found.";
+  const text = enabled
+    ? `Automatic updates: on. A new version installs on its own 72 h after it is published, never across a major version, and only when no request is in flight.${checkNote}`
+    : 'Automatic updates: off. flex-patchbay tells you about new versions; install one with "flex-patchbay update".';
+
+  return text;
+}
+
 export type { CliReply, CliServiceDependencies, SystemEntry };
-export { checkBeforeForeground, printStatus, startInBackground, stopRunning, switchSystemEntry };
+export {
+  checkBeforeForeground,
+  printStatus,
+  startInBackground,
+  stopRunning,
+  switchAutomaticUpdates,
+  switchSystemEntry,
+  updateNow,
+};

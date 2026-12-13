@@ -56,6 +56,10 @@ $openItem = $menu.Items.Add('Open settings')
 $openItem.add_Click({ Send-TrayLine 'open' })
 $statusItem = $menu.Items.Add('Status')
 $statusItem.add_Click({ Send-TrayLine 'status' })
+$updateItem = New-Object System.Windows.Forms.ToolStripMenuItem 'Update'
+$updateItem.Visible = $false
+$updateItem.add_Click({ Send-TrayLine 'update' })
+[void]$menu.Items.Add($updateItem)
 $restartItem = $menu.Items.Add('Restart')
 $restartItem.add_Click({ Send-TrayLine 'restart' })
 $autostartItem = New-Object System.Windows.Forms.ToolStripMenuItem 'Start with Windows'
@@ -86,6 +90,10 @@ function Read-ServiceLine([string]$line) {
     'autostart on' { $autostartItem.Enabled = $true; $autostartItem.Checked = $true; $autostartItem.Text = 'Start with Windows' }
     'autostart off' { $autostartItem.Enabled = $true; $autostartItem.Checked = $false; $autostartItem.Text = 'Start with Windows' }
     'autostart unavailable' { $autostartItem.Enabled = $false; $autostartItem.Checked = $false; $autostartItem.Text = 'Start with Windows (needs npm i -g)' }
+    'update none' { $updateItem.Visible = $false }
+    default {
+      if ($line -match '^update (\\d+\\.\\d+\\.\\d+)$') { $updateItem.Text = "Update to $($Matches[1])"; $updateItem.Visible = $true }
+    }
   }
 }
 

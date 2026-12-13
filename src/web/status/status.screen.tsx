@@ -17,6 +17,7 @@ import type { TextKey } from "@/i18n/text.en.ts";
 import { LoadError, LoadingRows, ProblemAlert, ScreenFrame } from "@/shell/screen.frame.tsx";
 import { CooldownSection } from "./status.cooldowns.tsx";
 import { RestartRow } from "./status.restart.tsx";
+import { UpdateRows } from "./status.update.tsx";
 import {
   type AutostartView,
   buildRequestRows,
@@ -169,6 +170,7 @@ function ServiceSection() {
           onChange={(isOn) => void switchEntry("shortcut", shortcutChange.start(isOn))}
         />
         <RestartRow facts={facts} />
+        <UpdateRows facts={facts} onChange={server.replace} />
         <p className="px-4 py-3 text-xs text-muted-foreground">
           {text("status.stopHint")}{" "}
           <code className="font-mono text-foreground">flex-patchbay stop</code>

@@ -253,6 +253,25 @@ describe("autostart availability", () => {
     expect(actualWrites).toEqual([]);
   });
 
+  it("lets an npm link turn the entry on, as a global install does", async () => {
+    const autostart = createAutostart({
+      platform: "darwin",
+      homeDirectory: folder,
+      environment: {},
+      launch: UNIX_LAUNCH,
+      runner: async () => ({ stdout: "", stderr: "" }),
+      detect: async () => "linked",
+    });
+
+    const actualEnable = await autostart.enable();
+    const actualState = await autostart.read();
+
+    const expectedState = { state: "on" };
+
+    expect(actualEnable.isOk).toBe(true);
+    expect(actualState).toEqual(expectedState);
+  });
+
   it("is unavailable on a platform with no autostart", async () => {
     const autostart = createAutostart({
       platform: "freebsd",
@@ -280,6 +299,21 @@ describe("detectInstall", () => {
     const actual = await detectInstall(runner, packageRoot);
 
     const expected = "global";
+
+    expect(actual).toBe(expected);
+  });
+
+  it("calls an npm link to this checkout linked", async () => {
+    const globalRoot = path.join(folder, "global");
+    const checkout = path.join(folder, "checkout");
+    await fileSystem.mkdir(globalRoot, { recursive: true });
+    await fileSystem.mkdir(checkout, { recursive: true });
+    await fileSystem.symlink(checkout, path.join(globalRoot, "flex-patchbay"), "junction");
+    const runner: CommandRunner = async () => ({ stdout: globalRoot, stderr: "" });
+
+    const actual = await detectInstall(runner, checkout);
+
+    const expected = "linked";
 
     expect(actual).toBe(expected);
   });

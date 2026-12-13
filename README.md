@@ -152,6 +152,26 @@ A desktop that cannot be written keeps the Start menu or app menu shortcut, and 
 </details>
 
 <details>
+<summary><strong>Updates</strong>: told on the page, installed in one click, or on their own if you opt in</summary>
+
+A global install learns of new versions on its own. At start and once a day, the proxy runs `npm view flex-patchbay` against the registry in your npm config, and the **Status** screen, the tray and the command line show what it found. Nothing else leaves your machine, and a registry that does not answer leaves the last known state alone.
+
+- **Update now.** **Update to X.Y.Z** on the **Status** screen or in the tray, or `flex-patchbay update`, installs the newest version at once and shows how old it is. It installs that exact version with `npm install -g flex-patchbay@X.Y.Z --ignore-scripts`, so no install script of the package or a dependency runs.
+- **Automatic updates** are off until you turn them on, with the one-time banner on the settings page, the **Automatic updates** switch on the **Status** screen, or `flex-patchbay update auto on`. A version then installs on its own 72 hours after it is published, so a broken release is usually withdrawn first. Automatic updates never cross a major version and never try again a version that failed on your machine.
+- **The switch.** Before it installs, the proxy waits until no request is in flight. It then hands its port and the open pages to a small update process and stops, because Windows keeps a running program's files in use. The update process installs, starts the new proxy, and checks that it answers within 30 seconds and runs the version it installed. Open settings pages stay signed in. The port is closed for the length of the install, about a minute.
+- **Rollback.** When the install fails, or the new version does not start, the update process installs the version you had and starts it again. The **Status** screen says so, and `proxy.log` in the [settings folder](#settings-folder) has every step.
+- **What never updates.** An `npx` run, a checkout and an `npm link` stay as they are, since npm would replace them with a published copy; the **Status** screen says why. A proxy started with `--foreground` shows new versions but does not install them. The proxy never installs an older version, a deprecated one or a prerelease.
+- **Turn the check off** with the **Check for updates** switch, or set `FLEX_PATCHBAY_UPDATE_CHECK=off` where the proxy runs, which wins over the switch.
+
+```sh
+flex-patchbay update            # install the newest version now
+flex-patchbay update auto on    # install new versions on their own, 72 h after release
+flex-patchbay update auto off   # only tell me (the default)
+```
+
+</details>
+
+<details>
 <summary><strong>Install the settings page as an app</strong></summary>
 
 Chrome and Edge offer to install the settings page (the install icon in the address bar, or **Install flex-patchbay** in the menu). It then opens in its own window, with its own icon in the taskbar and the Start menu or Launchpad.
@@ -166,7 +186,7 @@ Chrome and Edge offer to install the settings page (the install icon in the addr
 <details>
 <summary><strong>Tray icon and log</strong></summary>
 
-**Tray icon (Windows).** While the proxy runs, an icon in the notification area offers **Open settings**, **Status**, **Restart**, **Start with Windows** and **Quit**. **Quit** does what `flex-patchbay stop` does. macOS and Linux have no tray icon.
+**Tray icon (Windows).** While the proxy runs, an icon in the notification area offers **Open settings**, **Status**, **Restart**, **Start with Windows** and **Quit**, plus **Update to X.Y.Z** while a newer version is available. **Quit** does what `flex-patchbay stop` does. macOS and Linux have no tray icon.
 
 **Log.** The background proxy writes its start, stop and unexpected errors to `proxy.log` in the [settings folder](#settings-folder), with every saved key masked. Past 1 MB the file moves to `proxy.log.1`, and only that one previous copy is kept.
 
@@ -183,13 +203,15 @@ Chrome and Edge offer to install the settings page (the install icon in the addr
 | `stop` | Stops the proxy |
 | `autostart on`, `autostart off` | Starts the proxy when you log in, or stops doing so. Needs a global install |
 | `shortcut on`, `shortcut off` | Adds flex-patchbay to the desktop and to the Start menu, Applications or the app menu, so system search finds it, or removes it. Needs a global install |
+| `update` | Installs the newest version now. The proxy restarts on it, and goes back to the version you had if the new one does not start. Needs a global install |
+| `update auto on`, `update auto off` | Installs new versions on their own, 72 hours after release, or only tells you about them (the default) |
 | `--port <number>` | Listens on another port of `127.0.0.1`. The default is `4180`, or the value of `FLEX_PATCHBAY_PORT` |
 | `--no-open` | Starts without opening the settings page |
 | `--foreground` | Runs the proxy in this terminal until Ctrl+C, as versions before 0.9.0 did |
 | `-h`, `--help` | Shows the commands and options |
 | `-v`, `--version` | Shows the version |
 
-`FLEX_PATCHBAY_HOME` moves the settings folder. It takes an absolute path.
+`FLEX_PATCHBAY_HOME` moves the settings folder. It takes an absolute path. `FLEX_PATCHBAY_UPDATE_CHECK=off` turns the update check off.
 
 </details>
 
@@ -259,6 +281,8 @@ The proxy speaks the three request formats harnesses use, on these paths:
 - `usage.json`: the request counts behind each daily cap;
 - `.env`: keys you write by hand, if any;
 - `secrets.json`: the access token and the harness records, only on a system without a keychain;
+- `choices.json`: your answers to the page's offers, and the update switches;
+- `update-state.json`: a version that failed to install or start, so automatic updates skip it;
 - `proxy.pid`: the process, port and version of the running proxy;
 - `proxy.log` and `proxy.log.1`: the proxy's log and its one previous copy.
 
@@ -277,6 +301,7 @@ flex-patchbay is a tool to connect agent harnesses to models and test how they w
 - **Keys at rest.** The page encrypts saved keys (AES-256-GCM) into `secrets.enc`. The 32-byte master key stays in the system keychain: Windows Credential Manager, macOS Keychain or the Linux Secret Service. Without a keychain, as on a headless Linux server, keys stay in `.env` and the rest in `secrets.json`, both readable by your user alone.
 - **Where a key comes from.** The proxy reads a key from the process environment first, then from `secrets.enc`, then from `.env`. Saving a key on the page moves it out of `.env`.
 - **Keys stay out of sight.** The page shows a key's last four characters at most. Keys never appear in URLs, logs, error messages or settings responses, and the proxy removes a key from a provider error before passing it on.
+- **Updates.** The update check runs `npm view` with your own npm config, and an update installs one exact version without install scripts. The update process never loads the keychain module, and it receives the open page sessions over the private channel between processes, as a restart does.
 - **Local only.** The proxy listens on `127.0.0.1`. It refuses requests without the access token, requests whose Host is not loopback, and requests from other web pages.
 - **Your user only.** The proxy never hands out its access token: the command line reads it from your vault, which only your user can open, and a harness reads it from the settings file Connect wrote. The settings page opens from `flex-patchbay` or the tray's **Open settings**, with a link that works once and within 2 minutes; the page then keeps an HttpOnly cookie until the proxy stops, unused for 12 hours, or 7 days old. An address typed by hand or a bookmark shows how to get in.
 - **Limits.** A program that runs as your own user can open your vault, and an administrator can read everything. On Linux and macOS, other users can see a process's command line, so the one-time link is visible to them while the browser starts; it still lets one browser in, once. A browser sends the page's cookie to every port on `127.0.0.1`, so a page you open yourself on another local port while the proxy runs receives it; pages that other sites open do not.
