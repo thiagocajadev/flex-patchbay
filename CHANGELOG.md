@@ -8,6 +8,12 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Fixed
 
+## [0.17.1] - 2026-12-13
+
+### Fixed
+
+- **Start with the system** on Windows now starts the proxy at logon when it was turned on from a proxy that the Claude desktop app started. That app is an MSIX package, and Windows keeps the registry writes of its child processes in the app's private copy, which logon never reads. The page and the tray still showed **on**, but Windows never ran the entry. The Run entry is now read, written and removed through WMI (`StdRegProv` on the user's own hive), which reaches the real registry from inside or outside a package. Turning it on also creates the Run key when a fresh profile has none. A proxy turned on this way before 0.17.1 needs **Start with the system** switched off and on again.
+
 ## [0.17.0] - 2026-12-11
 
 ### Added

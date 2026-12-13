@@ -3,7 +3,12 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CommandRunner, ServiceLaunch } from "./autostart.contract.ts";
 import { createAutostart } from "./autostart.select.ts";
-import { composeRunCommand, createWindowsAutostart, RUN_KEY } from "./autostart.windows.ts";
+import {
+  composeRunCommand,
+  createWindowsAutostart,
+  HKEY_USERS,
+  RUN_KEY,
+} from "./autostart.windows.ts";
 import { detectInstall } from "./install.detect.ts";
 import { createScratchFolder, removeScratchFolder } from "./service.fixtures.ts";
 
@@ -21,23 +26,36 @@ const UNIX_LAUNCH: ServiceLaunch = {
 
 type RecordedCall = { file: string; args: readonly string[] };
 
+type RegistryCall = RecordedCall & { script: string; method?: string };
+
+const WMI_METHOD = /-MethodName (GetStringValue|SetStringValue|DeleteValue)/;
+const PRESENCE_AFTER: Record<string, boolean> = { SetStringValue: true, DeleteValue: false };
+
+// why: the Windows autostart speaks to WMI through an encoded PowerShell script, so the fake decodes it to learn which StdRegProv method was asked for
 function createRegistryRunner(hasEntry: boolean) {
-  const calls: RecordedCall[] = [];
+  const calls: RegistryCall[] = [];
   let isPresent = hasEntry;
   const runner: CommandRunner = async (file, args) => {
-    calls.push({ file, args });
+    const script = decodeEncodedScript(args);
+    const method = WMI_METHOD.exec(script)?.[1];
 
-    if (args[0] === "query" && !isPresent) {
-      throw Object.assign(new Error("not found"), { stderr: "ERROR: value not found" });
-    }
+    calls.push({ file, args, script, method });
+    isPresent = PRESENCE_AFTER[method ?? ""] ?? isPresent;
+    const stdout = method === "GetStringValue" && isPresent ? "on\r\n" : "off\r\n";
 
-    isPresent = args[0] === "add" ? true : args[0] === "delete" ? false : isPresent;
-
-    return { stdout: "", stderr: "" };
+    return { stdout, stderr: "" };
   };
   const recorder = { runner, calls };
 
   return recorder;
+}
+
+function decodeEncodedScript(args: readonly string[]): string {
+  const position = args.indexOf("-EncodedCommand");
+  const encoded = position === -1 ? "" : (args[position + 1] ?? "");
+  const script = Buffer.from(encoded, "base64").toString("utf16le");
+
+  return script;
 }
 
 let folder: string;
@@ -60,30 +78,45 @@ describe("Windows autostart", () => {
     });
 
     const actual = await autostart.enable();
-    const actualAdd = registry.calls.find((call) => call.args[0] === "add");
+    const actualWrite = registry.calls.find((call) => call.method === "SetStringValue");
 
-    const expectedTool = "C:\\Windows\\System32\\reg.exe";
     const expectedCommand =
       'C:\\Windows\\System32\\conhost.exe --headless "C:\\Program Files\\nodejs\\node.exe" ' +
       `${LAUNCH.cliFile} --service --port 4180`;
     const expected = { isOk: true, value: { state: "on" } };
 
     expect(actual).toEqual(expected);
-    expect(actualAdd?.file).toBe(expectedTool);
-    expect(actualAdd?.args).toEqual([
-      "add",
-      RUN_KEY,
-      "/v",
-      "flex-patchbay",
-      "/t",
-      "REG_SZ",
-      "/d",
-      expectedCommand,
-      "/f",
-    ]);
+    expect(actualWrite?.script).toContain(`'${expectedCommand}'`);
+    expect(actualWrite?.script).toContain("'flex-patchbay'");
+    expect(actualWrite?.script).toContain("-MethodName CreateKey");
   });
 
-  it("reads on and off from the query exit, and disabling an absent value deletes nothing", async () => {
+  // regression (2026-12-13): reg.exe started by a child of the MSIX-packaged Claude app wrote HKCU into the app's private copy, so Windows never ran the entry at logon
+  it("writes through WMI StdRegProv in the user's own hive, which no packaged app's registry copy can hold", async () => {
+    const registry = createRegistryRunner(false);
+    const autostart = createWindowsAutostart({
+      runner: registry.runner,
+      launch: LAUNCH,
+      systemRoot: "C:\\Windows",
+    });
+
+    await autostart.enable();
+    const actualWrite = registry.calls.find((call) => call.method === "SetStringValue");
+    const actualRegistryTools = registry.calls.filter((call) => call.file.endsWith("reg.exe"));
+
+    const expectedTool = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
+    const expectedClass = "-ClassName StdRegProv";
+    const expectedHive = `hDefKey = [uint32]${HKEY_USERS}`;
+    const expectedKey = "\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+
+    expect(actualWrite?.file).toBe(expectedTool);
+    expect(actualWrite?.script).toContain(expectedClass);
+    expect(actualWrite?.script).toContain(expectedHive);
+    expect(actualWrite?.script).toContain(expectedKey);
+    expect(actualRegistryTools).toEqual([]);
+  });
+
+  it("reads on and off from the WMI answer, and disabling an absent value deletes nothing", async () => {
     const present = createRegistryRunner(true);
     const absent = createRegistryRunner(false);
 
@@ -99,7 +132,7 @@ describe("Windows autostart", () => {
       runner: absent.runner,
       launch: LAUNCH,
     }).disable();
-    const actualDeletes = absent.calls.filter((call) => call.args[0] === "delete");
+    const actualDeletes = absent.calls.filter((call) => call.method === "DeleteValue");
 
     const expectedOn = { state: "on" };
     const expectedOff = { state: "off" };
@@ -113,15 +146,17 @@ describe("Windows autostart", () => {
 
   it("reports a registry failure with its tool message", async () => {
     const runner: CommandRunner = async () => {
-      throw Object.assign(new Error("failed"), { stderr: "ERROR: Access is denied." });
+      throw Object.assign(new Error("failed"), { stderr: "StdRegProv SetStringValue returned 5" });
     };
 
     const actual = await createWindowsAutostart({ runner, launch: LAUNCH }).enable();
     const actualReason = actual.isOk ? "" : actual.reason;
+    const actualFix = actual.isOk ? "" : actual.fix;
 
-    const expectedDetail = "ERROR: Access is denied.";
+    const expectedDetail = "StdRegProv SetStringValue returned 5";
 
     expect(actualReason).toContain(expectedDetail);
+    expect(actualFix).toContain(RUN_KEY);
   });
 
   it("quotes only the parts with spaces", () => {
@@ -203,7 +238,7 @@ describe("autostart availability", () => {
 
     const actualState = await autostart.read();
     const actualEnable = await autostart.enable();
-    const actualWrites = registry.calls.filter((call) => call.args[0] === "add");
+    const actualWrites = registry.calls.filter((call) => call.method === "SetStringValue");
 
     const expectedState = {
       state: "unavailable",

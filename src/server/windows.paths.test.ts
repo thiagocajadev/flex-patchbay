@@ -39,7 +39,7 @@ const LAUNCH: ServiceLaunch = {
 };
 
 describe("Windows paths on a host whose default path style is posix", () => {
-  it("calls reg.exe and conhost.exe by backslash System32 paths", async () => {
+  it("calls powershell.exe and conhost.exe by backslash System32 paths", async () => {
     const calls: { file: string; args: readonly string[] }[] = [];
     const runner: CommandRunner = async (file, args) => {
       calls.push({ file, args });
@@ -51,15 +51,16 @@ describe("Windows paths on a host whose default path style is posix", () => {
 
     await autostart.enable();
     const actualTool = calls[0]?.file;
-    const actualCommand = calls[0]?.args[7];
+    const encodedScript = calls[0]?.args.at(-1) ?? "";
+    const actualScript = Buffer.from(encodedScript, "base64").toString("utf16le");
 
-    const expectedTool = "C:\\Windows\\System32\\reg.exe";
+    const expectedTool = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
     const expectedCommand =
       'C:\\Windows\\System32\\conhost.exe --headless "C:\\Program Files\\nodejs\\node.exe" ' +
       "C:\\tools\\cli.js --service --port 4180";
 
     expect(actualTool).toBe(expectedTool);
-    expect(actualCommand).toBe(expectedCommand);
+    expect(actualScript).toContain(`'${expectedCommand}'`);
   });
 
   it("starts the tray's PowerShell by a backslash System32 path", () => {

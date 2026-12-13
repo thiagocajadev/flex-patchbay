@@ -12,6 +12,11 @@ import {
   type LauncherLaunch,
   type LauncherState,
 } from "./launcher.contract.ts";
+import {
+  composePowerShellArguments,
+  POWERSHELL_TIMEOUT_MS,
+  quotePowerShell,
+} from "./windows.powershell.ts";
 
 type WindowsLauncherOptions = {
   runner: CommandRunner;
@@ -33,10 +38,6 @@ const ICON_FILE = "flex-patchbay.ico";
 const LINK_FILE = `${LAUNCHER_NAME}.lnk`;
 // why: the script reports a desktop it could not write on stdout with this prefix, so the Start menu shortcut still counts as made
 const DESKTOP_FAILED = "desktop-failed: ";
-// why: PowerShell's first start can take several seconds on a cold machine
-const POWERSHELL_TIMEOUT_MS = 30_000;
-// why: PowerShell ends a single-quoted string at any of these four characters, so each is doubled to stay literal
-const POWERSHELL_QUOTES = /['\u2018\u2019\u201A\u201B]/g;
 
 // why: Windows search lists the user's Start menu Programs folder, which needs no admin
 function createWindowsLauncher(options: WindowsLauncherOptions): Launcher {
@@ -164,13 +165,6 @@ function readDesktopFailure(output: string): string | undefined {
   return failure;
 }
 
-function composePowerShellArguments(script: string): string[] {
-  const encoded = Buffer.from(script, "utf16le").toString("base64");
-  const args = ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded];
-
-  return args;
-}
-
 // why: an encoded command reports errors as CLIXML, so the catch writes one plain line; values stay single-quoted literals. The desktop is resolved the way Windows does, so a OneDrive-redirected Desktop works, and a desktop that fails leaves the Start menu shortcut in place (SPEC 1)
 function composeShortcutScript(fields: ShortcutFields): string {
   const script = [
@@ -227,12 +221,6 @@ function composeDesktopRemovalScript(): string {
   ].join("\n");
 
   return script;
-}
-
-function quotePowerShell(text: string): string {
-  const quoted = `'${text.replace(POWERSHELL_QUOTES, (quote) => `${quote}${quote}`)}'`;
-
-  return quoted;
 }
 
 export {
