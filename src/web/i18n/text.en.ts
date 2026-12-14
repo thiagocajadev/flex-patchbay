@@ -85,6 +85,10 @@ const TEXT_EN = {
   "providers.paidSave": "Save paid use",
   "providers.paidSaved": "Paid use saved",
   "providers.keyStoredShort": "Saved",
+  "providers.keyHosts": "for {hosts}",
+  "providers.keyUnbound": "Saved for {hosts}. Save it again to use it with this provider.",
+  "providers.keyUnboundNowhere":
+    "Not saved for this provider's host. Save it again to use it here.",
   "providers.sourceVault": "encrypted with a key kept in the system keychain",
   "providers.sourceEnvFile": "in the .env file; save it again to encrypt it",
   "providers.sourceEnvFilePlain": "in the .env file",
@@ -300,7 +304,9 @@ const TEXT_EN = {
   "update.availableMajor":
     "Version {version} is a new major version, published {age}. Automatic updates do not install it: read the release notes first.",
   "update.waitingSoak":
-    "Version {version} was published {age}. It installs on its own on {date}, 72 hours after release.",
+    "Version {version} was published {age}. It installs on its own on {date}, {hours} hours after release.",
+  "update.availableUnverified":
+    "Version {version} is available, published {age}. Automatic updates do not install it, because it is not verified as built by this repository's release workflow.",
   "update.waitingBusy": "Version {version} installs as soon as the requests in progress finish.",
   "update.installing": "Installing version {version}. The proxy starts again on its own.",
   "update.failed":
@@ -311,10 +317,18 @@ const TEXT_EN = {
     "Updates need a global install, because an npx cache or a checkout can be cleared or moved. Run this:",
   "update.unavailableForeground":
     "Running in a terminal: only a proxy in the background updates itself.",
+  "update.provenanceVerified": "Built by this repository's release workflow.",
+  "update.provenanceMissing": "Not verified: npm has no provenance for this version.",
+  "update.provenanceMismatch":
+    "Not verified: its provenance names another repository, workflow or tag.",
+  "update.provenanceUnchecked":
+    "Not verified yet: the check could not run. It runs again at the next update check.",
   "update.releaseNotes": "Release notes for {version}",
   "update.now": "Update to {version}",
   "update.confirmHint":
     "The proxy finishes the requests in progress, stops for the install, about a minute, and starts again. Open pages stay signed in.",
+  "update.confirmUnverified":
+    "This version is not verified as built by this repository's release workflow. Update only if you trust where it came from.",
   "update.confirm": "Update now",
   "update.cancel": "Cancel",
   "update.updating": "Updating…",
@@ -324,15 +338,20 @@ const TEXT_EN = {
   "update.notStarted":
     "The update did not start, so this proxy kept running. See proxy.log in {folder}.",
   "update.timedOut":
-    "The proxy did not come back within 6 minutes. See proxy.log in {folder}, or run flex-patchbay.",
+    "The proxy did not come back within 6 minutes. Run {command}, then flex-patchbay. See proxy.log in {folder}.",
+  "update.stoppedTitle": "An update left the proxy stopped",
+  "update.stoppedDetail":
+    "On {date}, the update to {version} did not finish and the version you had did not start again: {reason}",
+  "update.stoppedDismiss": "Dismiss",
+  "update.stoppedDismissFailed": "The notice was not dismissed",
   "update.automatic": "Automatic updates",
   "update.automaticHint":
-    "Installs a new version on its own 72 hours after it is published, never across a major version.",
+    "Installs a new version on its own {hours} hours after it is published, only one built by this repository's release workflow, never across a major version.",
   "update.check": "Check for updates",
   "update.checkHint": "Asks your npm registry for the latest version at start and once a day.",
   "update.offerTitle": "Keep flex-patchbay up to date on its own?",
   "update.offerDetail":
-    "A new version installs 72 hours after it is published, so a broken release is usually withdrawn first. It never crosses a major version, waits for requests in progress, and goes back to the version you had if the new one does not start. You can change this in Status.",
+    "A new version installs {hours} hours after it is published, so a broken release is usually withdrawn first. It never crosses a major version, waits for requests in progress, and goes back to the version you had if the new one does not start. You can change this in Status.",
   "update.offerTurnOn": "Turn on automatic updates",
   "status.endCooldown": "End the rest of {provider}, {model}",
   "status.endCooldownFailed": "The rest was not ended",

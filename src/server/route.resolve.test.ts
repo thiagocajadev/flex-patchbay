@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createCooldownTracker } from "./fallback.policy.ts";
+import { keyRingOf } from "./key.fixtures.ts";
 import { buildProviderRegistry, type ProviderRegistry } from "./provider.registry.ts";
 import { type RouteSetting, resolveRoute } from "./route.resolve.ts";
 
@@ -35,7 +36,7 @@ function resolveFor(requestedModel: string, cooldowns = createCooldownTracker(()
     requestedModel,
     routes: ROUTES,
     registry: presetRegistry(),
-    keys: KEYS,
+    keys: keyRingOf(KEYS),
     cooldowns,
   });
 
@@ -51,7 +52,7 @@ describe("resolveRoute", () => {
         { model: "*", chain: [{ provider: "cloudflare", model: "@cf/zai-org/glm-4.7-flash" }] },
       ],
       registry: presetRegistry(),
-      keys: { CLOUDFLARE_API_KEY: "cf-token" },
+      keys: keyRingOf({ CLOUDFLARE_API_KEY: "cf-token" }),
       cooldowns: createCooldownTracker(() => NOW),
     });
     const actualFix = actual.isOk ? undefined : actual.error.fix;
@@ -129,7 +130,7 @@ describe("resolveRoute", () => {
       requestedModel: "claude-sonnet-5-5",
       routes: [{ model: "*", chain: [{ provider: "nvidia-nim" }] }],
       registry: presetRegistry(),
-      keys: { NVIDIA_API_KEY: "nvapi-example" },
+      keys: keyRingOf({ NVIDIA_API_KEY: "nvapi-example" }),
       cooldowns,
     };
 
@@ -189,7 +190,7 @@ describe("resolveRoute", () => {
       requestedModel: "gpt-6",
       routes: ROUTES.filter((route) => route.model !== "*"),
       registry: presetRegistry(),
-      keys: KEYS,
+      keys: keyRingOf(KEYS),
       cooldowns: createCooldownTracker(() => NOW),
     });
 
@@ -210,7 +211,7 @@ describe("resolveRoute", () => {
       requestedModel: "claude-sonnet-5-5",
       routes: ROUTES,
       registry: presetRegistry(),
-      keys: {},
+      keys: keyRingOf({}),
       cooldowns: createCooldownTracker(() => NOW),
     });
 
@@ -240,7 +241,7 @@ describe("resolveRoute", () => {
       requestedModel: "auto",
       routes,
       registry: presetRegistry(),
-      keys: KEYS,
+      keys: keyRingOf(KEYS),
       cooldowns: createCooldownTracker(() => NOW),
     });
     const actualEntries = resolved.isOk
@@ -268,7 +269,7 @@ describe("resolveRoute", () => {
       requestedModel: "openai/gpt-6.2-sol",
       routes: ROUTES,
       registry: registry.isOk ? registry.value : presetRegistry(),
-      keys: { ...KEYS, OPENAI_API_KEY: "sk_example" },
+      keys: keyRingOf({ ...KEYS, OPENAI_API_KEY: "sk_example" }),
       cooldowns: createCooldownTracker(() => NOW),
     });
     const actualEntries = resolved.isOk
@@ -291,7 +292,7 @@ describe("resolveRoute", () => {
       requestedModel: "google/gemini-3.6-flash",
       routes,
       registry: presetRegistry(),
-      keys: KEYS,
+      keys: keyRingOf(KEYS),
       cooldowns: createCooldownTracker(() => NOW),
     });
     const actualModel = resolved.isOk ? resolved.value[0]?.model : undefined;
@@ -309,7 +310,7 @@ describe("resolveRoute", () => {
       requestedModel: requested,
       routes: ROUTES,
       registry: presetRegistry(),
-      keys: { ...KEYS, ...extraKeys },
+      keys: keyRingOf({ ...KEYS, ...extraKeys }),
       cooldowns: createCooldownTracker(() => NOW),
     });
     const actualEntries = resolved.isOk
@@ -327,7 +328,7 @@ describe("resolveRoute", () => {
         { model: "*", chain: [{ provider: "zai" }, { provider: "ollama", model: "qwen3.5:4b" }] },
       ],
       registry: presetRegistry(),
-      keys: {},
+      keys: keyRingOf({}),
       cooldowns: createCooldownTracker(() => NOW),
     });
     const actualFix = actual.isOk ? undefined : actual.error.fix;

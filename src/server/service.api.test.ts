@@ -468,7 +468,13 @@ describe("shortcut offer", () => {
 describe("updates", () => {
   const FACTS: UpdateFacts = {
     current: "0.17.1",
-    latest: { version: "0.18.0", publishedAt: "2026-12-01T00:00:00.000Z" },
+    latest: {
+      version: "0.18.0",
+      publishedAt: "2026-12-01T00:00:00.000Z",
+      soakEndsAt: "2026-12-04T00:00:00.000Z",
+      provenance: "verified",
+    },
+    soakHours: 72,
     state: "available",
     isAutomatic: false,
     isCheckOn: true,
@@ -494,6 +500,12 @@ describe("updates", () => {
       },
       answerOffer: async () => {
         current = { ...current, offer: "answered" };
+
+        return { isOk: true, value: current };
+      },
+      dismissStopped: async () => {
+        const { stopped: _dismissed, ...rest } = current;
+        current = rest;
 
         return { isOk: true, value: current };
       },
@@ -538,6 +550,16 @@ describe("updates", () => {
     expect(actualData).toEqual({ version: "0.18.0" });
   });
 
+  it("tells Update now whether the version was built by the release workflow", async () => {
+    const { api } = createUpdateFake({ isOk: true, version: "0.18.0", provenance: "missing" });
+
+    const actual = (await readEnvelope(await api.request("/api/update", { method: "POST" }))).data;
+
+    const expected = { version: "0.18.0", provenance: "missing" };
+
+    expect(actual).toEqual(expected);
+  });
+
   it.each([
     ["nothing to install", "none" as const, 409],
     ["an update under way", "under-way" as const, 409],
@@ -557,10 +579,12 @@ describe("updates", () => {
     const actualApply = await api.request("/api/update", { method: "POST" });
     const actualSettings = await api.request(postJson("/api/update/settings", { automatic: true }));
     const actualOffer = await api.request("/api/update-offer", { method: "POST" });
+    const actualNotice = await api.request(postJson("/api/update/stopped-notice", {}));
 
     expect(actualApply.status).toBe(503);
     expect(actualSettings.status).toBe(503);
     expect(actualOffer.status).toBe(503);
+    expect(actualNotice.status).toBe(503);
   });
 
   it("saves the switches and answers with the new facts", async () => {
@@ -599,6 +623,7 @@ describe("updates", () => {
           apply: async () => ({ isOk: false, refusal: "none" }),
           saveChoices: async () => ({ isOk: true, value: { ...FACTS, isCheckOn: false } }),
           answerOffer: async () => ({ isOk: true, value: FACTS }),
+          dismissStopped: async () => ({ isOk: true, value: FACTS }),
           start: () => undefined,
           stop: () => undefined,
         },
@@ -610,6 +635,24 @@ describe("updates", () => {
 
     expect(actualLocked.status).toBe(409);
     expect(actualOff.status).toBe(200);
+  });
+
+  it("reports a stop an update left, and dismisses it with the update facts", async () => {
+    const stopped = {
+      at: "2026-12-13T11:00:00.000Z",
+      version: "0.18.0",
+      reason: "0.17.1 did not start",
+      fix: `run "npm i -g flex-patchbay@0.17.1", then "flex-patchbay"`,
+    };
+    const { api } = createUpdateFake({ isOk: true, version: "0.18.0" }, { ...FACTS, stopped });
+
+    const actualBefore = (await readEnvelope(await api.request("/api/server"))).data;
+    const actual = await api.request(postJson("/api/update/stopped-notice", {}));
+    const actualData = (await readEnvelope(actual)).data;
+
+    expect(actualBefore).toEqual(expect.objectContaining({ update: { ...FACTS, stopped } }));
+    expect(actual.status).toBe(200);
+    expect(actualData).toEqual(FACTS);
   });
 
   it("answers the update offer for good", async () => {

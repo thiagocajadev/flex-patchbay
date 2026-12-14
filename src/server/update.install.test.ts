@@ -138,6 +138,44 @@ describe("update record", () => {
     expect(actualCleared).toBeUndefined();
   });
 
+  it("keeps a stop notice when the failure clears, and the failure when the notice is dismissed", async () => {
+    const record = createUpdateRecord(folder);
+    const failure = { version: "0.18.0", at: "2026-12-13T12:00:00.000Z", reason: "did not start" };
+    const stopped = {
+      ...failure,
+      fix: `run "npm i -g flex-patchbay@0.17.1", then "flex-patchbay"`,
+    };
+
+    await record.rememberFailure(failure);
+    await record.rememberStopped(stopped);
+    await record.clearFailure();
+    const actualStopped = await record.readStopped();
+    await record.rememberFailure(failure);
+    await record.clearStopped();
+    const actualFailure = await record.readFailure();
+    const actualNotice = await record.readStopped();
+    await record.clearFailure();
+    const actualFiles = await fileSystem.readdir(folder);
+
+    expect(actualStopped).toEqual(stopped);
+    expect(actualFailure).toEqual(failure);
+    expect(actualNotice).toBeUndefined();
+    expect(actualFiles).not.toContain("update-state.json");
+  });
+
+  it("keeps both entries when a failure and a stop are written at once", async () => {
+    const record = createUpdateRecord(folder);
+    const failure = { version: "0.18.0", at: "2026-12-13T12:00:00.000Z", reason: "did not start" };
+    const stopped = { ...failure, fix: "run npm i -g flex-patchbay@0.17.1" };
+
+    await Promise.all([record.rememberFailure(failure), record.rememberStopped(stopped)]);
+    const actualFailure = await record.readFailure();
+    const actualStopped = await record.readStopped();
+
+    expect(actualFailure).toEqual(failure);
+    expect(actualStopped).toEqual(stopped);
+  });
+
   it("ignores a file that is not shaped as a failure", async () => {
     await fileSystem.writeFile(
       path.join(folder, "update-state.json"),

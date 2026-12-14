@@ -87,6 +87,10 @@ const TEXT_PT_BR: Record<TextKey, string> = {
   "providers.paidSave": "Salvar uso pago",
   "providers.paidSaved": "Uso pago salvo",
   "providers.keyStoredShort": "Salva",
+  "providers.keyHosts": "para {hosts}",
+  "providers.keyUnbound": "Salva para {hosts}. Salve de novo para usar com este provedor.",
+  "providers.keyUnboundNowhere":
+    "Não foi salva para o host deste provedor. Salve de novo para usar aqui.",
   "providers.sourceVault": "cifrada com uma chave guardada no chaveiro do sistema",
   "providers.sourceEnvFile": "no arquivo .env; salve de novo para cifrar",
   "providers.sourceEnvFilePlain": "no arquivo .env",
@@ -303,7 +307,9 @@ const TEXT_PT_BR: Record<TextKey, string> = {
   "update.availableMajor":
     "A versão {version} é uma nova versão major, publicada {age}. As atualizações automáticas não a instalam: leia as notas da versão antes.",
   "update.waitingSoak":
-    "A versão {version} foi publicada {age}. Ela se instala sozinha em {date}, 72 horas depois do lançamento.",
+    "A versão {version} foi publicada {age}. Ela se instala sozinha em {date}, {hours} horas depois do lançamento.",
+  "update.availableUnverified":
+    "A versão {version} está disponível, publicada {age}. As atualizações automáticas não a instalam, porque não foi verificado que ela saiu do fluxo de release deste repositório.",
   "update.waitingBusy":
     "A versão {version} se instala assim que as requisições em andamento terminarem.",
   "update.installing": "Instalando a versão {version}. O proxy volta sozinho.",
@@ -315,10 +321,19 @@ const TEXT_PT_BR: Record<TextKey, string> = {
     "As atualizações precisam de uma instalação global, porque um cache do npx ou um checkout pode ser apagado ou movido. Rode isto:",
   "update.unavailableForeground":
     "Rodando num terminal: só um proxy em segundo plano se atualiza sozinho.",
+  "update.provenanceVerified": "Gerada pelo fluxo de release deste repositório.",
+  "update.provenanceMissing":
+    "Não verificada: o npm não tem procedência (provenance) para esta versão.",
+  "update.provenanceMismatch":
+    "Não verificada: a procedência aponta outro repositório, fluxo ou tag.",
+  "update.provenanceUnchecked":
+    "Ainda não verificada: a verificação não conseguiu rodar. Ela roda de novo na próxima verificação de atualizações.",
   "update.releaseNotes": "Notas da versão {version}",
   "update.now": "Atualizar para {version}",
   "update.confirmHint":
     "O proxy termina as requisições em andamento, para durante a instalação, cerca de um minuto, e volta. As páginas abertas continuam com acesso.",
+  "update.confirmUnverified":
+    "Não foi verificado que esta versão saiu do fluxo de release deste repositório. Atualize só se você confia na origem dela.",
   "update.confirm": "Atualizar agora",
   "update.cancel": "Cancelar",
   "update.updating": "Atualizando…",
@@ -328,16 +343,21 @@ const TEXT_PT_BR: Record<TextKey, string> = {
   "update.notStarted":
     "A atualização não começou, então este proxy continuou rodando. Veja o proxy.log em {folder}.",
   "update.timedOut":
-    "O proxy não voltou em 6 minutos. Veja o proxy.log em {folder}, ou rode flex-patchbay.",
+    "O proxy não voltou em 6 minutos. Rode {command} e depois flex-patchbay. Veja o proxy.log em {folder}.",
+  "update.stoppedTitle": "Uma atualização deixou o proxy parado",
+  "update.stoppedDetail":
+    "Em {date}, a atualização para a {version} não terminou e a versão que você tinha não voltou a iniciar: {reason}",
+  "update.stoppedDismiss": "Dispensar",
+  "update.stoppedDismissFailed": "O aviso não foi dispensado",
   "update.automatic": "Atualizações automáticas",
   "update.automaticHint":
-    "Instala uma versão nova sozinho 72 horas depois de publicada, nunca de uma versão major para outra.",
+    "Instala sozinho uma versão nova {hours} horas depois de publicada, só se ela saiu do fluxo de release deste repositório, nunca de uma versão major para outra.",
   "update.check": "Verificar atualizações",
   "update.checkHint":
     "Pergunta ao seu registro do npm qual é a versão mais recente ao iniciar e uma vez por dia.",
   "update.offerTitle": "Manter o flex-patchbay atualizado sozinho?",
   "update.offerDetail":
-    "Uma versão nova se instala 72 horas depois de publicada, então uma versão com defeito costuma ser retirada antes. Nunca muda de versão major, espera as requisições em andamento e volta para a versão que você tinha se a nova não iniciar. Você pode mudar isso em Status.",
+    "Uma versão nova se instala {hours} horas depois de publicada, então uma versão com defeito costuma ser retirada antes. Nunca muda de versão major, espera as requisições em andamento e volta para a versão que você tinha se a nova não iniciar. Você pode mudar isso em Status.",
   "update.offerTurnOn": "Ligar atualizações automáticas",
   "status.endCooldown": "Encerrar a pausa de {provider}, {model}",
   "status.endCooldownFailed": "A pausa não foi encerrada",

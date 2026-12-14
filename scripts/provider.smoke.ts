@@ -41,7 +41,7 @@ async function main(): Promise<void> {
   });
 
   console.log(`Settings: ${loaded.value.directory}`);
-  console.log(formatReport(checks, registry.value, loaded.value.keys));
+  console.log(formatReport(checks, registry.value, loaded.value.keys.values));
 }
 
 function formatReport(

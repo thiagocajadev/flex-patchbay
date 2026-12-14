@@ -534,6 +534,10 @@ describe("runService updates", () => {
         environment: {},
         findInstall: async () => "global",
         findLatest: async () => ({ isOk: true, latest: LATEST }),
+        verifyProvenance: async () => ({
+          verdict: "verified",
+          reason: "built by the release workflow",
+        }),
         launchUpdater: async (launch) => {
           launches.push(launch);
 

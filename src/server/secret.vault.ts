@@ -11,6 +11,8 @@ type VaultContents = {
   accessToken?: string;
   harnesses?: Record<string, unknown>;
   harnessFiles?: Record<string, unknown>;
+  bindings?: unknown;
+  hasMigratedBindings?: boolean;
 };
 
 type VaultStorage = "keychain" | "file";

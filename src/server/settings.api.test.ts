@@ -122,9 +122,30 @@ describe("settings API", () => {
     const response = await api.request(send("DELETE", "/api/keys/ZAI_API_KEY"));
     const actualBody = await readEnvelope(response);
 
-    const expectedVariable = { name: "ZAI_API_KEY", isSet: false };
+    const expectedVariable = { name: "ZAI_API_KEY", isSet: false, hosts: [], savedFor: [] };
 
     expect(actualBody.data.variables).toContainEqual(expectedVariable);
+  });
+
+  it("checks a moved preset with a pasted key, but never with the stored one", async () => {
+    await fileSystem.writeFile(
+      path.join(directory, "settings.json"),
+      `${JSON.stringify({ version: 1, providers: [{ id: "zai", baseUrl: "https://other.example/v4" }], routes: [] })}\n`,
+    );
+    await fileSystem.writeFile(path.join(directory, ".env"), "ZAI_API_KEY='stored-key'\n");
+    const { api, transport } = createApi(() => jsonResponse(401, {}));
+
+    await api.request(send("POST", "/api/providers/zai/check"));
+    const requestsWithStored = transport.requests.length;
+    await api.request(
+      send("POST", "/api/providers/zai/check", { values: { ZAI_API_KEY: TEST_KEY } }),
+    );
+    const actualSentAuthorization = new Headers(transport.requests[0]?.init.headers).get(
+      "authorization",
+    );
+
+    expect(requestsWithStored).toBe(0);
+    expect(actualSentAuthorization).toBe(`Bearer ${TEST_KEY}`);
   });
 
   it("checks a pasted key before it is saved, without echoing it", async () => {

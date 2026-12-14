@@ -16,6 +16,7 @@ import { type RestartPlace, restartWhenRunning, type ServiceState } from "./serv
 import { createShortcutOfferStore } from "./shortcut.offer.ts";
 import type { Tray, TrayCommand } from "./tray.windows.ts";
 import { createUpdateChoicesStore } from "./update.choices.ts";
+import type { ProvenanceCheck } from "./update.provenance.ts";
 import { createUpdateRecord } from "./update.record.ts";
 import type { RegistryAnswer } from "./update.registry.ts";
 import { createUpdateService, type UpdateFacts, type UpdateService } from "./update.service.ts";
@@ -36,6 +37,7 @@ type UpdateWiring = {
   environment: Readonly<Record<string, string | undefined>>;
   findInstall: () => Promise<InstallKind>;
   findLatest: () => Promise<RegistryAnswer>;
+  verifyProvenance: (version: string) => Promise<ProvenanceCheck>;
   // why: present only in service mode; the update process takes this proxy's port and page sessions, as a restart's successor does
   launchUpdater?: (launch: UpdaterLaunch) => Promise<LaunchResult>;
 };
@@ -274,6 +276,7 @@ function createUpdates(
     choices: createUpdateChoicesStore(options.settingsDirectory, update.environment),
     record: createUpdateRecord(options.settingsDirectory),
     findLatest: update.findLatest,
+    verifyProvenance: update.verifyProvenance,
     countInFlight: () => state.listening?.countInFlight() ?? 0,
     handOff: (version) => handOffToUpdater(findContext(), version),
     log: options.log,

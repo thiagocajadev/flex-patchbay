@@ -9,6 +9,7 @@ import { createServiceLog, type ServiceLog } from "./service.log.ts";
 import { readPidRecord } from "./service.pid.ts";
 import { currentSettingsHost, resolveSettingsDir } from "./settings.resolve.ts";
 import { type InstallResult, installExactVersion, readInstalledVersion } from "./update.install.ts";
+import { notifyStop, type StopNotice } from "./update.notify.ts";
 import { parseStableVersion } from "./update.policy.ts";
 import { createUpdateRecord, type UpdateRecord } from "./update.record.ts";
 
@@ -25,6 +26,8 @@ type ApplyDependencies = {
   launch: (port: number, sessions: PageSessionRecord[]) => Promise<LaunchResult>;
   waitForExit: (pid: number) => Promise<boolean>;
   endProcess: (pid: number) => void;
+  // why: answers the reason the notification was not shown, or nothing
+  notify: (notice: StopNotice) => Promise<string | undefined>;
   now: () => Date;
 };
 
@@ -218,13 +221,35 @@ async function restorePrevious(place: ApplyPlace): Promise<InstallResult> {
   return restored;
 }
 
+// why: no proxy runs after this, so the stop is written where the next proxy and "flex-patchbay status" read it (SPEC wave D)
 async function stopWithFix(place: ApplyPlace, reason: string): Promise<ApplyOutcome> {
-  const fix = `run "npm i -g flex-patchbay@${place.previous}", then "flex-patchbay"`;
+  const { request, previous, dependencies } = place;
+  const fix = `run "npm i -g flex-patchbay@${previous}", then "flex-patchbay"`;
 
-  await place.dependencies.log.write(
-    "update.failed",
-    `${reason}. The proxy is stopped. Fix: ${fix}`,
-  );
+  await dependencies.log.write("update.failed", `${reason}. The proxy is stopped. Fix: ${fix}`);
+  const remembered = await dependencies.record.rememberStopped({
+    at: dependencies.now().toISOString(),
+    version: request.version,
+    reason,
+    fix,
+  });
+
+  if (!remembered.isOk) {
+    await dependencies.log.write(
+      "update.failed",
+      `the stop was not written to update-state.json, so Status will not show it: ${remembered.error.reason}`,
+    );
+  }
+
+  const notifyFailure = await dependencies.notify({ version: request.version, fix });
+
+  if (notifyFailure !== undefined) {
+    await dependencies.log.write(
+      "update.failed",
+      `the system notification of the stop was not shown: ${notifyFailure}`,
+    );
+  }
+
   const stopped: ApplyOutcome = { kind: "stopped", reason, fix };
 
   return stopped;
@@ -277,6 +302,7 @@ function createApplyDependencies(settingsDirectory: string): ApplyDependencies {
     endProcess: (pid) => {
       process.kill(pid);
     },
+    notify: (notice) => notifyStop(notice, { platform: process.platform, runner: runCommand }),
     now: () => new Date(),
   };
 

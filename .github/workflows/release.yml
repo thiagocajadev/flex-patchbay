@@ -1,0 +1,38 @@
+name: Release
+
+# why: a release built here carries npm provenance that names this workflow and its tag, which the update verifier requires; the trusted publisher on npmjs.com is stage-only, so nothing reaches `latest` until the developer approves the staged version with 2FA
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  stage:
+    name: Stage ${{ github.ref_name }} on npm
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          cache: npm
+      - name: Use npm 11.21.3 (npm stage needs 11.15.0 or later)
+        run: npm install --global npm@11.21.3
+      - name: Refuse a tag that differs from package.json
+        run: node -e "const v = require('./package.json').version; const tag = process.env.GITHUB_REF_NAME; if (tag !== 'v' + v) { console.error('tag ' + tag + ' does not match package.json version ' + v); process.exit(1); }"
+      - run: npm ci
+      - name: Lint, test and build once
+        run: npm run check
+      - name: Stage the version (provenance comes from trusted publishing)
+        run: npm stage publish --ignore-scripts

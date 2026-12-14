@@ -25,7 +25,15 @@ type RouteSetting = { model: string; chain: ChainEntrySetting[] };
 
 type KeySource = "environment" | "vault" | "env-file";
 
-type VariableStatus = { name: string; isSet: boolean; hint?: string; source?: KeySource };
+type VariableStatus = {
+  name: string;
+  isSet: boolean;
+  hint?: string;
+  source?: KeySource;
+  hosts: string[];
+  // why: the hosts the key was saved for, named when a provider moved away from them
+  savedFor: string[];
+};
 
 type KeyStorage = "keychain" | "file";
 
@@ -34,6 +42,7 @@ type SettingsPage = {
   overrides: ProviderSetting[];
   routes: RouteSetting[];
   variables: VariableStatus[];
+  unbound: Record<string, string[]>;
   storage: KeyStorage;
   presetIds: string[];
 };
@@ -66,20 +75,36 @@ type UpdateReason =
   | "failed-before"
   | "not-global"
   | "linked"
-  | "foreground";
+  | "foreground"
+  | "provenance";
+
+// why: "verified" means built by this repository's release workflow at the version's tag; absent while the check runs
+type ProvenanceVerdict = "verified" | "missing" | "mismatch" | "unchecked";
+
+type LatestVersion = {
+  version: string;
+  publishedAt: string;
+  soakEndsAt: string;
+  provenance?: ProvenanceVerdict;
+};
+
+// why: an update that could not start the new version nor the old one again left no proxy running; the next proxy shows it until dismissed
+type StoppedUpdate = { at: string; version: string; reason: string; fix: string };
 
 type UpdateFacts = {
   current: string;
-  latest?: { version: string; publishedAt: string };
+  latest?: LatestVersion;
+  soakHours: number;
   state: UpdateState;
   reason?: UpdateReason;
   isAutomatic: boolean;
   isCheckOn: boolean;
   offer: "open" | "answered";
   checkedAt?: string;
+  stopped?: StoppedUpdate;
 };
 
-type UpdateAccepted = { version: string };
+type UpdateAccepted = { version: string; provenance?: ProvenanceVerdict };
 
 type UpdateChoiceChange = { automatic?: boolean; check?: boolean };
 
@@ -200,6 +225,7 @@ export type {
   ModelStatus,
   OfferedModel,
   OfferedModelKind,
+  ProvenanceVerdict,
   Provider,
   ProviderCheck,
   ProviderSetting,
@@ -211,6 +237,7 @@ export type {
   SettingsPage,
   ShortcutChange,
   StatusPage,
+  StoppedUpdate,
   UpdateAccepted,
   UpdateChoiceChange,
   UpdateFacts,

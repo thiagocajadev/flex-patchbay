@@ -44,11 +44,19 @@ const PAGE: SettingsPage = {
   overrides: [],
   routes: [],
   variables: [
-    { name: "ZAI_API_KEY", isSet: true, hint: "••••cdef", source: "vault" },
-    { name: "CLOUDFLARE_API_TOKEN", isSet: true, source: "env-file" },
-    { name: "CLOUDFLARE_ACCOUNT_ID", isSet: false },
-    { name: "LOCAL_KEY", isSet: false },
+    {
+      name: "ZAI_API_KEY",
+      isSet: true,
+      hint: "••••cdef",
+      source: "vault",
+      hosts: ["api.z.ai"],
+      savedFor: ["api.z.ai"],
+    },
+    { name: "CLOUDFLARE_API_TOKEN", isSet: true, source: "env-file", hosts: [], savedFor: [] },
+    { name: "CLOUDFLARE_ACCOUNT_ID", isSet: false, hosts: [], savedFor: [] },
+    { name: "LOCAL_KEY", isSet: false, hosts: [], savedFor: [] },
   ],
+  unbound: {},
   storage: "keychain",
   presetIds: ["zai", "cloudflare"],
 };
@@ -97,14 +105,28 @@ describe("buildProviderRows", () => {
         isSet: true,
         hint: undefined,
         sourceLabel: "providers.sourceEnvFile",
+        hosts: [],
+        savedFor: [],
+        isUnbound: false,
       },
-      { name: "CLOUDFLARE_ACCOUNT_ID", isSet: false, hint: undefined, sourceLabel: undefined },
+      {
+        name: "CLOUDFLARE_ACCOUNT_ID",
+        isSet: false,
+        hint: undefined,
+        sourceLabel: undefined,
+        hosts: [],
+        savedFor: [],
+        isUnbound: false,
+      },
     ];
     const expectedZai = {
       name: "ZAI_API_KEY",
       isSet: true,
       hint: "••••cdef",
       sourceLabel: "providers.sourceVault",
+      hosts: ["api.z.ai"],
+      savedFor: ["api.z.ai"],
+      isUnbound: false,
     };
     const rows = buildProviderRows(PAGE);
     const actual = rows[1]?.variables;
@@ -112,6 +134,33 @@ describe("buildProviderRows", () => {
 
     expect(actual).toEqual(expected);
     expect(actualZai).toEqual(expectedZai);
+  });
+});
+
+describe("keys saved for another host", () => {
+  it("leaves a provider not ready while its key was saved for another host", () => {
+    const page = { ...PAGE, unbound: { zai: ["ZAI_API_KEY"] } };
+    const rows = buildProviderRows(page);
+    const actualReady = rows[0]?.isReady;
+    const actualUnbound = rows[0]?.variables[0]?.isUnbound;
+
+    expect(actualReady).toBe(false);
+    expect(actualUnbound).toBe(true);
+  });
+
+  it("names the hosts the key was saved for, though no provider goes there now", () => {
+    const page: SettingsPage = {
+      ...PAGE,
+      variables: PAGE.variables.map((variable) =>
+        variable.name === "ZAI_API_KEY" ? { ...variable, hosts: [] } : variable,
+      ),
+      unbound: { zai: ["ZAI_API_KEY"] },
+    };
+
+    const actual = buildProviderRows(page)[0]?.variables[0];
+
+    expect(actual?.hosts).toEqual([]);
+    expect(actual?.savedFor).toEqual(["api.z.ai"]);
   });
 });
 

@@ -1,7 +1,8 @@
 import fileSystem from "node:fs/promises";
 import path from "node:path";
 import { writeAtomic } from "./file.write.ts";
-import type { SecretVault } from "./secret.vault.ts";
+import { addBindings, type BindingEntry, type KeyBindings, readBindings } from "./key.binding.ts";
+import type { SecretVault, VaultContents } from "./secret.vault.ts";
 import { ENV_FILE_NAME, type SettingsResult } from "./settings.contract.ts";
 import { closesQuote, readEnvKeys } from "./settings.env.ts";
 
@@ -9,10 +10,17 @@ type KeySource = "environment" | "vault" | "env-file";
 
 type FoundKey = { value: string; source: KeySource } | undefined;
 
+type StoredBindings = { bindings: KeyBindings; isMigrated: boolean };
+
 type KeyStore = {
   find: (name: string) => Promise<SettingsResult<FoundKey>>;
   set: (name: string, value: string) => Promise<SettingsResult<undefined>>;
   remove: (name: string) => Promise<SettingsResult<undefined>>;
+  readBindings: () => Promise<SettingsResult<StoredBindings>>;
+  bind: (
+    entries: readonly BindingEntry[],
+    shouldMarkMigrated?: boolean,
+  ) => Promise<SettingsResult<undefined>>;
 };
 
 const VARIABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -31,6 +39,8 @@ function createKeyStore(
 ): KeyStore {
   const file = path.join(directory, ENV_FILE_NAME);
   const sealedVault = vault?.storage === "keychain" ? vault : undefined;
+  // why: bindings carry no key, so they live in the vault whatever its storage; a store built without a vault (tests) keeps them for its own life only
+  const bindingPlace = vault ?? createMemoryVault();
   let pending: Promise<unknown> = Promise.resolve();
   const store: KeyStore = {
     find: async (name) => {
@@ -46,6 +56,14 @@ function createKeyStore(
           : moveKeyIntoVault({ file, name, value, vault: sealedVault }),
       ),
     remove: (name) => schedule(() => removeKeyEverywhere(file, name, sealedVault)),
+    readBindings: async () => {
+      await pending.catch(() => undefined);
+      const stored = await readStoredBindings(bindingPlace);
+
+      return stored;
+    },
+    bind: (entries, shouldMarkMigrated = false) =>
+      schedule(() => storeBindings(bindingPlace, entries, shouldMarkMigrated)),
   };
 
   function schedule(
@@ -59,6 +77,53 @@ function createKeyStore(
   }
 
   return store;
+}
+
+async function readStoredBindings(vault: SecretVault): Promise<SettingsResult<StoredBindings>> {
+  const read = await vault.read();
+
+  if (!read.isOk) {
+    return read;
+  }
+
+  const stored: SettingsResult<StoredBindings> = {
+    isOk: true,
+    value: {
+      bindings: readBindings(read.value.bindings),
+      isMigrated: read.value.hasMigratedBindings === true,
+    },
+  };
+
+  return stored;
+}
+
+async function storeBindings(
+  vault: SecretVault,
+  entries: readonly BindingEntry[],
+  shouldMarkMigrated: boolean,
+): Promise<SettingsResult<undefined>> {
+  const stored = await vault.change((contents) => ({
+    ...contents,
+    bindings: addBindings(readBindings(contents.bindings), entries),
+    ...(shouldMarkMigrated ? { hasMigratedBindings: true } : {}),
+  }));
+
+  return stored;
+}
+
+function createMemoryVault(): SecretVault {
+  let contents: VaultContents = { keys: {} };
+  const vault: SecretVault = {
+    storage: "file",
+    read: async () => ({ isOk: true, value: contents }),
+    change: async (update) => {
+      contents = update(contents);
+
+      return { isOk: true, value: undefined };
+    },
+  };
+
+  return vault;
 }
 
 async function findKey(lookup: {
@@ -381,5 +446,5 @@ async function readEnvFile(file: string): Promise<SettingsResult<string>> {
   }
 }
 
-export type { FoundKey, KeySource, KeyStore };
+export type { FoundKey, KeySource, KeyStore, StoredBindings };
 export { createKeyStore };

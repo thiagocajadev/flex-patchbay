@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
+import type { KeyRing } from "./key.binding.ts";
+import { keyRingOf } from "./key.fixtures.ts";
 import { activateProvider } from "./provider.activate.ts";
 import { detectModels } from "./provider.detect.ts";
-import { PROVIDER_PRESETS, type Provider, type ProviderSetting } from "./provider.registry.ts";
+import {
+  buildProviderRegistry,
+  PROVIDER_PRESETS,
+  type Provider,
+  type ProviderSetting,
+} from "./provider.registry.ts";
 import type { RouteSetting } from "./route.resolve.ts";
 import type { LoadedSettings, SettingsResult } from "./settings.contract.ts";
 import type { SettingsService } from "./settings.service.ts";
@@ -15,6 +22,19 @@ const INSTALLED = {
     { id: "mimo-v2.6:9b-q4_K_M", object: "model" },
   ],
 };
+
+function registryOf(providers: ProviderSetting[]): Provider[] {
+  const registry = buildProviderRegistry(providers);
+  const listed = registry.isOk ? [...registry.value.values()] : [];
+
+  return listed;
+}
+
+function isKeyRing(keys: Record<string, string> | KeyRing): keys is KeyRing {
+  const isRing = typeof keys.values === "object" && typeof keys.bindings === "object";
+
+  return isRing;
+}
 
 function failingTransport() {
   const transport = {
@@ -30,7 +50,7 @@ function failingTransport() {
 function createFakeSettings(
   routes: RouteSetting[],
   initialProviders: ProviderSetting[] = [],
-  keys: Record<string, string> = {},
+  keys: Record<string, string> | KeyRing = {},
 ) {
   const savedProviders: ProviderSetting[][] = [];
   let currentRoutes = routes;
@@ -40,7 +60,9 @@ function createFakeSettings(
     isOk: true,
     value: {
       directory: "/settings",
-      keys,
+      keys: isKeyRing(keys)
+        ? keys
+        : keyRingOf(keys, registryOf(savedProviders.at(-1) ?? initialProviders)),
       settings: {
         version: 1,
         providers: savedProviders.at(-1) ?? initialProviders,
@@ -295,6 +317,33 @@ describe("activateProvider", () => {
     const expectedUrl = "http://10.0.0.5:11434/v1/models";
 
     expect(transport.requests[0]?.url).toBe(expectedUrl);
+  });
+
+  it("refuses a base URL that would carry a stored key to another host, before any request", async () => {
+    const custom = {
+      id: "lab-ollama",
+      label: "Lab",
+      protocol: "openai-chat" as const,
+      baseUrl: "https://other.example/{OPENAI_API_KEY}/v1",
+      models: [],
+      tier: "free" as const,
+    };
+    const ring: KeyRing = { values: { OPENAI_API_KEY: "sk-real" }, bindings: {} };
+    const { settings } = createFakeSettings([], [custom], ring);
+    const transport = createFakeTransport(() => jsonResponse(200, INSTALLED));
+
+    const actual = await activateProvider({
+      settings,
+      transport,
+      providerId: "lab-ollama",
+      signal: new AbortController().signal,
+    });
+    const actualStatus = actual.isOk ? 200 : actual.problem.status;
+    const expectedStatus = 400;
+    const expectedRequests = 0;
+
+    expect(actualStatus).toBe(expectedStatus);
+    expect(transport.requests.length).toBe(expectedRequests);
   });
 
   it("answers 404 for an id no provider has", async () => {

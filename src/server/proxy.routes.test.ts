@@ -1,6 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { describe, expect, it } from "vitest";
 import { createCooldownTracker } from "./fallback.policy.ts";
+import { keyRingOf } from "./key.fixtures.ts";
 import { createProxyRoutes } from "./proxy.routes.ts";
 import type { LoadedSettings, SettingsResult } from "./settings.contract.ts";
 import { createStatusRecorder } from "./status.recorder.ts";
@@ -15,7 +16,7 @@ import {
 const NOW = Date.parse("2026-11-21T12:00:00Z");
 const SETTINGS: LoadedSettings = {
   directory: "/settings",
-  keys: { ZAI_API_KEY: TEST_KEY },
+  keys: keyRingOf({ ZAI_API_KEY: TEST_KEY }),
   settings: {
     version: 1,
     providers: [],
@@ -460,7 +461,7 @@ describe("proxy endpoints", () => {
   ])("after a %i on an automatic entry, tries %j", async (failedStatus, expectedCalls) => {
     const automatic: LoadedSettings = {
       ...SETTINGS,
-      keys: { ZAI_API_KEY: TEST_KEY, GEMINI_API_KEY: TEST_KEY },
+      keys: keyRingOf({ ZAI_API_KEY: TEST_KEY, GEMINI_API_KEY: TEST_KEY }),
       settings: {
         ...SETTINGS.settings,
         routes: [{ model: "*", chain: [{ provider: "zai" }, { provider: "google" }] }],

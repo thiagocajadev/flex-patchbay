@@ -18,6 +18,7 @@ import type { PortAnswer } from "./service.probe.ts";
 import { createShortcutOfferStore } from "./shortcut.offer.ts";
 import { createUpdateChoicesStore } from "./update.choices.ts";
 import type { UpdateRequestAnswer } from "./update.client.ts";
+import { createUpdateRecord } from "./update.record.ts";
 
 const ADDRESS = "http://127.0.0.1:4180";
 const OLD_PID = 3030;
@@ -340,6 +341,27 @@ describe("stopRunning and printStatus", () => {
       expect(actual.text).toContain(line);
     }
   });
+
+  it("prints the stop an update left when no proxy answers", async () => {
+    const { dependencies } = createScenario({});
+    const fix = `run "npm i -g flex-patchbay@0.17.1", then "flex-patchbay"`;
+    await createUpdateRecord(directory).rememberStopped({
+      at: "2026-12-13T11:00:00.000Z",
+      version: "0.18.0",
+      reason: "0.17.1 did not start",
+      fix,
+    });
+
+    const actual = await printStatus(4180, dependencies);
+
+    const expectedLines = [
+      "flex-patchbay is not running.",
+      "The update to 0.18.0 left it stopped (2026-12-13T11:00:00.000Z): 0.17.1 did not start",
+      `Fix: ${fix}`,
+    ];
+
+    expect(actual.text.split("\n")).toEqual(expectedLines);
+  });
 });
 
 describe("switchSystemEntry", () => {
@@ -394,6 +416,32 @@ describe("updateNow", () => {
     expect(scenario.opened).toEqual([]);
     expect(asked).toEqual([ADDRESS]);
   });
+
+  it.each([
+    ["verified", false, ""],
+    ["missing", true, "it was published without provenance"],
+    ["mismatch", true, "its provenance names another repository or workflow"],
+    [undefined, true, "its provenance is still being checked"],
+  ] as const)(
+    "warns when %s provenance does not show the release workflow built it",
+    async (provenance, isWarned, detail) => {
+      const { dependencies } = createScenario({});
+
+      const actual = await updateNow(4180, {
+        ...dependencies,
+        askUpdate: async () => ({
+          kind: "accepted",
+          version: "0.10.0",
+          ...(provenance === undefined ? {} : { provenance }),
+        }),
+      });
+      const actualWarned = actual.text.includes("Warning: 0.10.0 is not verified");
+
+      expect(actual.exitCode).toBe(0);
+      expect(actualWarned).toBe(isWarned);
+      expect(actual.text).toContain(detail);
+    },
+  );
 
   it.each([
     [

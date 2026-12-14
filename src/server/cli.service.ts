@@ -17,6 +17,7 @@ import { logFilePath } from "./service.log.ts";
 import type { RunningFacts } from "./service.probe.ts";
 import { createShortcutOfferStore } from "./shortcut.offer.ts";
 import type { UpdateRequestAnswer } from "./update.client.ts";
+import { createUpdateRecord } from "./update.record.ts";
 
 type SystemEntry = "autostart" | "shortcut";
 
@@ -185,7 +186,9 @@ async function printStatus(port: number, dependencies: CliServiceDependencies): 
         : answer.kind === "foreign"
           ? ` (another user's flex-patchbay, or one with another settings folder, answers on port ${running.port})`
           : "";
-    const idle: CliReply = { exitCode: EXIT_OK, text: `flex-patchbay is not running${otherNote}.` };
+    const stoppedLines = await describeStoppedUpdate(dependencies.settingsDirectory);
+    const text = [`flex-patchbay is not running${otherNote}.`, ...stoppedLines].join("\n");
+    const idle: CliReply = { exitCode: EXIT_OK, text };
 
     return idle;
   }
@@ -206,6 +209,22 @@ async function printStatus(port: number, dependencies: CliServiceDependencies): 
   const reply: CliReply = { exitCode: EXIT_OK, text: lines.join("\n") };
 
   return reply;
+}
+
+// why: a proxy that an update left stopped answers nothing, so status reads what the update process wrote (SPEC wave D)
+async function describeStoppedUpdate(settingsDirectory: string): Promise<string[]> {
+  const stopped = await createUpdateRecord(settingsDirectory).readStopped();
+
+  if (stopped === undefined) {
+    return [];
+  }
+
+  const lines = [
+    `The update to ${stopped.version} left it stopped (${stopped.at}): ${stopped.reason}`,
+    `Fix: ${stopped.fix}`,
+  ];
+
+  return lines;
 }
 
 async function stopRunning(port: number, dependencies: CliServiceDependencies): Promise<CliReply> {
@@ -278,6 +297,12 @@ const UPDATE_FIXES: Readonly<Record<string, string>> = {
   registry: 'check the network or your npm registry, then run "flex-patchbay update" again',
 };
 
+const PROVENANCE_WARNINGS: Readonly<Record<string, string>> = {
+  missing: "it was published without provenance",
+  mismatch: "its provenance names another repository or workflow",
+  unchecked: "the check could not run; see the log",
+};
+
 // why: this process holds the keyring's .node loaded, so it asks the proxy to update and returns instead of waiting while npm replaces the package (plan decision 6)
 async function updateNow(port: number, dependencies: CliServiceDependencies): Promise<CliReply> {
   const started = await startInBackground(port, false, dependencies);
@@ -304,6 +329,24 @@ async function updateNow(port: number, dependencies: CliServiceDependencies): Pr
   return reply;
 }
 
+// why: a manual update installs a version this repository's release workflow did not build only because the person asked (SPEC Q4), so the CLI says so
+function describeProvenanceWarning(version: string, provenance: string | undefined): string[] {
+  if (provenance === "verified") {
+    return [];
+  }
+
+  const detail =
+    provenance === undefined
+      ? "its provenance is still being checked"
+      : (PROVENANCE_WARNINGS[provenance] ?? `its provenance is ${provenance}`);
+  const lines = [
+    `Warning: ${version} is not verified as built by this repository's release workflow: ${detail}.`,
+    "Automatic updates never install such a version; this one installs because you asked.",
+  ];
+
+  return lines;
+}
+
 function describeUpdateAnswer(
   asked: UpdateRequestAnswer,
   current: string,
@@ -317,6 +360,7 @@ function describeUpdateAnswer(
       "The proxy waits for requests in flight, stops for the install and starts again on its own; open pages stay signed in.",
       "If the new version does not start, it goes back to this one.",
       `Run "flex-patchbay status" in a minute to see the version. Log: ${log}`,
+      ...describeProvenanceWarning(asked.version, asked.provenance),
     ];
     const accepted: CliReply = { exitCode: EXIT_OK, text: lines.join("\n") };
 

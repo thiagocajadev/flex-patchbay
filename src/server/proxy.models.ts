@@ -1,3 +1,4 @@
+import type { KeyRing } from "./key.binding.ts";
 import { buildProviderRegistry, type ProviderRegistry } from "./provider.registry.ts";
 import { listProviderModels, type ProviderModel } from "./route.provider.ts";
 import type { RouteSetting } from "./route.resolve.ts";
@@ -10,7 +11,7 @@ type OfferedModel = { id: string; label: string; description: string; kind: Offe
 type ModelOffer = {
   routes: readonly RouteSetting[];
   registry: ProviderRegistry;
-  keys: Readonly<Record<string, string>>;
+  keys: KeyRing;
 };
 
 type ListedModel = {

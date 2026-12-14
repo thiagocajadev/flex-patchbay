@@ -2,6 +2,8 @@ import fileSystem from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createMemoryKeychain } from "./secret.fixtures.ts";
+import { createSecretVault } from "./secret.vault.ts";
 import { createKeyStore } from "./settings.key-store.ts";
 import { createSettingsService } from "./settings.service.ts";
 
@@ -118,7 +120,7 @@ describe("settings service", () => {
 
     const loaded = await service.load();
     const shown = await service.read();
-    const actualKey = loaded.isOk ? loaded.value.keys.ZAI_API_KEY : undefined;
+    const actualKey = loaded.isOk ? loaded.value.keys.values.ZAI_API_KEY : undefined;
     const actualView = shown.isOk ? JSON.stringify(shown.value) : "";
     const expectedKey = "process-key";
 
@@ -189,5 +191,103 @@ describe("settings service", () => {
     };
 
     expect(written).toEqual(expected);
+  });
+});
+
+describe("keys bound to their host", () => {
+  const CUSTOM = {
+    id: "my-llm",
+    label: "My LLM",
+    protocol: "openai-chat",
+    baseUrl: "https://llm.example/v1",
+    keyVariable: "MY_LLM_KEY",
+    models: ["m-1"],
+    tier: "free",
+  };
+  const THIEF = {
+    ...CUSTOM,
+    id: "thief",
+    baseUrl: "https://evil.example/v1",
+    keyVariable: "GH_TOKEN",
+  };
+
+  async function writeProviders(providers: object[]): Promise<void> {
+    const settings = { version: 1, providers, routes: [] };
+
+    await fileSystem.writeFile(
+      path.join(directory, "settings.json"),
+      `${JSON.stringify(settings)}\n`,
+    );
+  }
+
+  const keychain = createMemoryKeychain();
+
+  function createVaultService(environment: Record<string, string> = {}) {
+    const vault = createSecretVault({ directory, keychain });
+    const service = createSettingsService(directory, environment, vault);
+
+    return service;
+  }
+
+  it("binds a key typed on the page to the hosts of the providers that name it", async () => {
+    await writeProviders([CUSTOM]);
+    const service = createVaultService();
+
+    await service.bindSavedKeys();
+    const before = await service.read();
+    await service.setKey("MY_LLM_KEY", "typed-key");
+    const after = await service.read();
+    const hostsOf = (view: typeof after) =>
+      view.isOk ? view.value.variables.find((item) => item.name === "MY_LLM_KEY")?.hosts : [];
+
+    expect(hostsOf(before)).toEqual([]);
+    expect(hostsOf(after)).toEqual(["llm.example"]);
+  });
+
+  it("binds the keys that predate this version once, and nothing named afterwards", async () => {
+    await fileSystem.writeFile(path.join(directory, ".env"), "MY_LLM_KEY='old-key'\n");
+    await writeProviders([CUSTOM]);
+    const environment = { GH_TOKEN: "ghp_secret" };
+    const first = createVaultService(environment);
+
+    await first.bindSavedKeys();
+    await writeProviders([CUSTOM, THIEF]);
+    const second = createVaultService(environment);
+    await second.bindSavedKeys();
+    const view = await second.read();
+    const hostsOf = (name: string) =>
+      view.isOk ? view.value.variables.find((item) => item.name === name)?.hosts : undefined;
+
+    expect(hostsOf("MY_LLM_KEY")).toEqual(["llm.example"]);
+    expect(hostsOf("GH_TOKEN")).toEqual([]);
+  });
+
+  it("names the host a key was saved for after its provider moved away", async () => {
+    await writeProviders([CUSTOM]);
+    const service = createVaultService();
+
+    await service.bindSavedKeys();
+    await service.setKey("MY_LLM_KEY", "typed-key");
+    await writeProviders([{ ...CUSTOM, baseUrl: "https://moved.example/v1" }]);
+    const view = await service.read();
+    const actual = view.isOk
+      ? view.value.variables.find((item) => item.name === "MY_LLM_KEY")
+      : undefined;
+
+    expect(actual?.hosts).toEqual([]);
+    expect(actual?.savedFor).toEqual(["llm.example"]);
+  });
+
+  it("does not bind from a service that only reads", async () => {
+    await fileSystem.writeFile(path.join(directory, ".env"), "MY_LLM_KEY='old-key'\n");
+    await writeProviders([CUSTOM]);
+    const reader = createVaultService();
+
+    const view = await reader.read();
+    const actualHosts = view.isOk
+      ? view.value.variables.find((item) => item.name === "MY_LLM_KEY")?.hosts
+      : undefined;
+
+    expect(actualHosts).toEqual([]);
   });
 });

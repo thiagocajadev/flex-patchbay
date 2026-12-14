@@ -43,7 +43,9 @@ function UpdateOffer({ facts, onChange }: UpdateOfferProps) {
         <h2 id="update-offer-title" className="text-sm font-semibold">
           {text("update.offerTitle")}
         </h2>
-        <p className="text-sm text-muted-foreground">{text("update.offerDetail")}</p>
+        <p className="text-sm text-muted-foreground">
+          {text("update.offerDetail", { hours: facts.update?.soakHours ?? "" })}
+        </p>
       </div>
       <div className="flex flex-wrap gap-2">
         <Button variant="primary" disabled={isBusy} onClick={() => void answer(true)}>

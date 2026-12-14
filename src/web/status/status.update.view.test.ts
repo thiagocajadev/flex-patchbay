@@ -3,9 +3,15 @@ import type { ApiResult, ServerFacts, UpdateFacts } from "@/api/api.contract.ts"
 import { buildUpdateView, judgeUpdateAnswer, type UpdateWatch } from "./status.update.view.ts";
 
 const NOW_MS = Date.parse("2026-12-13T12:00:00.000Z");
+const LATEST: NonNullable<UpdateFacts["latest"]> = {
+  version: "0.18.0",
+  publishedAt: "2026-12-10T12:00:00.000Z",
+  soakEndsAt: "2026-12-13T12:00:00.000Z",
+};
 const BASE: UpdateFacts = {
   current: "0.17.1",
-  latest: { version: "0.18.0", publishedAt: "2026-12-10T12:00:00.000Z" },
+  latest: LATEST,
+  soakHours: 72,
   state: "available",
   isAutomatic: false,
   isCheckOn: true,
@@ -53,7 +59,11 @@ describe("buildUpdateView", () => {
   it("says the age in hours under a day, in the page's language", () => {
     const update = {
       ...BASE,
-      latest: { version: "0.18.0", publishedAt: "2026-12-13T07:00:00.000Z" },
+      latest: {
+        version: "0.18.0",
+        publishedAt: "2026-12-13T07:00:00.000Z",
+        soakEndsAt: "2026-12-16T07:00:00.000Z",
+      },
     };
 
     const actual = buildUpdateView(update, "pt-BR", NOW_MS).summary.params.age;
@@ -78,6 +88,12 @@ describe("buildUpdateView", () => {
     ["an install", { state: "installing" as const }, "update.installing", false],
     ["a failed version", { state: "failed" as const }, "update.failed", true],
     ["a new major", { reason: "major" as const }, "update.availableMajor", true],
+    [
+      "a version automatic mode refuses for its provenance",
+      { reason: "provenance" as const },
+      "update.availableUnverified",
+      true,
+    ],
     [
       "an npm link",
       { state: "unavailable" as const, reason: "linked" as const },
@@ -118,6 +134,91 @@ describe("buildUpdateView", () => {
 
     expect(actualCurrent.releaseNotesUrl).toBeUndefined();
     expect(actualLinked.releaseNotesUrl).toBeUndefined();
+  });
+
+  it("words the soak end and its hours as the server sends them", () => {
+    const update: UpdateFacts = {
+      ...BASE,
+      state: "waiting",
+      reason: "soak",
+      soakHours: 48,
+      latest: {
+        version: "0.18.0",
+        publishedAt: "2026-12-12T12:00:00.000Z",
+        soakEndsAt: "2026-12-14T12:00:00.000Z",
+      },
+    };
+
+    const actual = buildUpdateView(update, "en", NOW_MS).summary.params;
+
+    const expectedDate = new Date("2026-12-14T12:00:00.000Z").toLocaleString("en", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+
+    expect(actual).toEqual(expect.objectContaining({ date: expectedDate, hours: 48 }));
+  });
+
+  it.each([
+    ["verified", "update.provenanceVerified", false],
+    ["missing", "update.provenanceMissing", true],
+    ["mismatch", "update.provenanceMismatch", true],
+    ["unchecked", "update.provenanceUnchecked", true],
+  ] as const)("reads the provenance %s", (verdict, expectedKey, expectedUnverified) => {
+    const update: UpdateFacts = {
+      ...BASE,
+      latest: {
+        ...LATEST,
+        provenance: verdict,
+      },
+    };
+
+    const actual = buildUpdateView(update, "en", NOW_MS);
+
+    expect(actual.provenanceKey).toBe(expectedKey);
+    expect(actual.isUnverified).toBe(expectedUnverified);
+  });
+
+  it("says nothing of provenance while it is checked, or when no newer version is in play", () => {
+    const actualChecking = buildUpdateView(BASE, "en", NOW_MS);
+    const actualCurrent = buildUpdateView(
+      {
+        ...BASE,
+        state: "current",
+        latest: {
+          ...LATEST,
+          provenance: "missing",
+        },
+      },
+      "en",
+      NOW_MS,
+    );
+
+    expect(actualChecking.provenanceKey).toBeUndefined();
+    expect(actualChecking.isUnverified).toBe(false);
+    expect(actualCurrent.provenanceKey).toBeUndefined();
+  });
+
+  it("shows the stop an update left, with its date, version and reason", () => {
+    const update: UpdateFacts = {
+      ...BASE,
+      state: "current",
+      stopped: {
+        at: "2026-12-13T11:00:00.000Z",
+        version: "0.18.0",
+        reason: "0.17.1 did not start",
+        fix: `run "npm i -g flex-patchbay@0.17.1", then "flex-patchbay"`,
+      },
+    };
+
+    const actual = buildUpdateView(update, "en", NOW_MS).stopped;
+    const actualNone = buildUpdateView(BASE, "en", NOW_MS).stopped;
+
+    expect(actual).toEqual({
+      key: "update.stoppedDetail",
+      params: expect.objectContaining({ version: "0.18.0", reason: "0.17.1 did not start" }),
+    });
+    expect(actualNone).toBeUndefined();
   });
 
   it("says the check is off when no version is known", () => {
@@ -175,8 +276,8 @@ describe("judgeUpdateAnswer", () => {
   it("gives up 6 minutes after the proxy went quiet", () => {
     const quiet = { ...WATCH, downSinceMs: NOW_MS - 6 * 60_000 - 1 };
 
-    const actual = judgeUpdateAnswer(quiet, failWith(0), NOW_MS).outcome;
+    const actual = judgeUpdateAnswer(quiet, failWith(0), NOW_MS);
 
-    expect(actual).toBe("timed-out");
+    expect(actual).toEqual({ outcome: "timed-out", fix: "npm i -g flex-patchbay@0.17.1" });
   });
 });

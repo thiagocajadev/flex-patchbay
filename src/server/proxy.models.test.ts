@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { keyRingOf } from "./key.fixtures.ts";
 import { buildProviderRegistry, type ProviderRegistry } from "./provider.registry.ts";
 import { listOfferedModels } from "./proxy.models.ts";
 import type { RouteSetting } from "./route.resolve.ts";
@@ -46,7 +47,7 @@ describe("listOfferedModels", () => {
     const actual = listOfferedModels({
       routes: ROUTES,
       registry: presetRegistry(),
-      keys: { ZAI_API_KEY: "gsk_example", MISTRAL_API_KEY: "mis_example" },
+      keys: keyRingOf({ ZAI_API_KEY: "gsk_example", MISTRAL_API_KEY: "mis_example" }),
     });
 
     expect(actual).toEqual(expected);
@@ -64,7 +65,7 @@ describe("listOfferedModels", () => {
     const actual = listOfferedModels({
       routes: [],
       registry: registry.isOk ? registry.value : presetRegistry(),
-      keys: { OPENAI_API_KEY: "sk_example" },
+      keys: keyRingOf({ OPENAI_API_KEY: "sk_example" }),
     });
 
     expect(actual.at(0)).toEqual(expected);
@@ -76,7 +77,7 @@ describe("listOfferedModels", () => {
     const actual = listOfferedModels({
       routes: ROUTES,
       registry: presetRegistry(),
-      keys: { CLOUDFLARE_API_KEY: "cf-token" },
+      keys: keyRingOf({ CLOUDFLARE_API_KEY: "cf-token" }),
     });
     const actualIds = actual.map((offered) => offered.id);
 
@@ -96,7 +97,7 @@ describe("listOfferedModels", () => {
     const actual = listOfferedModels({
       routes,
       registry: presetRegistry(),
-      keys: { ZAI_API_KEY: "gsk_example" },
+      keys: keyRingOf({ ZAI_API_KEY: "gsk_example" }),
     });
     const actualKinds = actual.map((offered) => [offered.id, offered.kind]);
 

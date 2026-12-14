@@ -1,3 +1,4 @@
+import type { KeyRing } from "./key.binding.ts";
 import type { ProviderSetting } from "./provider.registry.ts";
 import type { RouteSetting } from "./route.resolve.ts";
 
@@ -9,7 +10,7 @@ type SettingsFile = {
 
 type LoadedSettings = {
   directory: string;
-  keys: Readonly<Record<string, string>>;
+  keys: KeyRing;
   settings: SettingsFile;
 };
 

@@ -3,7 +3,8 @@ import type { InstallKind } from "./install.detect.ts";
 import type { ServiceLog, ServiceLogEvent } from "./service.log.ts";
 import type { UpdateChoices, UpdateChoicesStore } from "./update.choices.ts";
 import type { FailedUpdate, PublishedVersion } from "./update.policy.ts";
-import type { UpdateRecord } from "./update.record.ts";
+import type { ProvenanceCheck } from "./update.provenance.ts";
+import type { StoppedUpdate, UpdateRecord } from "./update.record.ts";
 import type { RegistryAnswer } from "./update.registry.ts";
 import { createUpdateService, type UpdateServiceOptions } from "./update.service.ts";
 
@@ -22,7 +23,11 @@ type Fixture = {
   inFlight?: number[];
   isHandedOff?: boolean;
   mode?: "service" | "foreground";
+  provenance?: ProvenanceCheck[];
+  stopped?: StoppedUpdate;
 };
+
+const VERIFIED: ProvenanceCheck = { verdict: "verified", reason: "built by the release workflow" };
 
 function createFixture(fixture: Fixture) {
   const choices: UpdateChoices = {
@@ -33,12 +38,15 @@ function createFixture(fixture: Fixture) {
     ...fixture.choices,
   };
   let failed = fixture.failed;
+  let stopped = fixture.stopped;
   const handOffs: string[] = [];
   const lines: { event: ServiceLogEvent; message: string }[] = [];
   const announced: (string | undefined)[] = [];
   const inFlight = [...(fixture.inFlight ?? [])];
   const answers = [...(fixture.answers ?? [])];
   let registryCalls = 0;
+  const provenance = [...(fixture.provenance ?? [])];
+  const verified: string[] = [];
   const choiceStore: UpdateChoicesStore = {
     read: async () => ({ ...choices }),
     answerOffer: async () => {
@@ -66,6 +74,17 @@ function createFixture(fixture: Fixture) {
 
       return { isOk: true, value: undefined };
     },
+    readStopped: async () => stopped,
+    rememberStopped: async (notice) => {
+      stopped = notice;
+
+      return { isOk: true, value: undefined };
+    },
+    clearStopped: async () => {
+      stopped = undefined;
+
+      return { isOk: true, value: undefined };
+    },
   };
   const log: ServiceLog = {
     write: async (event, message) => {
@@ -87,6 +106,12 @@ function createFixture(fixture: Fixture) {
 
       return answer;
     },
+    verifyProvenance: async (version) => {
+      verified.push(version);
+      const check = provenance.length > 1 ? provenance.shift() : provenance[0];
+
+      return check ?? VERIFIED;
+    },
     countInFlight: () => (inFlight.length > 1 ? (inFlight.shift() ?? 0) : (inFlight[0] ?? 0)),
     handOff: async (version) => {
       handOffs.push(version);
@@ -106,6 +131,7 @@ function createFixture(fixture: Fixture) {
     lines,
     announced,
     countRegistryCalls: () => registryCalls,
+    verified,
   };
 
   return fake;
@@ -138,6 +164,7 @@ describe("update service", () => {
 
     const expected = {
       current: "0.17.1",
+      soakHours: 72,
       state: "current",
       isAutomatic: false,
       isCheckOn: true,
@@ -156,7 +183,13 @@ describe("update service", () => {
 
     const expected = {
       current: "0.17.1",
-      latest: { version: "0.18.0", publishedAt: FOUR_DAYS_AGO },
+      latest: {
+        version: "0.18.0",
+        publishedAt: FOUR_DAYS_AGO,
+        soakEndsAt: "2026-12-12T12:00:00.000Z",
+        provenance: "verified",
+      },
+      soakHours: 72,
       state: "available",
       isAutomatic: false,
       isCheckOn: true,
@@ -289,7 +322,7 @@ describe("update service", () => {
     const actual = await fake.service.apply();
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(actual).toEqual({ isOk: true, version: "0.18.0" });
+    expect(actual).toEqual({ isOk: true, version: "0.18.0", provenance: "verified" });
     expect(fake.handOffs).toEqual(["0.18.0"]);
   });
 
@@ -299,7 +332,7 @@ describe("update service", () => {
     const actual = await fake.service.apply();
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(actual).toEqual({ isOk: true, version: "0.18.0" });
+    expect(actual).toEqual({ isOk: true, version: "0.18.0", provenance: "verified" });
     expect(fake.countRegistryCalls()).toBe(1);
     expect(fake.handOffs).toEqual(["0.18.0"]);
   });
@@ -313,7 +346,7 @@ describe("update service", () => {
     ]);
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(actualFirst).toEqual({ isOk: true, version: "0.18.0" });
+    expect(actualFirst).toEqual({ isOk: true, version: "0.18.0", provenance: "verified" });
     expect(actualSecond).toEqual({ isOk: false, refusal: "under-way" });
     expect(fake.handOffs).toEqual(["0.18.0"]);
   });
@@ -436,5 +469,89 @@ describe("update service", () => {
 
     expect(actual.isOk ? actual.value : undefined).toMatchObject(expected);
     expect(fake.countRegistryCalls()).toBe(1);
+  });
+});
+
+describe("update service stopped notice", () => {
+  const notice: StoppedUpdate = {
+    at: "2026-12-13T11:00:00.000Z",
+    version: "0.18.0",
+    reason: "0.17.1 did not start: the proxy stopped before it started (exit code 1)",
+    fix: `run "npm i -g flex-patchbay@0.17.1", then "flex-patchbay"`,
+  };
+
+  it("shows the stop an update left until it is dismissed, then answers without it", async () => {
+    const fake = createFixture({ stopped: notice });
+
+    const actualBefore = await fake.service.read();
+    const actualDismissed = await fake.service.dismissStopped();
+    const actualAfter = await fake.service.read();
+
+    expect(actualBefore.stopped).toEqual(notice);
+    expect(actualDismissed.isOk ? actualDismissed.value.stopped : notice).toBeUndefined();
+    expect(actualAfter.stopped).toBeUndefined();
+  });
+});
+
+describe("update service provenance", () => {
+  const MISSING: ProvenanceCheck = {
+    verdict: "missing",
+    reason: "it was published without provenance",
+  };
+  const UNCHECKED: ProvenanceCheck = { verdict: "unchecked", reason: "npm error code ENOTFOUND" };
+
+  it("never installs on its own a version without provenance, and says why", async () => {
+    const fake = createFixture({ choices: { isAutomatic: true }, provenance: [MISSING] });
+
+    await startAndCheck(fake);
+    const actual = await fake.service.read();
+    const actualMessages = fake.lines.map((line) => line.message);
+
+    const expectedState = { state: "available", reason: "provenance" };
+    const expectedLine =
+      "flex-patchbay 0.18.0 provenance: missing (it was published without provenance); automatic updates do not install it";
+
+    expect(fake.handOffs).toEqual([]);
+    expect(actual).toEqual(expect.objectContaining(expectedState));
+    expect(actual.latest?.provenance).toBe("missing");
+    expect(actualMessages).toContain(expectedLine);
+  });
+
+  it("installs it on Update now, answers with the verdict and logs that it went ahead", async () => {
+    const fake = createFixture({ provenance: [MISSING] });
+
+    const actual = await fake.service.apply();
+    await vi.advanceTimersByTimeAsync(0);
+    const actualMessages = fake.lines.map((line) => line.message);
+
+    const expected = { isOk: true, version: "0.18.0", provenance: "missing" };
+    const expectedLine = "manual update to 0.18.0 goes ahead as asked; its provenance is missing";
+
+    expect(actual).toEqual(expected);
+    expect(fake.handOffs).toEqual(["0.18.0"]);
+    expect(actualMessages).toContain(expectedLine);
+  });
+
+  it("checks a version once, and again only when the check itself could not run", async () => {
+    const remembered = createFixture({});
+    const retried = createFixture({ provenance: [UNCHECKED, UNCHECKED, VERIFIED] });
+
+    await startAndCheck(remembered);
+    await vi.advanceTimersByTimeAsync(DAY_MS);
+    await startAndCheck(retried);
+    await vi.advanceTimersByTimeAsync(DAY_MS);
+    const actualRetried = await retried.service.read();
+
+    expect(remembered.verified).toEqual(["0.18.0"]);
+    expect(retried.verified).toEqual(["0.18.0", "0.18.0"]);
+    expect(actualRetried.latest?.provenance).toBe("unchecked");
+  });
+
+  it("does not check a version that is not newer than this one", async () => {
+    const fake = createFixture({ choices: { isAutomatic: true }, latest: publish("0.17.1") });
+
+    await startAndCheck(fake);
+
+    expect(fake.verified).toEqual([]);
   });
 });

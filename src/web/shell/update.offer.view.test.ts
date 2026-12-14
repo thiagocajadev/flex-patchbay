@@ -4,6 +4,7 @@ import { shouldOfferAutomaticUpdates } from "./update.offer.view.ts";
 
 const UPDATE: UpdateFacts = {
   current: "0.18.0",
+  soakHours: 72,
   state: "current",
   isAutomatic: false,
   isCheckOn: true,

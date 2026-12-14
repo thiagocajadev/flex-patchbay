@@ -8,6 +8,20 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Fixed
 
+## [0.19.0] - 2026-12-13
+
+### Added
+
+- Releases come from this repository's CI with npm provenance. A pushed tag `v<version>` runs `.github/workflows/release.yml`, which checks that the tag matches `package.json`, runs the checks once, and stages the version through npm trusted publishing, with no stored token. The maintainer approves the staged version with 2FA before it becomes `latest`. This is the first version published this way. It also carries 0.17.1 and 0.18.0, which were never published on their own.
+- Updates check where a version was built. Before an update, the proxy installs the version into a throwaway folder without scripts and runs `npm audit signatures`. It then checks that the verified provenance names this repository's `release.yml` at the version's tag, signed by GitHub Actions. Automatic updates install only a version that passes. **Update now**, the tray and `flex-patchbay update` still install one that does not, after a warning, and `proxy.log` records that it went ahead as asked. **Status** shows the result under the version: built by this repository's release workflow, no provenance, provenance from another repository, workflow or tag, or not checked yet. A check that could not run is tried again at the next update check.
+- An update that leaves the proxy stopped is no longer silent. If even the version you had does not start again, the update process writes the stop to `update-state.json` and shows a system notification with the command that fixes it: a balloon on Windows, `osascript` on macOS, and `notify-send` on Linux when it is installed. `flex-patchbay status` prints the same while no proxy runs. The next proxy, however it starts, shows the notice on **Status** until you dismiss it. When the page's own update watch gives up after 6 minutes, it names the exact command, `npm i -g flex-patchbay@<the version you had>`.
+- **Status** words the end of the 72-hour wait from the date the proxy sends, and every text that names the wait takes its hours from the proxy.
+- CI installs the packed package on Ubuntu and macOS, starts it with an isolated settings folder and port, and runs `status`, `update` and `stop`, so a release is tried beyond Windows before it ships.
+
+### Fixed
+
+- A saved key reaches only the hosts it was saved for. Before, a provider override that moved a preset's base URL kept that preset's key. A `{VARIABLE}` placeholder in a custom base URL could put any stored key into a URL. A custom provider could name any key, or any environment variable such as `GITHUB_TOKEN`, and send it to its own host. Now saving a key on **Providers** binds it to the host of every provider that names it, by a SHA-256 digest of the value kept in the encrypted vault. A provider whose host the key was not saved for is not ready, and no request, Check, model list or route leaves for that host. The key field shows `Saved for <host>`, and a moved provider says which hosts the key was saved for, until you save it again there. Keys saved before this version are bound once, at its first start, to the providers they served then.
+
 ## [0.18.0] - 2026-12-13
 
 ### Added

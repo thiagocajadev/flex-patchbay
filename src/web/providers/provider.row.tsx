@@ -322,16 +322,29 @@ function PaidGuardForm({
   return view;
 }
 
-// why: a saved key shows its masked tail and where it lives, never its value (Epic 6 SPEC)
+// why: a saved key shows its masked tail, where it lives and which host it goes to, never its value (Epic 6 SPEC, key binding SPEC)
 function describeStoredKey(field: KeyFieldView, text: TextLookup): string {
   if (!field.isSet) {
     return text("providers.keyHelp");
   }
 
-  const saved =
+  if (field.isUnbound) {
+    const unbound =
+      field.savedFor.length === 0
+        ? text("providers.keyUnboundNowhere")
+        : text("providers.keyUnbound", { hosts: field.savedFor.join(", ") });
+
+    return unbound;
+  }
+
+  const stored =
     field.hint === undefined
       ? text("providers.keyStoredShort")
       : text("providers.keyStored", { hint: field.hint });
+  const saved =
+    field.hosts.length === 0
+      ? stored
+      : `${stored} ${text("providers.keyHosts", { hosts: field.hosts.join(", ") })}`;
   const described =
     field.sourceLabel === undefined ? saved : `${saved} · ${text(field.sourceLabel)}`;
 

@@ -1,3 +1,4 @@
+import type { KeyRing } from "./key.binding.ts";
 import { type Provider, type ProviderRegistry, resolveConnection } from "./provider.registry.ts";
 import type { RouteSetting } from "./route.resolve.ts";
 
@@ -6,7 +7,7 @@ type ProviderModel = { id: string; provider: Provider; model: string };
 type ProviderModelSource = {
   routes: readonly RouteSetting[];
   registry: ProviderRegistry;
-  keys: Readonly<Record<string, string>>;
+  keys: KeyRing;
 };
 
 const PROVIDER_MODEL_SEPARATOR = "/";

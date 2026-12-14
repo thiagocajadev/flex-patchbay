@@ -100,6 +100,30 @@ describe("judgeAutomaticUpdate", () => {
       { isAllowed: true },
     ],
     [
+      "a verified version",
+      situate({ provenance: "verified" }),
+      publish("0.18.0"),
+      { isAllowed: true },
+    ],
+    [
+      "a version without provenance, even before the soak ends",
+      situate({ provenance: "missing" }),
+      publish("0.18.0", ONE_DAY_AGO),
+      { isAllowed: false, reason: "provenance" },
+    ],
+    [
+      "a version built elsewhere",
+      situate({ provenance: "mismatch" }),
+      publish("0.18.0"),
+      { isAllowed: false, reason: "provenance" },
+    ],
+    [
+      "a version whose check could not run",
+      situate({ provenance: "unchecked" }),
+      publish("0.18.0"),
+      { isAllowed: false, reason: "provenance" },
+    ],
+    [
       "a deprecated version",
       situate({}),
       publish("0.18.0", FOUR_DAYS_AGO, true),

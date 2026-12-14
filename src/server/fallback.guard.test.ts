@@ -6,6 +6,7 @@ import type { ConversationRequest, StreamEvent } from "./conversation.contract.t
 import { type FallbackContext, type FallbackFailure, startFallback } from "./fallback.engine.ts";
 import { selectTimeouts } from "./fallback.guard.ts";
 import { createCooldownTracker } from "./fallback.policy.ts";
+import { keyRingOf } from "./key.fixtures.ts";
 import { buildProviderRegistry, type ProviderSetting } from "./provider.registry.ts";
 import { describeFallbackProblem } from "./proxy.errors.ts";
 import { listSkippedEntries, type ResolvedEntry } from "./route.resolve.ts";
@@ -380,7 +381,7 @@ describe("review follow-ups", () => {
           },
         ],
         registry: registryWith(),
-        keys: { ZAI_API_KEY: "secret-free" },
+        keys: keyRingOf({ ZAI_API_KEY: "secret-free" }),
         cooldowns: createCooldownTracker(() => NOW),
       },
       [FREE_ENTRY],

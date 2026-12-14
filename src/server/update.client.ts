@@ -2,7 +2,7 @@ import { PAGE_TOKEN_HEADER } from "./access.guard.ts";
 import { readPath, readString } from "./json.read.ts";
 
 type UpdateRequestAnswer =
-  | { kind: "accepted"; version: string }
+  | { kind: "accepted"; version: string; provenance?: string }
   | { kind: "refused"; status: number; title: string; detail: string; reason?: string }
   | { kind: "unreachable"; reason: string };
 
@@ -52,7 +52,12 @@ function readUpdateAnswer(status: number, body: unknown): UpdateRequestAnswer {
   const version = readString(body, ["data", "version"]);
 
   if (status === STATUS_ACCEPTED && version !== undefined) {
-    const accepted: UpdateRequestAnswer = { kind: "accepted", version };
+    const provenance = readString(body, ["data", "provenance"]);
+    const accepted: UpdateRequestAnswer = {
+      kind: "accepted",
+      version,
+      ...(provenance === undefined ? {} : { provenance }),
+    };
 
     return accepted;
   }

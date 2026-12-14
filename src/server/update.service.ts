@@ -3,40 +3,52 @@ import type { ServiceLog } from "./service.log.ts";
 import type { ServiceMode } from "./service.pid.ts";
 import type { SettingsResult } from "./settings.contract.ts";
 import type { UpdateChoiceChange, UpdateChoicesStore, UpdateOffer } from "./update.choices.ts";
+import { IDLE_LIMIT_MINUTES, waitForIdle } from "./update.idle.ts";
 import {
+  composeLatestFacts,
   computeSoakEnd,
   describeUpdate,
+  findUpdateBlock,
   judgeAutomaticUpdate,
   judgeManualUpdate,
+  type LatestFacts,
   type PublishedVersion,
+  SOAK_HOURS,
   type UpdatePhase,
   type UpdateReason,
   type UpdateState,
   type UpdateVerdict,
 } from "./update.policy.ts";
-import type { UpdateRecord } from "./update.record.ts";
+import { createProvenanceMemory, type ProvenanceMemory } from "./update.provenance.memory.ts";
+import type { ProvenanceCheck, ProvenanceVerdict } from "./update.provenance.ts";
+import type { StoppedUpdate, UpdateRecord } from "./update.record.ts";
 import type { RegistryAnswer } from "./update.registry.ts";
 
 type UpdateFacts = {
   current: string;
-  latest?: { version: string; publishedAt: string };
+  latest?: LatestFacts;
+  soakHours: number;
   state: UpdateState;
   reason?: UpdateReason;
   isAutomatic: boolean;
   isCheckOn: boolean;
   offer: UpdateOffer;
   checkedAt?: string;
+  stopped?: StoppedUpdate;
 };
 
 type UpdateRefusal = "none" | "under-way" | "unavailable" | "registry";
 
-type UpdateStart = { isOk: true; version: string } | { isOk: false; refusal: UpdateRefusal };
+type UpdateStart =
+  | { isOk: true; version: string; provenance?: ProvenanceVerdict }
+  | { isOk: false; refusal: UpdateRefusal };
 
 type UpdateService = {
   read: () => Promise<UpdateFacts>;
   apply: () => Promise<UpdateStart>;
   saveChoices: (change: UpdateChoiceChange) => Promise<SettingsResult<UpdateFacts>>;
   answerOffer: () => Promise<SettingsResult<UpdateFacts>>;
+  dismissStopped: () => Promise<SettingsResult<UpdateFacts>>;
   start: () => void;
   stop: () => void;
 };
@@ -48,6 +60,7 @@ type UpdateServiceOptions = {
   choices: UpdateChoicesStore;
   record: UpdateRecord;
   findLatest: () => Promise<RegistryAnswer>;
+  verifyProvenance: (version: string) => Promise<ProvenanceCheck>;
   countInFlight: () => number;
   // why: true when the update process took over; false when it did not start and this proxy listens again
   handOff: (version: string) => Promise<boolean>;
@@ -67,14 +80,13 @@ type Memory = {
   soakTimer: NodeJS.Timeout | undefined;
   isRegistryDown: boolean;
   timers: Set<NodeJS.Timeout>;
+  provenance: ProvenanceMemory;
 };
 
 const FIRST_CHECK_MS = 60_000;
 const AFTER_FAILURE_CHECK_MS = 1000;
 const CHECK_EVERY_MS = 24 * 60 * 60_000;
 const IDLE_POLL_MS = 1000;
-// why: a request that never ends must not hold an update forever; past this the switch goes ahead and the log says so
-const IDLE_LIMIT_MS = 30 * 60_000;
 
 // why: the proxy learns of a new version, tells the person and installs only on a click, or on its own when they opted in (feat: updates SPEC)
 function createUpdateService(options: UpdateServiceOptions): UpdateService {
@@ -88,6 +100,7 @@ function createUpdateService(options: UpdateServiceOptions): UpdateService {
     soakTimer: undefined,
     isRegistryDown: false,
     timers: new Set(),
+    provenance: createProvenanceMemory(options.verifyProvenance, options.log),
   };
   const place: UpdatePlace = { options, memory, now };
 
@@ -118,6 +131,12 @@ function createUpdateService(options: UpdateServiceOptions): UpdateService {
 
     return answer;
   };
+  const dismissStopped = async () => {
+    const cleared = await options.record.clearStopped();
+    const answer = await answerWithFacts(place, cleared);
+
+    return answer;
+  };
   const start = () => {
     void scheduleFirstCheck(place);
   };
@@ -131,7 +150,15 @@ function createUpdateService(options: UpdateServiceOptions): UpdateService {
 
     memory.timers.clear();
   };
-  const service: UpdateService = { read, apply, saveChoices, answerOffer, start, stop };
+  const service: UpdateService = {
+    read,
+    apply,
+    saveChoices,
+    answerOffer,
+    dismissStopped,
+    start,
+    stop,
+  };
 
   return service;
 }
@@ -140,51 +167,37 @@ type UpdatePlace = { options: UpdateServiceOptions; memory: Memory; now: () => D
 
 async function readUpdateFacts(place: UpdatePlace): Promise<UpdateFacts> {
   const { options, memory } = place;
-  const [choices, failed, blocked] = await Promise.all([
+  const [choices, failed, stopped, blocked] = await Promise.all([
     options.choices.read(),
     options.record.readFailure(),
-    findBlock(options),
+    options.record.readStopped(),
+    findUpdateBlock(options.mode, options.findInstall),
   ]);
+  const latest = memory.latest;
+  const provenance = latest === undefined ? undefined : memory.provenance.read(latest.version);
   const status = describeUpdate({
     current: options.version,
-    latest: memory.latest,
+    latest,
     failed,
     isAutomatic: choices.isAutomatic,
     blocked,
     phase: memory.phase,
     now: place.now(),
+    provenance,
   });
-  const latest = memory.latest;
   const facts: UpdateFacts = {
     current: options.version,
-    ...(latest === undefined
-      ? {}
-      : { latest: { version: latest.version, publishedAt: latest.publishedAt } }),
+    ...(latest === undefined ? {} : { latest: composeLatestFacts(latest, provenance) }),
+    soakHours: SOAK_HOURS,
     ...status,
     isAutomatic: choices.isAutomatic,
     isCheckOn: choices.isCheckOn,
     offer: choices.offer,
     ...(memory.checkedAt === undefined ? {} : { checkedAt: memory.checkedAt }),
+    ...(stopped === undefined ? {} : { stopped }),
   };
 
   return facts;
-}
-
-// why: only a real global install may be replaced; a checkout, an npx cache and an npm link stay as they are, and a terminal run belongs to its terminal (SPEC, plan decision 5)
-async function findBlock(options: UpdateServiceOptions): Promise<UpdateReason | undefined> {
-  if (options.mode === "foreground") {
-    return "foreground";
-  }
-
-  const install = await options.findInstall();
-  const reasons: Record<InstallKind, UpdateReason | undefined> = {
-    global: undefined,
-    linked: "linked",
-    elsewhere: "not-global",
-  };
-  const blocked = reasons[install];
-
-  return blocked;
 }
 
 async function answerWithFacts(
@@ -273,8 +286,18 @@ async function refreshLatest(place: UpdatePlace): Promise<PublishedVersion | und
   memory.latest = answer.latest;
   memory.checkedAt = place.now().toISOString();
   await noteLatest(place, previous);
+  startProvenanceCheck(place, answer.latest);
 
   return answer.latest;
+}
+
+// why: the page shows the verdict before anyone clicks, so every check of a newer version starts it; a remembered verdict answers at once, and an "unchecked" one is tried again
+function startProvenanceCheck(place: UpdatePlace, latest: PublishedVersion): void {
+  const isNewer = judgeManualUpdate(place.options.version, latest).isAllowed;
+
+  if (isNewer) {
+    void place.memory.provenance.check(latest.version);
+  }
 }
 
 // why: a registry that does not answer keeps the last known state, and the log gets one line until it answers again (SPEC "quiet log")
@@ -308,11 +331,7 @@ async function noteLatest(place: UpdatePlace, previous: string | undefined): Pro
 
 // why: under 72 h the check comes back when the soak ends, so an eligible version does not wait for the next daily check
 async function considerAutomatic(place: UpdatePlace, latest: PublishedVersion): Promise<void> {
-  const failed = await place.options.record.readFailure();
-  const verdict = judgeAutomaticUpdate(
-    { current: place.options.version, failed, now: place.now() },
-    latest,
-  );
+  const verdict = await judgeAutomatic(place, latest);
 
   if (verdict.isAllowed) {
     await beginUpdate(place, "automatic");
@@ -349,7 +368,7 @@ async function beginUpdate(place: UpdatePlace, trigger: Trigger): Promise<Update
 async function claimUpdate(place: UpdatePlace, trigger: Trigger): Promise<UpdateStart> {
   const { options, memory } = place;
 
-  if ((await findBlock(options)) !== undefined) {
+  if ((await findUpdateBlock(options.mode, options.findInstall)) !== undefined) {
     return refuse("unavailable");
   }
 
@@ -366,9 +385,15 @@ async function claimUpdate(place: UpdatePlace, trigger: Trigger): Promise<Update
     return refuse("none");
   }
 
+  const provenance = await memory.provenance.readSoon(latest.version);
+
   memory.phase = "waiting-idle";
   void switchWhenIdle(place, latest.version, trigger);
-  const started: UpdateStart = { isOk: true, version: latest.version };
+  const started: UpdateStart = {
+    isOk: true,
+    version: latest.version,
+    ...(provenance === undefined ? {} : { provenance }),
+  };
 
   return started;
 }
@@ -384,8 +409,31 @@ async function judgeTrigger(
     return judgeManualUpdate(version, latest);
   }
 
-  const failed = await place.options.record.readFailure();
-  const verdict = judgeAutomaticUpdate({ current: version, failed, now: place.now() }, latest);
+  const verdict = await judgeAutomatic(place, latest);
+
+  return verdict;
+}
+
+// why: provenance is checked only for a version this proxy would install, since the check installs it into a throwaway folder
+async function judgeAutomatic(
+  place: UpdatePlace,
+  latest: PublishedVersion,
+): Promise<UpdateVerdict> {
+  const { options } = place;
+  const manual = judgeManualUpdate(options.version, latest);
+
+  if (!manual.isAllowed) {
+    return manual;
+  }
+
+  const [failed, provenance] = await Promise.all([
+    options.record.readFailure(),
+    place.memory.provenance.check(latest.version),
+  ]);
+  const verdict = judgeAutomaticUpdate(
+    { current: options.version, failed, now: place.now(), provenance: provenance.verdict },
+    latest,
+  );
 
   return verdict;
 }
@@ -408,12 +456,21 @@ async function switchWhenIdle(
     "update.apply",
     `${trigger} update to ${version}: waiting for ${options.countInFlight()} request(s) in flight`,
   );
+  const provenance = await memory.provenance.check(version);
+
+  if (trigger === "manual" && provenance.verdict !== "verified") {
+    await options.log.write(
+      "update.apply",
+      `${trigger} update to ${version} goes ahead as asked; its provenance is ${provenance.verdict}`,
+    );
+  }
+
   const isIdle = await waitForIdle(options.countInFlight);
 
   if (!isIdle) {
     await options.log.write(
       "update.apply",
-      `requests still in flight after ${IDLE_LIMIT_MS / 60_000} min; updating anyway`,
+      `requests still in flight after ${IDLE_LIMIT_MINUTES} min; updating anyway`,
     );
   }
 
@@ -433,20 +490,6 @@ async function switchWhenIdle(
       `the update process for ${version} did not start; this proxy keeps running`,
     );
   }
-}
-
-async function waitForIdle(countInFlight: () => number): Promise<boolean> {
-  const deadline = Date.now() + IDLE_LIMIT_MS;
-
-  while (countInFlight() > 0) {
-    if (Date.now() >= deadline) {
-      return false;
-    }
-
-    await new Promise((resolve) => setTimeout(resolve, IDLE_POLL_MS));
-  }
-
-  return true;
 }
 
 export type { UpdateFacts, UpdateRefusal, UpdateService, UpdateServiceOptions, UpdateStart };

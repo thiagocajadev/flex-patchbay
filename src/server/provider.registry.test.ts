@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { keyRingOf } from "./key.fixtures.ts";
 import {
   buildProviderRegistry,
+  describeNotReady,
   PROVIDER_PRESETS,
   type Provider,
   resolveConnection,
@@ -129,7 +131,7 @@ describe("resolveConnection", () => {
         apiKey: "cf-token",
       },
     };
-    const actual = resolveConnection(CLOUDFLARE, keys);
+    const actual = resolveConnection(CLOUDFLARE, keyRingOf(keys));
 
     expect(actual).toEqual(expected);
   });
@@ -145,7 +147,7 @@ describe("resolveConnection", () => {
     ],
   ])("names every missing variable when %s", (_, keys, expectedMissing) => {
     const expected = { isOk: false, missingVariables: expectedMissing };
-    const actual = resolveConnection(CLOUDFLARE, keys);
+    const actual = resolveConnection(CLOUDFLARE, keyRingOf(keys));
 
     expect(actual).toEqual(expected);
   });
@@ -155,7 +157,10 @@ describe("resolveConnection", () => {
       isOk: true,
       value: { baseUrl: "http://127.0.0.1:11434/v1", apiKey: "local" },
     };
-    const actual = resolveConnection(LOCAL_OLLAMA, { OLLAMA_API_KEY: "local" });
+    const actual = resolveConnection(
+      LOCAL_OLLAMA,
+      keyRingOf({ OLLAMA_API_KEY: "local" }, [LOCAL_OLLAMA]),
+    );
 
     expect(actual).toEqual(expected);
   });
@@ -176,8 +181,101 @@ describe("resolveConnection", () => {
     const registry = buildProviderRegistry([{ id: "ollama", ...setting }]);
     const ollama = registry.isOk ? registry.value.get("ollama") : undefined;
 
-    const actual = ollama === undefined ? undefined : resolveConnection(ollama, {});
+    const actual = ollama === undefined ? undefined : resolveConnection(ollama, keyRingOf({}));
 
     expect(actual).toEqual(expected);
+  });
+});
+
+describe("resolveConnection, keys bound to their host", () => {
+  const OPENAI = PROVIDER_PRESETS.find((preset) => preset.id === "openai") as Provider;
+  const AZURE = PROVIDER_PRESETS.find((preset) => preset.id === "azure-openai") as Provider;
+  const MOVED_OPENAI: Provider = { ...OPENAI, baseUrl: "https://other.example/v1" };
+  const LEAKING_URL: Provider = {
+    ...LOCAL_OLLAMA,
+    id: "leak",
+    baseUrl: "https://other.example/{OPENAI_API_KEY}",
+    keyVariable: undefined,
+    enabled: true,
+  };
+  const ENV_THIEF: Provider = { ...LOCAL_OLLAMA, id: "thief", keyVariable: "GITHUB_TOKEN" };
+  const NAMED_HOST: Provider = {
+    ...LOCAL_OLLAMA,
+    id: "named-host",
+    baseUrl: "https://{LLM_HOST}/v1",
+    keyVariable: "LLM_KEY",
+  };
+
+  it("sends a preset's key to the preset's own host, with no binding", () => {
+    const actual = resolveConnection(OPENAI, keyRingOf({ OPENAI_API_KEY: "sk-real" }));
+
+    expect(actual.isOk).toBe(true);
+  });
+
+  it("refuses an override that moves a preset to another host, naming where the key was saved", () => {
+    const expected = {
+      isOk: false,
+      missingVariables: [],
+      unbound: {
+        variable: "OPENAI_API_KEY",
+        origin: "https://other.example",
+        savedFor: ["https://api.openai.com"],
+      },
+    };
+    const actual = resolveConnection(MOVED_OPENAI, keyRingOf({ OPENAI_API_KEY: "sk-real" }));
+
+    expect(actual).toEqual(expected);
+  });
+
+  it("explains the refusal in words the page can show", () => {
+    const connection = resolveConnection(MOVED_OPENAI, keyRingOf({ OPENAI_API_KEY: "sk-real" }));
+    const expectedText =
+      "OPENAI_API_KEY was saved for api.openai.com; save it again on Providers to use it with other.example";
+    const actualText = connection.isOk ? "" : describeNotReady(MOVED_OPENAI, connection);
+
+    expect(actualText).toBe(expectedText);
+  });
+
+  it("sends the key to the moved host once it was saved for it", () => {
+    const values = { OPENAI_API_KEY: "sk-real" };
+    const actual = resolveConnection(MOVED_OPENAI, keyRingOf(values, [MOVED_OPENAI]));
+
+    expect(actual.isOk).toBe(true);
+  });
+
+  it("refuses a placeholder that would put a stored key into another host's URL", () => {
+    const actual = resolveConnection(LEAKING_URL, keyRingOf({ OPENAI_API_KEY: "sk-real" }));
+    const actualVariable = actual.isOk ? undefined : actual.unbound?.variable;
+
+    expect(actualVariable).toBe("OPENAI_API_KEY");
+  });
+
+  it("refuses a custom provider that names a variable nobody saved for it", () => {
+    const actual = resolveConnection(ENV_THIEF, keyRingOf({ GITHUB_TOKEN: "ghp_secret" }));
+    const actualVariable = actual.isOk ? undefined : actual.unbound?.variable;
+
+    expect(actualVariable).toBe("GITHUB_TOKEN");
+  });
+
+  it("keeps a preset's key when a variable in its host changes, since the host stays under the preset's domain", () => {
+    const values = { AZURE_OPENAI_API_KEY: "az-key", AZURE_OPENAI_RESOURCE: "other" };
+    const actual = resolveConnection(AZURE, keyRingOf(values));
+
+    expect(actual.isOk).toBe(true);
+  });
+
+  it("refuses a bound key once the variable that names its host points elsewhere", () => {
+    const saved = keyRingOf({ LLM_HOST: "good.example", LLM_KEY: "k-1" }, [NAMED_HOST]);
+    const moved = { ...saved, values: { ...saved.values, LLM_HOST: "evil.example" } };
+    const movedBindings = keyRingOf({ LLM_HOST: "evil.example" }, [
+      { ...NAMED_HOST, keyVariable: undefined },
+    ]).bindings;
+    const actual = resolveConnection(NAMED_HOST, {
+      values: moved.values,
+      bindings: { ...moved.bindings, ...movedBindings },
+    });
+    const actualVariable = actual.isOk ? undefined : actual.unbound?.variable;
+
+    expect(actualVariable).toBe("LLM_KEY");
   });
 });

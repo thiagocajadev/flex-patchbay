@@ -1,3 +1,7 @@
+import type { InstallKind } from "./install.detect.ts";
+import type { ServiceMode } from "./service.pid.ts";
+import type { ProvenanceVerdict } from "./update.provenance.ts";
+
 type PublishedVersion = { version: string; publishedAt: string; isDeprecated: boolean };
 
 type FailedUpdate = { version: string; at: string; reason: string };
@@ -12,7 +16,8 @@ type UpdateReason =
   | "failed-before"
   | "not-global"
   | "linked"
-  | "foreground";
+  | "foreground"
+  | "provenance";
 
 type UpdateVerdict = { isAllowed: true } | { isAllowed: false; reason?: UpdateReason };
 
@@ -26,6 +31,15 @@ type UpdateSituation = {
   blocked: UpdateReason | undefined;
   phase: UpdatePhase;
   now: Date;
+  // why: the verdict for latest; undefined while it is being checked, which holds nothing yet
+  provenance?: ProvenanceVerdict;
+};
+
+type LatestFacts = {
+  version: string;
+  publishedAt: string;
+  soakEndsAt: string;
+  provenance?: ProvenanceVerdict;
 };
 
 type UpdateStatus = { state: UpdateState; reason?: UpdateReason };
@@ -93,9 +107,9 @@ function judgeManualUpdate(current: string, latest: PublishedVersion): UpdateVer
   return verdict;
 }
 
-// why: automatic mode waits 72 h after publish, so a broken release is usually deprecated before anyone installs it, never crosses a major, and never retries a version that failed here (SPEC)
+// why: automatic mode waits 72 h after publish, so a broken release is usually deprecated before anyone installs it, never crosses a major, never retries a version that failed here, and installs only a version built by this repository's release workflow (SPEC)
 function judgeAutomaticUpdate(
-  situation: Pick<UpdateSituation, "current" | "failed" | "now">,
+  situation: Pick<UpdateSituation, "current" | "failed" | "now" | "provenance">,
   latest: PublishedVersion,
 ): UpdateVerdict {
   const manual = judgeManualUpdate(situation.current, latest);
@@ -112,7 +126,7 @@ function judgeAutomaticUpdate(
 }
 
 function findAutomaticHold(
-  situation: Pick<UpdateSituation, "current" | "failed" | "now">,
+  situation: Pick<UpdateSituation, "current" | "failed" | "now" | "provenance">,
   latest: PublishedVersion,
 ): UpdateReason | undefined {
   const [targetMajor] = parseStableVersion(latest.version) ?? [0];
@@ -126,10 +140,35 @@ function findAutomaticHold(
     return "failed-before";
   }
 
+  // why: a version that will never install is not worth a soak wait, so this reason wins over "soak"
+  if (situation.provenance !== undefined && situation.provenance !== "verified") {
+    return "provenance";
+  }
+
   const isSoaking = situation.now.getTime() < computeSoakEnd(latest).getTime();
   const hold: UpdateReason | undefined = isSoaking ? "soak" : undefined;
 
   return hold;
+}
+
+// why: only a real global install may be replaced; a checkout, an npx cache and an npm link stay as they are, and a terminal run belongs to its terminal (SPEC, plan decision 5)
+async function findUpdateBlock(
+  mode: ServiceMode,
+  findInstall: () => Promise<InstallKind>,
+): Promise<UpdateReason | undefined> {
+  if (mode === "foreground") {
+    return "foreground";
+  }
+
+  const install = await findInstall();
+  const reasons: Record<InstallKind, UpdateReason | undefined> = {
+    global: undefined,
+    linked: "linked",
+    elsewhere: "not-global",
+  };
+  const blocked = reasons[install];
+
+  return blocked;
 }
 
 function computeSoakEnd(latest: PublishedVersion): Date {
@@ -137,6 +176,21 @@ function computeSoakEnd(latest: PublishedVersion): Date {
   const soakEnd = new Date(publishedAt + SOAK_HOURS * MS_PER_HOUR);
 
   return soakEnd;
+}
+
+// why: the page words the soak end and the provenance it receives, so neither is computed twice
+function composeLatestFacts(
+  latest: PublishedVersion,
+  provenance: ProvenanceVerdict | undefined,
+): LatestFacts {
+  const facts: LatestFacts = {
+    version: latest.version,
+    publishedAt: latest.publishedAt,
+    soakEndsAt: computeSoakEnd(latest).toISOString(),
+    ...(provenance === undefined ? {} : { provenance }),
+  };
+
+  return facts;
 }
 
 // why: the version enters an npm command line that Windows runs through a shell, so only plain digits and dots pass
@@ -163,6 +217,7 @@ function compareVersionParts(left: VersionParts, right: VersionParts): number {
 
 export type {
   FailedUpdate,
+  LatestFacts,
   PublishedVersion,
   UpdatePhase,
   UpdateReason,
@@ -172,9 +227,12 @@ export type {
   UpdateVerdict,
 };
 export {
+  composeLatestFacts,
   computeSoakEnd,
   describeUpdate,
+  findUpdateBlock,
   judgeAutomaticUpdate,
   judgeManualUpdate,
   parseStableVersion,
+  SOAK_HOURS,
 };

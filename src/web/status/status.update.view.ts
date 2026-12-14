@@ -1,4 +1,10 @@
-import type { ApiResult, ServerFacts, UpdateFacts, UpdateReason } from "@/api/api.contract.ts";
+import type {
+  ApiResult,
+  ProvenanceVerdict,
+  ServerFacts,
+  UpdateFacts,
+  UpdateReason,
+} from "@/api/api.contract.ts";
 import type { TextKey } from "@/i18n/text.en.ts";
 import type { Language, TextParams } from "@/i18n/text.format.ts";
 
@@ -13,7 +19,12 @@ type UpdateView = {
   isWorking: boolean;
   installCommand: string | undefined;
   releaseNotesUrl: string | undefined;
+  provenanceKey: TextKey | undefined;
+  isUnverified: boolean;
+  stopped: StoppedNotice | undefined;
 };
+
+type StoppedNotice = { key: TextKey; params: TextParams };
 
 // why: the old proxy answers "waiting" or "installing" until it hands its port over, then nothing answers while npm installs, then the new pid does
 type UpdateWatch = { oldPid: number; oldVersion: string; target: string; downSinceMs?: number };
@@ -23,11 +34,10 @@ type UpdateJudgment =
   | { outcome: "updated" }
   | { outcome: "rolled-back" }
   | { outcome: "not-started" }
-  | { outcome: "timed-out" };
+  | { outcome: "timed-out"; fix: string };
 
 const RELEASES_URL = "https://github.com/thiagocajadev/flex-patchbay/releases/tag/v";
 const INSTALL_COMMAND = "npm i -g flex-patchbay";
-const SOAK_HOURS = 72;
 const MS_PER_HOUR = 3_600_000;
 const HOURS_PER_DAY = 24;
 const OFFLINE_STATUS = 0;
@@ -41,9 +51,19 @@ const UNAVAILABLE_KEYS: Readonly<Partial<Record<UpdateReason, TextKey>>> = {
   "not-global": "update.unavailableGlobal",
   foreground: "update.unavailableForeground",
 };
+const AVAILABLE_KEYS: Readonly<Partial<Record<UpdateReason, TextKey>>> = {
+  major: "update.availableMajor",
+  provenance: "update.availableUnverified",
+};
 const WORKING_STATES: ReadonlySet<UpdateFacts["state"]> = new Set(["waiting", "installing"]);
 // why: the latest known version can be older than this one (a checkout ahead of npm), so the notes link shows only while a newer version is in play
 const NO_NEWS_STATES: ReadonlySet<UpdateFacts["state"]> = new Set(["current", "unavailable"]);
+const PROVENANCE_KEYS: Readonly<Record<ProvenanceVerdict, TextKey>> = {
+  verified: "update.provenanceVerified",
+  missing: "update.provenanceMissing",
+  mismatch: "update.provenanceMismatch",
+  unchecked: "update.provenanceUnchecked",
+};
 
 function buildUpdateView(update: UpdateFacts, language: Language, nowMs: number): UpdateView {
   const target = update.latest?.version;
@@ -51,6 +71,8 @@ function buildUpdateView(update: UpdateFacts, language: Language, nowMs: number)
   const canUpdate =
     target !== undefined &&
     (update.state === "available" || update.state === "failed" || isSoaking);
+  const isNewsInPlay = target !== undefined && !NO_NEWS_STATES.has(update.state);
+  const provenance = isNewsInPlay ? update.latest?.provenance : undefined;
   const view: UpdateView = {
     summary: describeUpdateSummary(update, language, nowMs),
     checked:
@@ -62,10 +84,10 @@ function buildUpdateView(update: UpdateFacts, language: Language, nowMs: number)
     canSwitch: update.state !== "unavailable",
     isWorking: WORKING_STATES.has(update.state) && !isSoaking,
     installCommand: update.reason === "not-global" ? INSTALL_COMMAND : undefined,
-    releaseNotesUrl:
-      target === undefined || NO_NEWS_STATES.has(update.state)
-        ? undefined
-        : `${RELEASES_URL}${target}`,
+    releaseNotesUrl: isNewsInPlay ? `${RELEASES_URL}${target}` : undefined,
+    provenanceKey: provenance === undefined ? undefined : PROVENANCE_KEYS[provenance],
+    isUnverified: provenance !== undefined && provenance !== "verified",
+    stopped: describeStoppedNotice(update, language),
   };
 
   return view;
@@ -99,7 +121,8 @@ function describeUpdateSummary(
     version: latest.version,
     current: update.current,
     age: describeAge(latest.publishedAt, language, nowMs),
-    date: computeSoakEnd(latest.publishedAt).toLocaleString(language, SOAK_END_FORMAT),
+    date: new Date(latest.soakEndsAt).toLocaleString(language, SOAK_END_FORMAT),
+    hours: update.soakHours,
   };
   const summary: UpdateSummary = { key: pickSummaryKey(update), params };
 
@@ -107,9 +130,10 @@ function describeUpdateSummary(
 }
 
 function pickSummaryKey(update: UpdateFacts): TextKey {
+  const availableKey = update.reason === undefined ? undefined : AVAILABLE_KEYS[update.reason];
   const keys: Readonly<Record<UpdateFacts["state"], TextKey>> = {
     current: "update.current",
-    available: update.reason === "major" ? "update.availableMajor" : "update.available",
+    available: availableKey ?? "update.available",
     waiting: update.reason === "soak" ? "update.waitingSoak" : "update.waitingBusy",
     installing: "update.installing",
     failed: "update.failed",
@@ -132,10 +156,23 @@ function describeAge(publishedAt: string, language: Language, nowMs: number): st
   return age;
 }
 
-function computeSoakEnd(publishedAt: string): Date {
-  const soakEnd = new Date(Date.parse(publishedAt) + SOAK_HOURS * MS_PER_HOUR);
+function describeStoppedNotice(update: UpdateFacts, language: Language): StoppedNotice | undefined {
+  const { stopped } = update;
 
-  return soakEnd;
+  if (stopped === undefined) {
+    return undefined;
+  }
+
+  const notice: StoppedNotice = {
+    key: "update.stoppedDetail",
+    params: {
+      date: new Date(stopped.at).toLocaleString(language, CHECKED_FORMAT),
+      version: stopped.version,
+      reason: stopped.reason,
+    },
+  };
+
+  return notice;
 }
 
 function judgeUpdateAnswer(
@@ -156,7 +193,7 @@ function judgeUpdateAnswer(
   const judgment: UpdateJudgment = isRefusedByNewProxy
     ? { outcome: "updated" }
     : isLate
-      ? { outcome: "timed-out" }
+      ? { outcome: "timed-out", fix: `${INSTALL_COMMAND}@${watch.oldVersion}` }
       : {
           outcome: "waiting",
           watch: { ...watch, ...(downSinceMs === undefined ? {} : { downSinceMs }) },
@@ -185,5 +222,5 @@ function judgeAnsweringProxy(watch: UpdateWatch, facts: ServerFacts): UpdateJudg
   return judgment;
 }
 
-export type { UpdateJudgment, UpdateSummary, UpdateView, UpdateWatch };
+export type { StoppedNotice, UpdateJudgment, UpdateSummary, UpdateView, UpdateWatch };
 export { buildUpdateView, judgeUpdateAnswer };

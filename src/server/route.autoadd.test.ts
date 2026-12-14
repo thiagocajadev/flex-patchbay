@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { keyRingOf } from "./key.fixtures.ts";
 import { addToCatchAll, watchKeyAdditions } from "./route.autoadd.ts";
 import type { RouteSetting } from "./route.resolve.ts";
 import type { LoadedSettings, SettingsResult } from "./settings.contract.ts";
@@ -16,7 +17,7 @@ function createFakeSettings(routes: RouteSetting[]): {
     isOk: true,
     value: {
       directory: "/settings",
-      keys: { ...keys },
+      keys: keyRingOf({ ...keys }),
       settings: { version: 1, providers: [], routes: saved.at(-1) ?? routes },
     },
   });

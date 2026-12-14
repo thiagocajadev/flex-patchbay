@@ -1,10 +1,11 @@
 import type { ApiErrorCode, ApiProblem } from "./api.envelope.ts";
 import { detectModels } from "./provider.detect.ts";
 import {
-  BASE_URL_VARIABLE,
   buildProviderRegistry,
-  type Provider,
+  describeNotReady,
+  fillBaseUrl,
   type ProviderSetting,
+  resolveConnection,
 } from "./provider.registry.ts";
 import { addToCatchAll } from "./route.autoadd.ts";
 import type { SettingsService } from "./settings.service.ts";
@@ -57,18 +58,16 @@ async function activateProvider(activation: Activation): Promise<ActivationResul
     return refused;
   }
 
-  const missingVariables = listMissingVariables(provider, loaded.value.keys);
+  const connection = resolveConnection(provider, loaded.value.keys);
 
-  if (missingVariables.length > 0) {
-    const unset = failActivation(
-      STATUS_BAD_REQUEST,
-      `the base URL of ${provider.label} needs ${missingVariables.join(" and ")}, which is not set`,
-    );
+  // why: a keyless provider is off or has no models until activated, and both let detection go on; a missing or unbound {VARIABLE} stops it before any request (key binding SPEC)
+  if (!connection.isOk && connection.inactive === undefined) {
+    const unready = failActivation(STATUS_BAD_REQUEST, describeNotReady(provider, connection));
 
-    return unset;
+    return unready;
   }
 
-  const reachable = { ...provider, baseUrl: fillBaseUrl(provider, loaded.value.keys) };
+  const reachable = { ...provider, baseUrl: fillBaseUrl(provider, loaded.value.keys.values) };
   const detected = await detectModels(reachable, transport, signal);
 
   if (!detected.isOk) {
@@ -121,26 +120,6 @@ async function saveActivation(
   const activated: ActivationResult = { isOk: true };
 
   return activated;
-}
-
-function listMissingVariables(
-  provider: Provider,
-  keys: Readonly<Record<string, string>>,
-): string[] {
-  const missing = [...provider.baseUrl.matchAll(BASE_URL_VARIABLE)]
-    .map((match) => match[1] ?? "")
-    .filter((variable) => (keys[variable] ?? "").trim() === "");
-
-  return missing;
-}
-
-// why: a custom local provider may name its host through a {VARIABLE}, which detect must fill like any request does
-function fillBaseUrl(provider: Provider, keys: Readonly<Record<string, string>>): string {
-  const filled = provider.baseUrl.replace(BASE_URL_VARIABLE, (_, variable: string) =>
-    encodeURIComponent(keys[variable] ?? ""),
-  );
-
-  return filled;
 }
 
 function mergeActivation(

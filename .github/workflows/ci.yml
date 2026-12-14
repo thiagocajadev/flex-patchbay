@@ -29,3 +29,22 @@ jobs:
       - run: npm run lint:ci
       - run: npm test
       - run: npm run build
+
+  # why: macOS and Linux have no live test machine; this installs the packed tarball globally into a temporary prefix and drives start, status, update and stop through the real CLI
+  smoke:
+    name: install smoke / ${{ matrix.os }}
+    needs: check
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/smoke.install.mjs

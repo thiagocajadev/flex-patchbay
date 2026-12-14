@@ -24,7 +24,7 @@ import { createSecretVault } from "./secret.vault.ts";
 import { createServiceApi, type ServiceControl } from "./service.api.ts";
 import type { ServiceLog } from "./service.log.ts";
 import { createSettingsApi } from "./settings.api.ts";
-import { createSettingsService } from "./settings.service.ts";
+import { createSettingsService, type SettingsService } from "./settings.service.ts";
 import { createStatusRecorder, type StatusRecorder } from "./status.recorder.ts";
 import type { UpstreamTransport } from "./upstream.contract.ts";
 import { createUsageCounter } from "./usage.counter.ts";
@@ -76,10 +76,9 @@ function createApp(options: AppOptions): Hono {
     keychain: options.keychain ?? createSystemKeychain(),
   });
   const readToken = createTokenReader(vault);
-  const plainSettings = createSettingsService(
-    options.settingsDirectory,
-    options.environment,
-    vault,
+  const plainSettings = bindKeysOnFirstLoad(
+    createSettingsService(options.settingsDirectory, options.environment, vault),
+    options.log,
   );
   const connectors = createHarnessConnectors({
     homeDirectory: options.homeDirectory ?? os.homedir(),
@@ -197,6 +196,43 @@ function createApp(options: AppOptions): Hono {
   }
 
   return app;
+}
+
+// why: the first read of the settings binds the keys saved before this version, inside the request that asked, so nothing writes the vault in the background
+function bindKeysOnFirstLoad(
+  settings: SettingsService,
+  log: ServiceLog | undefined,
+): SettingsService {
+  let binding: Promise<void> | undefined;
+  const bindOnce = () => {
+    binding ??= settings.bindSavedKeys().then(async (bound) => {
+      if (!bound.isOk) {
+        await log?.write(
+          "keys.bind",
+          `saved keys were not bound to their hosts: ${bound.error.reason}. Fix: ${bound.error.fix}`,
+        );
+      }
+    });
+
+    return binding;
+  };
+  const bound: SettingsService = {
+    ...settings,
+    load: async () => {
+      await bindOnce();
+      const loaded = await settings.load();
+
+      return loaded;
+    },
+    read: async () => {
+      await bindOnce();
+      const read = await settings.read();
+
+      return read;
+    },
+  };
+
+  return bound;
 }
 
 // why: a harness with a missing or wrong token is a setup mistake the user looks for on the Status screen; the body is never read, so the model is unknown

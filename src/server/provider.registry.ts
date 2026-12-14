@@ -1,4 +1,11 @@
 import type { UpstreamProtocol } from "./conversation.contract.ts";
+import {
+  describeHost,
+  isBound,
+  type KeyRing,
+  listBoundOrigins,
+  readOrigin,
+} from "./key.binding.ts";
 
 type ProviderTier = "free" | "paid";
 
@@ -29,9 +36,16 @@ type Connection = { baseUrl: string; apiKey: string };
 
 type InactiveReason = "off" | "no-models";
 
+type UnboundKey = { variable: string; origin: string; savedFor: string[] };
+
 type ConnectionResult =
   | { isOk: true; value: Connection }
-  | { isOk: false; missingVariables: string[]; inactive?: InactiveReason };
+  | {
+      isOk: false;
+      missingVariables: string[];
+      inactive?: InactiveReason;
+      unbound?: UnboundKey;
+    };
 
 const PROVIDER_FIELDS: readonly (keyof Provider)[] = [
   "id",
@@ -204,6 +218,23 @@ const PROVIDER_PRESETS: readonly Provider[] = [
   },
 ];
 
+const PRESET_ORIGINS: ReadonlyMap<string, ReadonlySet<string>> = mapPresetOrigins(PROVIDER_PRESETS);
+
+function mapPresetOrigins(presets: readonly Provider[]): ReadonlyMap<string, ReadonlySet<string>> {
+  const origins = new Map<string, Set<string>>();
+
+  for (const preset of presets) {
+    for (const variable of listNeededVariables(preset)) {
+      const known = origins.get(variable) ?? new Set<string>();
+
+      known.add(readOrigin(preset.baseUrl));
+      origins.set(variable, known);
+    }
+  }
+
+  return origins;
+}
+
 function buildProviderRegistry(settings: readonly ProviderSetting[]): RegistryResult {
   const providers = new Map(PROVIDER_PRESETS.map((preset) => [preset.id, preset]));
 
@@ -235,25 +266,23 @@ function definedFields(setting: ProviderSetting): ProviderSetting {
   return defined;
 }
 
-function resolveConnection(
-  provider: Provider,
-  keys: Readonly<Record<string, string>>,
-): ConnectionResult {
-  const placeholders = [...provider.baseUrl.matchAll(BASE_URL_VARIABLE)].map(
-    (match) => match[1] ?? "",
-  );
-  const neededVariables = [
-    ...new Set([
-      ...(provider.keyVariable === undefined ? [] : [provider.keyVariable]),
-      ...placeholders,
-    ]),
-  ];
-  const missingVariables = neededVariables.filter((variable) => !hasValue(keys, variable));
+// why: a key and a {VARIABLE} value reach only the host they were saved for, so an override that moves a preset, a placeholder that names a key, or a custom provider that names any variable sends nothing anywhere else (key binding SPEC)
+function resolveConnection(provider: Provider, ring: KeyRing): ConnectionResult {
+  const neededVariables = listNeededVariables(provider);
+  const missingVariables = neededVariables.filter((variable) => !hasValue(ring.values, variable));
 
   if (missingVariables.length > 0) {
     const missing: ConnectionResult = { isOk: false, missingVariables };
 
     return missing;
+  }
+
+  const unbound = findUnboundKey(provider, ring);
+
+  if (unbound !== undefined) {
+    const refused: ConnectionResult = { isOk: false, missingVariables: [], unbound };
+
+    return refused;
   }
 
   const inactive = describeInactive(provider);
@@ -264,18 +293,75 @@ function resolveConnection(
     return off;
   }
 
-  const baseUrl = provider.baseUrl.replace(BASE_URL_VARIABLE, (_, variable: string) =>
-    encodeURIComponent(keys[variable] ?? ""),
-  );
   const connection: ConnectionResult = {
     isOk: true,
     value: {
-      baseUrl,
-      apiKey: provider.keyVariable === undefined ? "" : (keys[provider.keyVariable] ?? ""),
+      baseUrl: fillBaseUrl(provider, ring.values),
+      apiKey: provider.keyVariable === undefined ? "" : (ring.values[provider.keyVariable] ?? ""),
     },
   };
 
   return connection;
+}
+
+function listNeededVariables(provider: Provider): string[] {
+  const placeholders = [...provider.baseUrl.matchAll(BASE_URL_VARIABLE)].map(
+    (match) => match[1] ?? "",
+  );
+  const needed = [
+    ...new Set([
+      ...(provider.keyVariable === undefined ? [] : [provider.keyVariable]),
+      ...placeholders,
+    ]),
+  ];
+
+  return needed;
+}
+
+// why: a preset's own variables go to its own host as written in code; any other pair needs a binding made with the value, and a host built from a {VARIABLE} is compared once filled, so changing that variable cannot carry a bound key away
+function findUnboundKey(provider: Provider, ring: KeyRing): UnboundKey | undefined {
+  const [variable] = listUnboundVariables(provider, ring);
+
+  if (variable === undefined) {
+    return undefined;
+  }
+
+  const origin = readOrigin(fillBaseUrl(provider, ring.values));
+  const unbound: UnboundKey = { variable, origin, savedFor: listSavedOrigins(variable, ring) };
+
+  return unbound;
+}
+
+// why: where a key may go now: its presets' hosts, and each host a binding made with its current value names; a binding of an older value no longer counts
+function listSavedOrigins(variable: string, ring: KeyRing): string[] {
+  const value = ring.values[variable] ?? "";
+  const bound = listBoundOrigins(ring.bindings, variable).filter((origin) =>
+    isBound({ variable, origin, value }, ring.bindings),
+  );
+  const saved = [...new Set([...(PRESET_ORIGINS.get(variable) ?? []), ...bound])];
+
+  return saved;
+}
+
+function listUnboundVariables(provider: Provider, ring: KeyRing): string[] {
+  const template = readOrigin(provider.baseUrl);
+  const origin = readOrigin(fillBaseUrl(provider, ring.values));
+  const unbound = listNeededVariables(provider).filter(
+    (variable) =>
+      hasValue(ring.values, variable) &&
+      PRESET_ORIGINS.get(variable)?.has(template) !== true &&
+      !isBound({ variable, origin, value: ring.values[variable] ?? "" }, ring.bindings),
+  );
+
+  return unbound;
+}
+
+function fillBaseUrl(provider: Provider, values: Readonly<Record<string, string>>): string {
+  const filled = provider.baseUrl.replace(BASE_URL_VARIABLE, (_, variable: string) =>
+    encodeURIComponent(values[variable] ?? ""),
+  );
+
+  return filled;
 }
 
 // why: a provider without a key is ready only after the user activates it and its models are known, so it never shows up where nothing answers
@@ -295,12 +381,29 @@ function describeNotReady(
   provider: Provider,
   connection: Extract<ConnectionResult, { isOk: false }>,
 ): string {
+  if (connection.unbound !== undefined) {
+    const unbound = describeUnbound(connection.unbound);
+
+    return unbound;
+  }
+
   const described =
     connection.inactive === "off"
       ? `${provider.label} is off; activate it on Providers`
       : connection.inactive === "no-models"
         ? `${provider.label} has no models; click Update models on Providers`
         : `${connection.missingVariables.join(" and ")} is not set`;
+
+  return described;
+}
+
+function describeUnbound(unbound: UnboundKey): string {
+  const savedFor = unbound.savedFor.map(describeHost).join(" and ");
+  const target = describeHost(unbound.origin);
+  const described =
+    savedFor === ""
+      ? `${unbound.variable} was not saved for ${target}; save it again on Providers to use it there`
+      : `${unbound.variable} was saved for ${savedFor}; save it again on Providers to use it with ${target}`;
 
   return described;
 }
@@ -322,12 +425,18 @@ export type {
   ProviderSetting,
   ProviderTier,
   RegistryResult,
+  UnboundKey,
 };
 export {
   BASE_URL_VARIABLE,
   buildProviderRegistry,
   describeNotReady,
+  fillBaseUrl,
+  listNeededVariables,
+  listSavedOrigins,
+  listUnboundVariables,
   PAID_GUARD_FIELDS,
+  PRESET_ORIGINS,
   PROVIDER_FIELDS,
   PROVIDER_PRESETS,
   resolveConnection,

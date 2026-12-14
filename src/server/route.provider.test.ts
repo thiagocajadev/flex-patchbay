@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { keyRingOf } from "./key.fixtures.ts";
 import {
   buildProviderRegistry,
   type ProviderRegistry,
@@ -42,7 +43,7 @@ describe("listProviderModels", () => {
     const actual = listProviderModels({
       routes: anyModel(...queue),
       registry: registryWith(ALLOWED_OPENAI),
-      keys: KEYS,
+      keys: keyRingOf(KEYS),
     });
     const actualIds = actual.map((providerModel) => providerModel.id);
 
@@ -59,7 +60,7 @@ describe("listProviderModels", () => {
     const actual = listProviderModels({
       routes: anyModel("openai"),
       registry: registryWith(ALLOWED_OPENAI),
-      keys: KEYS,
+      keys: keyRingOf(KEYS),
     });
     const actualIds = actual.map((providerModel) => providerModel.id);
 
@@ -71,7 +72,7 @@ describe("listProviderModels", () => {
     const actual = listProviderModels({
       routes: anyModel("openai", "zai"),
       registry: registryWith([]),
-      keys: KEYS,
+      keys: keyRingOf(KEYS),
     });
     const actualIds = actual.map((providerModel) => providerModel.id);
 
@@ -83,7 +84,7 @@ describe("findProviderModel", () => {
   it("finds a paid model by its provider and model name", () => {
     const expected = { provider: "openai", model: "gpt-6.2-astra" };
     const found = findProviderModel(
-      { routes: [], registry: registryWith(ALLOWED_OPENAI), keys: KEYS },
+      { routes: [], registry: registryWith(ALLOWED_OPENAI), keys: keyRingOf(KEYS) },
       "openai/gpt-6.2-astra",
     );
     const actual = { provider: found?.provider.id, model: found?.model };

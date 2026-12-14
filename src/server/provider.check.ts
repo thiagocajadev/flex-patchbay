@@ -1,6 +1,7 @@
 import type { ConversationRequest, UpstreamProtocol } from "./conversation.contract.ts";
 import { classifyFailure, type FailureClass } from "./fallback.policy.ts";
 import { readPath, readString } from "./json.read.ts";
+import type { KeyRing } from "./key.binding.ts";
 import { mergeFreeModels, readFreeToolModels } from "./provider.freelist.ts";
 import { type KeyProof, proveKeyBeyondList } from "./provider.keycheck.ts";
 import {
@@ -73,7 +74,7 @@ const UPSTREAM_CLIENTS: Readonly<Record<UpstreamProtocol, UpstreamClient>> = {
 
 async function checkProviders(
   registry: ProviderRegistry,
-  keys: Readonly<Record<string, string>>,
+  keys: KeyRing,
   options: CheckOptions,
 ): Promise<ProviderCheck[]> {
   const checks = await Promise.all(
@@ -91,7 +92,7 @@ function readsFreeList(provider: Provider): boolean {
 
 async function checkProvider(
   provider: Provider,
-  keys: Readonly<Record<string, string>>,
+  keys: KeyRing,
   options: CheckOptions,
 ): Promise<ProviderCheck> {
   const connection = resolveConnection(provider, keys);
@@ -102,7 +103,7 @@ async function checkProvider(
       key: "missing",
       models: markModels(provider.models, "unknown"),
       detail:
-        connection.inactive === undefined
+        connection.inactive === undefined && connection.unbound === undefined
           ? `${connection.missingVariables.join(", ")} not set in .env`
           : describeNotReady(provider, connection),
     };

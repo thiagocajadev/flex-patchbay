@@ -7,6 +7,7 @@ import { readBody } from "./settings.api.ts";
 import type { SettingsResult } from "./settings.contract.ts";
 import type { ShortcutOfferStore } from "./shortcut.offer.ts";
 import type { UpdateChoiceChange } from "./update.choices.ts";
+import { RECORD_FILE } from "./update.record.ts";
 import type { UpdateFacts, UpdateRefusal, UpdateService } from "./update.service.ts";
 
 type ServerFacts = { version: string; address: string; settingsDirectory: string };
@@ -36,6 +37,7 @@ const ACTION_OFFER = "shortcut.offer";
 const ACTION_UPDATE = "update.apply";
 const ACTION_UPDATE_SETTINGS = "update.settings";
 const ACTION_UPDATE_OFFER = "update.offer";
+const ACTION_STOPPED_NOTICE = "update.stopped-notice";
 const UPDATE_SWITCHES: ReadonlySet<string> = new Set(["automatic", "check"]);
 const UPDATES_UNMANAGED: ApiProblem = {
   status: 503,
@@ -80,6 +82,9 @@ function createServiceApi(dependencies: ServiceApiDependencies): Hono {
   );
   api.post("/api/update-offer", (context) =>
     answerUpdateOffer(context, dependencies.service?.updates),
+  );
+  api.post("/api/update/stopped-notice", (context) =>
+    dismissStoppedNotice(context, dependencies.service?.updates),
   );
 
   return api;
@@ -202,7 +207,12 @@ async function startUpdate(
   const started = await updates.apply();
 
   if (started.isOk) {
-    const accepted = composeSuccess(ACTION_UPDATE, { version: started.version }, STATUS_ACCEPTED);
+    const { version, provenance } = started;
+    const accepted = composeSuccess(
+      ACTION_UPDATE,
+      { version, ...(provenance === undefined ? {} : { provenance }) },
+      STATUS_ACCEPTED,
+    );
 
     return accepted;
   }
@@ -336,18 +346,42 @@ async function answerUpdateOffer(
   return answer;
 }
 
+// why: the notice that an update left the proxy stopped stays on Status until the person dismisses it (SPEC wave D)
+async function dismissStoppedNotice(
+  context: Context,
+  updates: UpdateService | undefined,
+): Promise<Response> {
+  if (updates === undefined) {
+    const unmanaged = composeFailure(ACTION_STOPPED_NOTICE, context.req.path, UPDATES_UNMANAGED);
+
+    return unmanaged;
+  }
+
+  const dismissed = await updates.dismissStopped();
+  const answer = answerUpdateWrite(context, ACTION_STOPPED_NOTICE, dismissed);
+
+  return answer;
+}
+
 function answerUpdateWrite(
   context: Context,
   action: string,
   written: SettingsResult<UpdateFacts>,
 ): Response {
   if (!written.isOk) {
+    const isNotice = action === ACTION_STOPPED_NOTICE;
     const failed = composeFailure(action, context.req.path, {
       status: STATUS_INTERNAL,
       code: "INTERNAL",
-      title: "The choice was not saved",
+      title: isNotice ? "The notice was not dismissed" : "The choice was not saved",
       detail: written.error.reason,
-      errors: [{ field: "choices.json", reason: written.error.reason, fix: written.error.fix }],
+      errors: [
+        {
+          field: isNotice ? RECORD_FILE : "choices.json",
+          reason: written.error.reason,
+          fix: written.error.fix,
+        },
+      ],
     });
 
     return failed;

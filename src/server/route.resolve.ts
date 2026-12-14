@@ -1,5 +1,6 @@
 import type { UpstreamProtocol } from "./conversation.contract.ts";
 import type { ChainEntry, CooldownTracker } from "./fallback.policy.ts";
+import type { KeyRing } from "./key.binding.ts";
 import {
   type Connection,
   describeNotReady,
@@ -42,7 +43,7 @@ type RouteRequest = {
   requestedModel: string;
   routes: readonly RouteSetting[];
   registry: ProviderRegistry;
-  keys: Readonly<Record<string, string>>;
+  keys: KeyRing;
   cooldowns: CooldownTracker;
 };
 

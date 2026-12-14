@@ -8,12 +8,19 @@ import type {
 } from "@/api/api.contract.ts";
 import { useAction } from "@/api/api.hooks.ts";
 import { settingsApi } from "@/api/settings.service.ts";
+import { Alert } from "@/components/ui/alert.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Switch } from "@/components/ui/switch.tsx";
 import { useText } from "@/i18n/language.context.tsx";
 import type { TextKey } from "@/i18n/text.en.ts";
+import type { TextParams } from "@/i18n/text.format.ts";
 import { ProblemAlert } from "@/shell/screen.frame.tsx";
-import { buildUpdateView, judgeUpdateAnswer, type UpdateWatch } from "./status.update.view.ts";
+import {
+  buildUpdateView,
+  judgeUpdateAnswer,
+  type UpdateJudgment,
+  type UpdateWatch,
+} from "./status.update.view.ts";
 
 type UpdateProgress =
   | { kind: "idle" }
@@ -23,7 +30,7 @@ type UpdateProgress =
   | { kind: "refused"; problem: ApiProblem }
   | { kind: "rolled-back" }
   | { kind: "not-started" }
-  | { kind: "timed-out" };
+  | { kind: "timed-out"; fix: string };
 
 type UpdateRowsProps = { facts: ServerFacts; onChange: (facts: ServerFacts) => void };
 
@@ -48,12 +55,63 @@ function UpdateRows({ facts, onChange }: UpdateRowsProps) {
 
   const view = (
     <>
+      <StoppedNoticeRow facts={facts} update={update} onChange={onChange} />
       <UpdateNowRow facts={facts} update={update} pid={facts.pid} />
       <UpdateSwitchRows facts={facts} update={update} onChange={onChange} />
     </>
   );
 
   return view;
+}
+
+type StoppedNoticeRowProps = {
+  facts: ServerFacts;
+  update: UpdateFacts;
+  onChange: (facts: ServerFacts) => void;
+};
+
+// why: the proxy that an update left stopped could not say so; this one shows it until the person dismisses it (SPEC wave D)
+function StoppedNoticeRow({ facts, update, onChange }: StoppedNoticeRowProps) {
+  const { text, language } = useText();
+  const dismiss = useAction(settingsApi.dismissStoppedNotice);
+  const [problem, setProblem] = useState<ApiProblem | undefined>(undefined);
+  const notice = buildUpdateView(update, language, Date.now()).stopped;
+
+  if (notice === undefined) {
+    return null;
+  }
+
+  const answer = async () => {
+    const dismissed = await dismiss.start();
+
+    if (!dismissed.isOk) {
+      setProblem(dismissed.problem);
+      return;
+    }
+
+    setProblem(undefined);
+    onChange({ ...facts, update: dismissed.value });
+  };
+  const row = (
+    <div className="flex flex-col gap-3 px-4 py-3">
+      <Alert tone="warning" title={text("update.stoppedTitle")}>
+        <p>{text(notice.key, notice.params)}</p>
+        <Button
+          className="mt-2"
+          size="small"
+          disabled={dismiss.isRunning}
+          onClick={() => void answer()}
+        >
+          {text("update.stoppedDismiss")}
+        </Button>
+      </Alert>
+      {problem === undefined ? null : (
+        <ProblemAlert problem={problem} title={text("update.stoppedDismissFailed")} />
+      )}
+    </div>
+  );
+
+  return row;
 }
 
 type UpdateNowRowProps = { facts: ServerFacts; update: UpdateFacts; pid: number };
@@ -85,6 +143,9 @@ function UpdateNowRow({ facts, update, pid }: UpdateNowRowProps) {
           <span id="update-summary" className="text-xs text-muted-foreground">
             {text(view.summary.key, view.summary.params)}
           </span>
+          {view.provenanceKey === undefined ? null : (
+            <span className="text-xs text-muted-foreground">{text(view.provenanceKey)}</span>
+          )}
           {view.installCommand === undefined ? null : (
             <code className="w-fit rounded-sm bg-muted px-1.5 py-0.5 font-mono text-xs">
               {view.installCommand}
@@ -144,6 +205,9 @@ function UpdateNowRow({ facts, update, pid }: UpdateNowRowProps) {
           {text("update.confirmHint")}
         </p>
       ) : null}
+      {isConfirming && view.isUnverified ? (
+        <Alert tone="warning" title={text("update.confirmUnverified")} />
+      ) : null}
       <span role="status" className="sr-only">
         {isBusy ? text("update.updating") : ""}
       </span>
@@ -166,13 +230,14 @@ function describeProgressProblem(
   }
 
   const detailKey = PROGRESS_DETAILS[state.kind];
+  const command = state.kind === "timed-out" ? state.fix : "";
   const problem: ApiProblem | undefined =
     detailKey === undefined
       ? undefined
       : {
           status: UPDATE_PROBLEM_STATUS,
           title: text("update.problemTitle"),
-          detail: text(detailKey, { folder }),
+          detail: text(detailKey, { folder, command }),
         };
 
   return problem;
@@ -202,11 +267,7 @@ function useUpdateProgress(facts: ServerFacts, pid: number) {
         return;
       }
 
-      setState(
-        judgment.outcome === "waiting"
-          ? { kind: "updating", watch: judgment.watch }
-          : { kind: judgment.outcome },
-      );
+      setState(composeProgress(judgment));
     }, UPDATE_POLL_MS);
 
     return () => {
@@ -230,6 +291,19 @@ function useUpdateProgress(facts: ServerFacts, pid: number) {
     setState(next);
   };
   const progress = { state, ask, cancel, confirm };
+
+  return progress;
+}
+
+function composeProgress(
+  judgment: Exclude<UpdateJudgment, { outcome: "updated" }>,
+): UpdateProgress {
+  const progress: UpdateProgress =
+    judgment.outcome === "waiting"
+      ? { kind: "updating", watch: judgment.watch }
+      : judgment.outcome === "timed-out"
+        ? { kind: "timed-out", fix: judgment.fix }
+        : { kind: judgment.outcome };
 
   return progress;
 }
@@ -262,6 +336,7 @@ function UpdateSwitchRows({ facts, update, onChange }: UpdateSwitchRowsProps) {
         id="update-automatic"
         label="update.automatic"
         hint="update.automaticHint"
+        hintParams={{ hours: update.soakHours }}
         isOn={update.isAutomatic}
         isDisabled={isDisabled}
         onChange={(isOn) => void change({ automatic: isOn })}
@@ -289,6 +364,7 @@ type UpdateSwitchProps = {
   id: string;
   label: TextKey;
   hint: TextKey;
+  hintParams?: TextParams;
   isOn: boolean;
   isDisabled: boolean;
   onChange: (isOn: boolean) => void;
@@ -304,7 +380,7 @@ function UpdateSwitch(props: UpdateSwitchProps) {
           {text(props.label)}
         </span>
         <span id={`${id}-hint`} className="text-xs text-muted-foreground">
-          {text(props.hint)}
+          {text(props.hint, props.hintParams)}
         </span>
       </div>
       <Switch

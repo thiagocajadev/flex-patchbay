@@ -11,6 +11,7 @@ type ServiceLogEvent =
   | "shortcut.change"
   | "tray.failed"
   | "harness.refresh"
+  | "keys.bind"
   | "request.error"
   | "update.check"
   | "update.apply"

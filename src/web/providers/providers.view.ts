@@ -31,6 +31,9 @@ type KeyFieldView = {
   isSet: boolean;
   hint: string | undefined;
   sourceLabel: TextKey | undefined;
+  hosts: string[];
+  savedFor: string[];
+  isUnbound: boolean;
 };
 
 type CustomProviderForm = {
@@ -94,9 +97,11 @@ const MODEL_LABELS: Readonly<Record<ModelStatus, TextKey>> = {
 function buildProviderRows(page: SettingsPage): ProviderRowView[] {
   const statuses = new Map(page.variables.map((entry) => [entry.name, entry]));
   const rows = page.providers.map((provider) => {
-    const variables = listProviderVariables(provider).map((name) =>
-      describeKeyField(name, statuses.get(name), page.storage),
-    );
+    const unbound = page.unbound[provider.id] ?? [];
+    const variables = listProviderVariables(provider).map((name) => ({
+      ...describeKeyField(name, statuses.get(name), page.storage),
+      isUnbound: unbound.includes(name),
+    }));
     const row: ProviderRowView = {
       id: provider.id,
       label: provider.label,
@@ -106,7 +111,7 @@ function buildProviderRows(page: SettingsPage): ProviderRowView[] {
       variables,
       isReady: isLocalProvider(provider)
         ? isProviderEnabled(provider)
-        : variables.every((variable) => variable.isSet),
+        : variables.every((variable) => variable.isSet && !variable.isUnbound),
       isLocal: isLocalProvider(provider),
       isEnabled: isProviderEnabled(provider),
       isCustom: !page.presetIds.includes(provider.id),
@@ -137,7 +142,7 @@ function describeKeyField(
   name: string,
   status: VariableStatus | undefined,
   storage: SettingsPage["storage"],
-): KeyFieldView {
+): Omit<KeyFieldView, "isUnbound"> {
   const isSet = status?.isSet ?? false;
   const source = isSet ? status?.source : undefined;
   const sourceLabel =
@@ -146,7 +151,14 @@ function describeKeyField(
       : source === "env-file" && storage === "file"
         ? "providers.sourceEnvFilePlain"
         : SOURCE_LABELS[source];
-  const field: KeyFieldView = { name, isSet, hint: isSet ? status?.hint : undefined, sourceLabel };
+  const field: Omit<KeyFieldView, "isUnbound"> = {
+    name,
+    isSet,
+    hint: isSet ? status?.hint : undefined,
+    sourceLabel,
+    hosts: isSet ? (status?.hosts ?? []) : [],
+    savedFor: isSet ? (status?.savedFor ?? []) : [],
+  };
 
   return field;
 }

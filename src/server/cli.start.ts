@@ -41,6 +41,7 @@ import { startTray } from "./tray.windows.ts";
 import { AFTER_PID_FLAG, APPLY_FLAG } from "./update.apply.ts";
 import { createUpdateChoicesStore } from "./update.choices.ts";
 import { askProxyToUpdate } from "./update.client.ts";
+import { createProvenanceDependencies, verifyProvenance } from "./update.provenance.ts";
 import { findLatestVersion } from "./update.registry.ts";
 
 type CliPlace = { directory: string; version: string; port: number };
@@ -204,6 +205,8 @@ async function runInProcess(place: CliPlace, start: InProcessStart): Promise<voi
       environment: process.env,
       findInstall,
       findLatest: () => findLatestVersion(runCommand),
+      verifyProvenance: (version) =>
+        verifyProvenance(version, createProvenanceDependencies(runCommand)),
       launchUpdater: isService
         ? (launch) => launchUpdateProcess(place.directory, launch)
         : undefined,
@@ -289,7 +292,7 @@ function createLog(directory: string): ServiceLog {
     directory,
     readSecrets: async () => {
       const [loaded, stored] = await Promise.all([settings.load(), vault.read()]);
-      const keys = loaded.isOk ? Object.values(loaded.value.keys) : [];
+      const keys = loaded.isOk ? Object.values(loaded.value.keys.values) : [];
       const token = stored.isOk ? stored.value.accessToken : undefined;
       const secrets = token === undefined ? keys : [...keys, token];
 

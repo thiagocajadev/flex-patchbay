@@ -46,7 +46,7 @@ describe("loadSettings", () => {
       isOk: true,
       value: {
         directory: settingsDirectory,
-        keys: { ZAI_API_KEY: "gsk_example", MISTRAL_API_KEY: "ms-key" },
+        keys: { values: { ZAI_API_KEY: "gsk_example", MISTRAL_API_KEY: "ms-key" }, bindings: {} },
         settings: { version: 1, providers: [], routes: [] },
       },
     };
@@ -74,7 +74,7 @@ describe("loadSettings", () => {
       isOk: true,
       value: {
         directory: settingsDirectory,
-        keys: {},
+        keys: { values: {}, bindings: {} },
         settings: { version: 1, providers: [], routes: [] },
       },
     };
@@ -89,7 +89,7 @@ describe("loadSettings", () => {
     const expectedIsOk = true;
     const expectedKeys = {};
     const actual = await loadSettings(missingDirectory);
-    const actualKeys = actual.isOk ? actual.value.keys : undefined;
+    const actualKeys = actual.isOk ? actual.value.keys.values : undefined;
 
     expect(actual.isOk).toBe(expectedIsOk);
     expect(actualKeys).toEqual(expectedKeys);
@@ -131,7 +131,7 @@ describe("loadSettings", () => {
 
     const expectedKeys = { ZAI_API_KEY: "gsk_example" };
     const actual = await loadSettings(settingsDirectory);
-    const actualKeys = actual.isOk ? actual.value.keys : undefined;
+    const actualKeys = actual.isOk ? actual.value.keys.values : undefined;
 
     expect(actualKeys).toEqual(expectedKeys);
   });

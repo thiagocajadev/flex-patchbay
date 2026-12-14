@@ -225,4 +225,6 @@ Embedding models such as `nomic-embed-text` are left out: the proxy asks Ollama'
 
 Any endpoint that speaks OpenAI Chat Completions, the OpenAI Responses API or Anthropic Messages can join a chain. On **Providers**, click **Add provider** and fill in its id, name, protocol, base URL, key variable, model ids and tier. Pick **OpenAI Responses** only for an endpoint that serves `/responses` the way OpenAI does; it was checked against OpenAI alone.
 
+**Keys and hosts.** A key you save on **Providers** is kept for the host of every provider that names it at that moment, and reaches no other host. A provider added later that names the same key, or a base URL moved to another host, shows the key as saved for its old host and is not ready until you save the key again on its row. The same holds for a key the provider reads from an environment variable, such as `GITHUB_TOKEN`: save it once on the page to send it to that provider. A preset's own key needs no save, since its host is fixed.
+
 Back to the [README](../../README.md).

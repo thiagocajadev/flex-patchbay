@@ -42,6 +42,7 @@ type Scenario = {
   failingInstalls?: string[];
   failingStarts?: string[];
   reportedVersion?: string;
+  notifyFailure?: string;
 };
 
 // why: the fakes act on the scratch folder as npm and a new proxy would, so the test reads the same files the update process reads
@@ -50,6 +51,7 @@ function createDependencies(scenario: Scenario) {
   const lines: { event: ServiceLogEvent; message: string }[] = [];
   const launches: { port: number; sessions: unknown }[] = [];
   const ended: number[] = [];
+  const notices: unknown[] = [];
   let nextPid = 5000;
   const runner: CommandRunner = async (command) => {
     commands.push(command);
@@ -105,9 +107,14 @@ function createDependencies(scenario: Scenario) {
     endProcess: (pid) => {
       ended.push(pid);
     },
+    notify: async (notice) => {
+      notices.push(notice);
+
+      return scenario.notifyFailure;
+    },
     now: () => NOW,
   };
-  const fake = { dependencies, commands, lines, launches, ended };
+  const fake = { dependencies, commands, lines, launches, ended, notices };
 
   return fake;
 }
@@ -195,12 +202,46 @@ describe("applyUpdate", () => {
 
     const actual = await applyWith(fake);
     const actualLast = fake.lines.at(-1);
+    const actualStopped = await fake.dependencies.record.readStopped();
+    const actualFailure = await fake.dependencies.record.readFailure();
 
     const expectedFix = `run "npm i -g flex-patchbay@0.17.1", then "flex-patchbay"`;
 
     expect(actual).toEqual({ kind: "stopped", reason: expect.any(String), fix: expectedFix });
     expect(actualLast?.event).toBe("update.failed");
     expect(actualLast?.message).toContain(expectedFix);
+    expect(actualStopped).toEqual({
+      at: NOW.toISOString(),
+      version: "0.18.0",
+      reason: expect.stringContaining("0.17.1"),
+      fix: expectedFix,
+    });
+    expect(actualFailure?.version).toBe("0.18.0");
+    expect(fake.notices).toEqual([{ version: "0.18.0", fix: expectedFix }]);
+  });
+
+  it("logs why the system notification of a stop was not shown", async () => {
+    const fake = createDependencies({
+      failingStarts: ["0.18.0", "0.17.1"],
+      notifyFailure: "spawn notify-send ENOENT",
+    });
+
+    await applyWith(fake);
+    const actualLast = fake.lines.at(-1);
+
+    expect(actualLast?.event).toBe("update.failed");
+    expect(actualLast?.message).toContain("notify-send ENOENT");
+  });
+
+  it("shows no notification when the update works or rolls back", async () => {
+    const working = createDependencies({});
+    const rolling = createDependencies({ failingStarts: ["0.18.0"] });
+
+    await applyWith(working);
+    await applyWith(rolling);
+
+    expect(working.notices).toEqual([]);
+    expect(rolling.notices).toEqual([]);
   });
 });
 

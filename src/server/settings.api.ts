@@ -8,6 +8,7 @@ import {
 } from "./api.envelope.ts";
 import type { CooldownTracker } from "./fallback.policy.ts";
 import { isRecord } from "./inbound.contract.ts";
+import { addBindings, type KeyRing, readOrigin } from "./key.binding.ts";
 import { activateProvider } from "./provider.activate.ts";
 import { checkProviders } from "./provider.check.ts";
 import { saveFreeModels } from "./provider.freelist.ts";
@@ -15,6 +16,7 @@ import { syncFreeListsForKey } from "./provider.freesync.ts";
 import {
   BASE_URL_VARIABLE,
   buildProviderRegistry,
+  fillBaseUrl,
   PROVIDER_PRESETS,
   type Provider,
   type ProviderSetting,
@@ -84,7 +86,7 @@ async function readSession(
 // why: an upstream error is redacted against its own provider's key only, so the served copy is redacted against every known key
 async function readStatus(dependencies: SettingsApiDependencies): Promise<Response> {
   const loaded = await dependencies.settings.load();
-  const secrets = loaded.isOk ? Object.values(loaded.value.keys) : [];
+  const secrets = loaded.isOk ? Object.values(loaded.value.keys.values) : [];
   const hide = (text: string | undefined) =>
     text === undefined ? undefined : redactSecrets(text, secrets);
   const requests = dependencies.recorder.list().map((record) => ({
@@ -290,7 +292,7 @@ async function checkOneProvider(
 
   const [checked] = await checkProviders(
     new Map([[provider.id, provider]]),
-    { ...loaded.value.keys, ...trial.value },
+    bindTrialValues(loaded.value.keys, provider, trial.value),
     {
       transport: dependencies.transport,
       signal: AbortSignal.any([context.req.raw.signal, AbortSignal.timeout(CHECK_TIMEOUT_MS)]),
@@ -309,6 +311,20 @@ async function checkOneProvider(
   const response = composeSuccess(action, reported);
 
   return response;
+}
+
+// why: a pasted key is tested before it is saved, and whoever pastes a value knows it, so the check binds only the pasted values to this provider's host; a stored key still needs its own binding
+function bindTrialValues(
+  ring: KeyRing,
+  provider: Provider,
+  trial: Readonly<Record<string, string>>,
+): KeyRing {
+  const values = { ...ring.values, ...trial };
+  const origin = readOrigin(fillBaseUrl(provider, values));
+  const entries = Object.entries(trial).map(([variable, value]) => ({ variable, origin, value }));
+  const bound: KeyRing = { values, bindings: addBindings(ring.bindings, entries) };
+
+  return bound;
 }
 
 // why: a pasted key is tested before it is saved, so the body may carry values that are not in .env yet

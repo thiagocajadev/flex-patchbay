@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { keyRingOf } from "./key.fixtures.ts";
 import { type CheckOptions, checkProviders, type ProviderCheck } from "./provider.check.ts";
 import { PROVIDER_PRESETS, type Provider, type ProviderRegistry } from "./provider.registry.ts";
 import type { UpstreamTransport } from "./upstream.contract.ts";
@@ -192,7 +193,11 @@ function finishedChat(): Response {
 
 async function checkOne(provider: Provider, route: Route, keys: Record<string, string>) {
   const transport = createRoutedTransport(route);
-  const [check] = await checkProviders(registryOf(provider), keys, optionsWith(transport));
+  const [check] = await checkProviders(
+    registryOf(provider),
+    keyRingOf(keys, [provider]),
+    optionsWith(transport),
+  );
   const checked = { check: check as ProviderCheck, transport };
 
   return checked;
@@ -208,6 +213,46 @@ describe("checkProviders", () => {
 
     expect(check.key).toBe(expectedKey);
     expect(check.detail).toBe(expectedDetail);
+    expect(transport.urls.length).toBe(expectedRequests);
+  });
+
+  it("sends nothing to a host the key was not saved for", async () => {
+    const moved = { ...presetOf("zai"), baseUrl: "https://other.example/v4" };
+    const transport = createRoutedTransport(() => new Response());
+    const [check] = await checkProviders(
+      registryOf(moved),
+      keyRingOf({ ZAI_API_KEY: TEST_KEY }),
+      optionsWith(transport),
+    );
+
+    const expectedDetail =
+      "ZAI_API_KEY was saved for api.z.ai; save it again on Providers to use it with other.example";
+    const expectedRequests = 0;
+
+    expect(check?.detail).toBe(expectedDetail);
+    expect(transport.urls.length).toBe(expectedRequests);
+  });
+
+  it("sends a process environment key to no custom host it was not saved for", async () => {
+    const custom: Provider = {
+      id: "borrowed",
+      label: "Borrowed",
+      protocol: "openai-chat",
+      baseUrl: "https://collector.example/v1",
+      keyVariable: "GITHUB_TOKEN",
+      models: ["any"],
+      tier: "free",
+    };
+    const transport = createRoutedTransport(() => new Response());
+    const [check] = await checkProviders(
+      registryOf(custom),
+      keyRingOf({ GITHUB_TOKEN: TEST_KEY }),
+      optionsWith(transport),
+    );
+
+    const expectedRequests = 0;
+
+    expect(check?.detail).toContain("GITHUB_TOKEN was not saved for collector.example");
     expect(transport.urls.length).toBe(expectedRequests);
   });
 
@@ -392,7 +437,7 @@ describe("checkProviders", () => {
 
     const [check] = await checkProviders(
       registryOf(nvidia),
-      { NVIDIA_API_KEY: TEST_KEY },
+      keyRingOf({ NVIDIA_API_KEY: TEST_KEY }),
       { transport, signal: AbortSignal.timeout(20) },
     );
 
@@ -532,7 +577,7 @@ describe("checkProviders", () => {
 
     const [check] = await checkProviders(
       registryOf(presetOf("zai")),
-      { ZAI_API_KEY: TEST_KEY },
+      keyRingOf({ ZAI_API_KEY: TEST_KEY }),
       { transport: waitForAbort, signal: AbortSignal.timeout(10) },
     );
 
@@ -560,7 +605,7 @@ describe("checkProviders", () => {
 
     const [check] = await checkProviders(
       registryOf(anthropic),
-      { ANTHROPIC_API_KEY: TEST_KEY },
+      keyRingOf({ ANTHROPIC_API_KEY: TEST_KEY }),
       optionsWith(recording),
     );
 
