@@ -8,6 +8,7 @@ import { type Listening, type ListenOptions, listenApp } from "./app.server.ts";
 import type { Autostart, AutostartState } from "./autostart.contract.ts";
 import type { InstallKind } from "./install.detect.ts";
 import type { Launcher } from "./launcher.contract.ts";
+import { createSystemCredentialStore } from "./secret.credentials.ts";
 import type { ServiceControl } from "./service.api.ts";
 import type { LaunchResult } from "./service.launch.ts";
 import type { ServiceLog } from "./service.log.ts";
@@ -145,6 +146,7 @@ function listenService(options: ServiceRunOptions, place: ListenPlace): Promise<
     pageAccess,
     log: options.log,
     refreshesHarnessesOnStart: true,
+    credentialStore: createSystemCredentialStore(),
   });
 
   return listening;

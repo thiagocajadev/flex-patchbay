@@ -8,6 +8,7 @@ const VIEW: HarnessView = {
   files: [],
   state: "not-connected",
   needsModel: true,
+  storage: "file",
 };
 
 function offered(id: string, kind: OfferedModel["kind"]): OfferedModel {

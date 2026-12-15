@@ -11,7 +11,7 @@ import { Select } from "@/components/ui/select.tsx";
 import { Skeleton } from "@/components/ui/skeleton.tsx";
 import { useText } from "@/i18n/language.context.tsx";
 import { LoadError, LoadingRows, ProblemAlert, ScreenFrame } from "@/shell/screen.frame.tsx";
-import { groupModelChoices, STATE_LABELS, STATE_TONES } from "./harnesses.view.ts";
+import { DONE_TEXTS, groupModelChoices, STATE_LABELS, STATE_TONES } from "./harnesses.view.ts";
 import {
   type HarnessFeedback,
   useAccessTokenVM,
@@ -99,6 +99,9 @@ function HarnessCard({ view, choices, replaceView }: HarnessCardProps) {
   const helpId = `${selectId}-help`;
   const titleId = `${view.id}-title`;
   const groups = groupModelChoices(choices);
+  const isCredential = view.storage === "credential";
+  // why: Retranca calls only 127.0.0.1:4180, so a proxy elsewhere neither writes nor deletes the token of the one there
+  const isElsewhere = isCredential && view.state === "other-address";
   const result = (
     <section aria-labelledby={titleId}>
       <Card className="flex flex-col gap-5 p-5">
@@ -109,7 +112,9 @@ function HarnessCard({ view, choices, replaceView }: HarnessCardProps) {
           <Badge tone={STATE_TONES[view.state]}>{text(STATE_LABELS[view.state])}</Badge>
         </header>
         <dl className="flex flex-col gap-1">
-          <dt className="text-xs text-muted-foreground">{text("harnesses.file")}</dt>
+          <dt className="text-xs text-muted-foreground">
+            {text(isCredential ? "harnesses.storedIn" : "harnesses.file")}
+          </dt>
           {view.files.map((file) => (
             <dd key={file} className="break-all font-mono text-xs">
               {file}
@@ -117,10 +122,18 @@ function HarnessCard({ view, choices, replaceView }: HarnessCardProps) {
           ))}
         </dl>
         {view.detail === undefined ? null : (
-          <Alert tone="destructive" title={text("harnesses.unreadable")}>
+          <Alert
+            tone="destructive"
+            title={text(isCredential ? "harnesses.credentialUnreadable" : "harnesses.unreadable")}
+          >
             <p>{view.detail}</p>
           </Alert>
         )}
+        {isCredential && view.state === "other-address" ? (
+          <Alert tone="warning" title={text("harnesses.otherAddress")}>
+            <p>{text("harnesses.retrancaAddress")}</p>
+          </Alert>
+        ) : null}
         {view.state === "outdated-setup" ? (
           <Alert tone="warning" title={text("harnesses.outdatedSetup")}>
             <p>{text("harnesses.outdatedSetupHelp")}</p>
@@ -132,7 +145,7 @@ function HarnessCard({ view, choices, replaceView }: HarnessCardProps) {
             {text("harnesses.claudeNote")}
           </p>
         ) : null}
-        {card.canConnect ? (
+        {isCredential ? null : card.canConnect ? (
           <div className="flex max-w-sm flex-col gap-1.5">
             <Label htmlFor={selectId}>{text("harnesses.model")}</Label>
             <Select
@@ -173,7 +186,7 @@ function HarnessCard({ view, choices, replaceView }: HarnessCardProps) {
         <div className="flex flex-wrap gap-2">
           <Button
             variant="primary"
-            disabled={!card.canConnect || card.isBusy || view.state === "unreadable"}
+            disabled={!card.canConnect || card.isBusy || view.state === "unreadable" || isElsewhere}
             onClick={() => void card.connect()}
           >
             {text(
@@ -186,7 +199,7 @@ function HarnessCard({ view, choices, replaceView }: HarnessCardProps) {
                   : "harnesses.connect",
             )}
           </Button>
-          {card.isLinked ? (
+          {card.isLinked && !isElsewhere ? (
             <Button
               variant="destructive"
               disabled={card.isBusy}
@@ -196,7 +209,11 @@ function HarnessCard({ view, choices, replaceView }: HarnessCardProps) {
             </Button>
           ) : null}
         </div>
-        <HarnessFeedbackView feedback={card.feedback} name={view.name} />
+        <HarnessFeedbackView
+          feedback={card.feedback}
+          name={view.name}
+          isCredential={isCredential}
+        />
       </Card>
     </section>
   );
@@ -246,9 +263,11 @@ function HarnessPreview({ harnessId, model }: { harnessId: string; model: string
 function HarnessFeedbackView({
   feedback,
   name,
+  isCredential,
 }: {
   feedback: HarnessFeedback | undefined;
   name: string;
+  isCredential: boolean;
 }) {
   const { text } = useText();
 
@@ -265,10 +284,7 @@ function HarnessFeedbackView({
   const done = (
     <Alert
       tone="success"
-      title={text(
-        feedback.kind === "connected" ? "harnesses.connectedDone" : "harnesses.disconnectedDone",
-        { name },
-      )}
+      title={text(DONE_TEXTS[isCredential ? "credential" : "file"][feedback.kind], { name })}
     />
   );
 

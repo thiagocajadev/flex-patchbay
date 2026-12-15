@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PageSessionRecord } from "./access.page.ts";
 import { type Listening, type ListenOptions, listenApp } from "./app.server.ts";
 import type { Autostart, AutostartChange, AutostartState } from "./autostart.contract.ts";
-import { createMemoryKeychain } from "./secret.fixtures.ts";
+import { createMemoryCredentialStore, createMemoryKeychain } from "./secret.fixtures.ts";
 import type { ServiceControl } from "./service.api.ts";
 import { createScratchFolder, removeScratchFolder } from "./service.fixtures.ts";
 import type { LaunchResult } from "./service.launch.ts";
@@ -43,12 +43,14 @@ afterEach(async () => {
   await removeScratchFolder(directory);
 });
 
+// why: the service hands the app the real Credential Manager, which a test must never reach
 function listenInMemory(options: ListenOptions): Promise<Listening> {
   const listening = listenApp({
     ...options,
     environment: {},
     homeDirectory: path.join(directory, "home"),
     keychain,
+    credentialStore: createMemoryCredentialStore(),
   });
 
   return listening;

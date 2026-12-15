@@ -229,6 +229,13 @@ const TEXT_PT_BR: Record<TextKey, string> = {
     "Crie uma rota, ou salve a chave de um provedor gratuito, para o harness pedir um modelo que o proxy saiba responder.",
   "harnesses.claudeNote":
     "A Anthropic não dá suporte ao Claude Code com outros modelos via gateway, então essa combinação é por sua conta.",
+  "harnesses.storedIn": "Guardado em",
+  "harnesses.credentialUnreadable": "O Gerenciador de Credenciais não pode ser lido",
+  "harnesses.retrancaAddress":
+    "O Retranca só alcança o proxy em 127.0.0.1:4180. Inicie o proxy na porta 4180 para conectá-lo.",
+  "harnesses.credentialConnectedDone":
+    "{name} já pode usar o proxy. Verifique a conexão de novo no {name}.",
+  "harnesses.credentialDisconnectedDone": "{name} não guarda mais o token do proxy.",
   "status.title": "Status",
   "status.description":
     "As últimas 100 requisições desde que o proxy subiu, e os provedores em pausa depois de uma falha. Atualiza a cada 2 segundos.",

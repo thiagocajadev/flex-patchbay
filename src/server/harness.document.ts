@@ -88,6 +88,7 @@ async function inspectDocument(spec: DocumentHarness, target: HarnessTarget): Pr
     model: undefined,
     needsModel: spec.needsModel,
     runHint: undefined,
+    storage: "file",
     detail: undefined,
   };
   const loaded = await loadDocument(spec);

@@ -70,6 +70,7 @@ async function inspectCodex(files: CodexFiles, target: HarnessTarget): Promise<H
     model: undefined,
     needsModel: true,
     runHint: RUN_HINT,
+    storage: "file",
     detail: undefined,
   };
   const texts = await readCodexTexts(files);

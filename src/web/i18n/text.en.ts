@@ -228,6 +228,13 @@ const TEXT_EN = {
     "Add a route, or save a key for a free provider, so the harness asks for a model the proxy can answer.",
   "harnesses.claudeNote":
     "Anthropic does not support Claude Code on other models through a gateway, so this pairing is at your own risk.",
+  "harnesses.storedIn": "Stored in",
+  "harnesses.credentialUnreadable": "Credential Manager cannot be read",
+  "harnesses.retrancaAddress":
+    "Retranca reaches the proxy only at 127.0.0.1:4180. Start the proxy on port 4180 to connect it.",
+  "harnesses.credentialConnectedDone":
+    "{name} can now use the proxy. Check the connection again in {name}.",
+  "harnesses.credentialDisconnectedDone": "{name} no longer holds the proxy's token.",
   "status.title": "Status",
   "status.description":
     "The last 100 requests since the proxy started, and the providers resting after a failure. Updates every 2 seconds.",

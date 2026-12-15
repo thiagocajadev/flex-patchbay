@@ -1,4 +1,9 @@
-import type { HarnessState, HarnessView, OfferedModel } from "@/api/api.contract.ts";
+import type {
+  HarnessState,
+  HarnessStorage,
+  HarnessView,
+  OfferedModel,
+} from "@/api/api.contract.ts";
 import type { BadgeProps } from "@/components/ui/badge.tsx";
 import type { TextKey } from "@/i18n/text.en.ts";
 
@@ -11,6 +16,17 @@ const STATE_LABELS: Readonly<Record<HarnessState, TextKey>> = {
   "not-connected": "harnesses.notConnected",
   "other-address": "harnesses.otherAddress",
   unreadable: "harnesses.unreadable",
+};
+
+// why: a credential harness reads its token on demand, so its message asks for a re-check there instead of a restart
+const DONE_TEXTS: Readonly<
+  Record<HarnessStorage, Readonly<Record<"connected" | "disconnected", TextKey>>>
+> = {
+  file: { connected: "harnesses.connectedDone", disconnected: "harnesses.disconnectedDone" },
+  credential: {
+    connected: "harnesses.credentialConnectedDone",
+    disconnected: "harnesses.credentialDisconnectedDone",
+  },
 };
 
 const STATE_TONES: Readonly<Record<HarnessState, NonNullable<BadgeProps["tone"]>>> = {
@@ -58,4 +74,4 @@ function maskToken(token: string): string {
 }
 
 export type { ModelGroup };
-export { chooseInitialModel, groupModelChoices, maskToken, STATE_LABELS, STATE_TONES };
+export { chooseInitialModel, DONE_TEXTS, groupModelChoices, maskToken, STATE_LABELS, STATE_TONES };

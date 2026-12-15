@@ -19,6 +19,7 @@ import { composeProblemResponse } from "./proxy.errors.ts";
 import { loadOfferedModels } from "./proxy.models.ts";
 import { createProxyRoutes } from "./proxy.routes.ts";
 import { watchKeyAdditions } from "./route.autoadd.ts";
+import type { CredentialStore } from "./secret.credentials.ts";
 import { createSystemKeychain, type Keychain } from "./secret.keychain.ts";
 import { createSecretVault } from "./secret.vault.ts";
 import { createServiceApi, type ServiceControl } from "./service.api.ts";
@@ -38,6 +39,7 @@ type AppOptions = {
   environment?: Readonly<Record<string, string | undefined>>;
   homeDirectory?: string;
   keychain?: Keychain;
+  credentialStore?: CredentialStore;
   service?: ServiceControl;
   log?: ServiceLog;
   refreshesHarnessesOnStart?: boolean;
@@ -86,6 +88,7 @@ function createApp(options: AppOptions): Hono {
     vault,
     platform: process.platform,
     environment: options.environment ?? process.env,
+    credentialStore: options.credentialStore,
   });
   const refresher = createHarnessRefresher({
     connectors,

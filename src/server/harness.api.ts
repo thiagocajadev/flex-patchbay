@@ -16,6 +16,7 @@ import type {
 } from "./harness.contract.ts";
 import { createHermesConnector } from "./harness.hermes.ts";
 import { createOpenCodeConnector } from "./harness.opencode.ts";
+import { createRetrancaConnector } from "./harness.retranca.ts";
 import { isRecord } from "./inbound.contract.ts";
 import type { OfferedModel } from "./proxy.models.ts";
 import { maskSecret } from "./secret.redact.ts";
@@ -40,6 +41,7 @@ const DELETE_CHARACTER = 0x7f;
 const STATUS_CONFLICT = 409;
 const STATUS_UNAVAILABLE = 503;
 
+// why: Retranca runs only on Windows, and only a caller that hands over a credential store gets it, so tests never reach the real Credential Manager
 function createHarnessConnectors(place: HarnessPlace): HarnessConnector[] {
   const connectors = [
     createClaudeCodeConnector(place),
@@ -47,6 +49,11 @@ function createHarnessConnectors(place: HarnessPlace): HarnessConnector[] {
     createHermesConnector(place),
     createOpenCodeConnector(place),
   ];
+  const credentialStore = place.platform === "win32" ? place.credentialStore : undefined;
+
+  if (credentialStore !== undefined) {
+    connectors.push(createRetrancaConnector(credentialStore));
+  }
 
   return connectors;
 }

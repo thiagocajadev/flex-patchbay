@@ -8,6 +8,12 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Fixed
 
+## [0.20.0] - 2026-12-15
+
+### Added
+
+- Retranca on **Harnesses**, on Windows. **Connect** writes the proxy's access token into the Windows Credential Manager entry `retranca/flex-patchbay-token`, a generic credential kept for this machine, which Retranca reads, so Retranca uses the running proxy without a pasted key. **Disconnect** deletes the entry. When the token changes, the proxy rewrites the entry if it holds an old token, and never creates one that is absent. Checking the entry never changes it: a PowerShell helper receives the token on stdin and answers only whether the stored one is absent, the same or different, so the stored token never comes back into the proxy. Retranca calls the proxy only at `127.0.0.1:4180`, so a proxy on another port shows the card with Connect disabled and no Disconnect, and never writes or deletes the token of the proxy at 4180. The card is hidden outside Windows.
+
 ## [0.19.0] - 2026-12-13
 
 ### Added

@@ -1,4 +1,9 @@
-import type { HarnessConnector, HarnessId, HarnessTarget } from "./harness.contract.ts";
+import type {
+  HarnessConnector,
+  HarnessId,
+  HarnessTarget,
+  HarnessView,
+} from "./harness.contract.ts";
 import type { ServiceLog } from "./service.log.ts";
 import type { SettingsService } from "./settings.service.ts";
 
@@ -39,7 +44,7 @@ async function refreshOutdated(plan: RefreshPlan): Promise<HarnessId[]> {
   for (const connector of plan.connectors) {
     const view = await connector.inspect(target);
 
-    if (view.state !== "outdated-setup") {
+    if (!isRefreshable(view)) {
       continue;
     }
 
@@ -52,6 +57,14 @@ async function refreshOutdated(plan: RefreshPlan): Promise<HarnessId[]> {
   }
 
   return refreshed;
+}
+
+// why: a credential entry exists only to hold this proxy's token, so an old token there is always stale; an absent entry is never created, which keeps Disconnect (developer, 2026-12-14, Retranca SPEC Q1)
+function isRefreshable(view: HarnessView): boolean {
+  const isStaleCredential = view.storage === "credential" && view.state === "outdated-token";
+  const shouldRefresh = view.state === "outdated-setup" || isStaleCredential;
+
+  return shouldRefresh;
 }
 
 // why: every change to keys, providers or routes can change the models a harness is offered

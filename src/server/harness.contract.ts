@@ -1,8 +1,9 @@
 import type { OfferedModel } from "./proxy.models.ts";
+import type { CredentialStore } from "./secret.credentials.ts";
 import type { SecretVault } from "./secret.vault.ts";
 import type { SettingsResult } from "./settings.contract.ts";
 
-type HarnessId = "claude-code" | "codex" | "hermes" | "opencode";
+type HarnessId = "claude-code" | "codex" | "hermes" | "opencode" | "retranca";
 
 type HarnessState =
   | "connected"
@@ -14,6 +15,9 @@ type HarnessState =
 
 type HarnessFile = { file: string; text: string };
 
+// why: most harnesses keep their settings in a file; Retranca reads the token from the Windows Credential Manager and takes no model
+type HarnessStorage = "file" | "credential";
+
 type HarnessView = {
   id: HarnessId;
   name: string;
@@ -22,6 +26,7 @@ type HarnessView = {
   model: string | undefined;
   needsModel: boolean;
   runHint: string | undefined;
+  storage: HarnessStorage;
   detail: string | undefined;
 };
 
@@ -45,6 +50,7 @@ type HarnessPlace = {
   vault: SecretVault;
   platform: NodeJS.Platform;
   environment: Readonly<Record<string, string | undefined>>;
+  credentialStore?: CredentialStore;
 };
 
 const PROVIDER_ID = "flex-patchbay";
@@ -56,6 +62,7 @@ export type {
   HarnessPlace,
   HarnessRequest,
   HarnessState,
+  HarnessStorage,
   HarnessTarget,
   HarnessView,
 };

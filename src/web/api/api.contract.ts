@@ -163,7 +163,9 @@ type CooldownList = { cooldowns: ActiveCooldown[] };
 
 type RestartAccepted = { pid: number; startedAt: string };
 
-type HarnessId = "claude-code" | "codex" | "hermes" | "opencode";
+type HarnessId = "claude-code" | "codex" | "hermes" | "opencode" | "retranca";
+
+type HarnessStorage = "file" | "credential";
 
 type HarnessState =
   | "connected"
@@ -187,6 +189,7 @@ type HarnessView = {
   model?: string;
   needsModel: boolean;
   runHint?: string;
+  storage: HarnessStorage;
   detail?: string;
 };
 
@@ -218,6 +221,7 @@ export type {
   HarnessFile,
   HarnessId,
   HarnessState,
+  HarnessStorage,
   HarnessView,
   KeySource,
   KeyStatus,
