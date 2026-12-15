@@ -3,6 +3,8 @@ import type { ProviderRowView } from "./providers.view.ts";
 
 type ProviderFilter = "free" | "paid" | "all";
 
+type ProviderGroupKey = "free" | "paid" | "custom";
+
 type ProviderGroup = { key: "free" | "paid"; labelKey: TextKey; rows: ProviderRowView[] };
 
 type FilterOption = { filter: ProviderFilter; labelKey: TextKey; count: number };
@@ -45,6 +47,25 @@ function listFilterOptions(rows: readonly ProviderRowView[]): FilterOption[] {
   return options;
 }
 
+// why: a person sees the providers they set up; with none ready yet, the free ones are where to start
+function isProviderGroupOpenAtStart(
+  groupKey: ProviderGroupKey,
+  groupRows: readonly ProviderRowView[],
+  allRows: readonly ProviderRowView[],
+): boolean {
+  const hasReady = countReadyProviders(groupRows) > 0;
+  const isFirstRun = groupKey === "free" && countReadyProviders(allRows) === 0;
+  const isOpen = hasReady || isFirstRun;
+
+  return isOpen;
+}
+
+function countReadyProviders(rows: readonly ProviderRowView[]): number {
+  const count = rows.filter((row) => row.isReady).length;
+
+  return count;
+}
+
 function sortByLabel(rows: readonly ProviderRowView[]): ProviderRowView[] {
   const sorted = [...rows].sort((first, second) =>
     first.label.localeCompare(second.label, undefined, { sensitivity: "base" }),
@@ -65,5 +86,5 @@ function isPaidRow(row: ProviderRowView): boolean {
   return isPaid;
 }
 
-export type { FilterOption, ProviderFilter, ProviderGroup };
-export { groupProviderRows, listFilterOptions };
+export type { FilterOption, ProviderFilter, ProviderGroup, ProviderGroupKey };
+export { countReadyProviders, groupProviderRows, isProviderGroupOpenAtStart, listFilterOptions };

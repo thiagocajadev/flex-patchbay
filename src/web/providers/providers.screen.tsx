@@ -1,11 +1,16 @@
 import { Alert } from "@/components/ui/alert.tsx";
-import { Card } from "@/components/ui/card.tsx";
+import { Disclosure } from "@/components/ui/disclosure.tsx";
 import { useText } from "@/i18n/language.context.tsx";
 import { cn } from "@/lib/ui.classes.ts";
 import { LoadError, LoadingRows, ScreenFrame } from "@/shell/screen.frame.tsx";
 import { CustomProviders } from "./custom-provider.form.tsx";
 import { ProviderRow } from "./provider.row.tsx";
-import type { FilterOption, ProviderFilter } from "./providers.filter.ts";
+import {
+  countReadyProviders,
+  type FilterOption,
+  isProviderGroupOpenAtStart,
+  type ProviderFilter,
+} from "./providers.filter.ts";
 import { useProvidersVM } from "./providers.vm.ts";
 
 function ProvidersScreen({ settingsDirectory }: { settingsDirectory: string | undefined }) {
@@ -42,18 +47,23 @@ function ProvidersScreen({ settingsDirectory }: { settingsDirectory: string | un
         onChoose={viewModel.chooseFilter}
       />
       {viewModel.groups.map((group) => (
-        <section
-          key={group.key}
-          aria-labelledby={`providers-${group.key}`}
-          className="flex flex-col gap-2"
-        >
-          <h2
-            id={`providers-${group.key}`}
-            className="text-xs font-medium uppercase tracking-wide text-muted-foreground"
+        <section key={group.key} aria-labelledby={`providers-${group.key}`}>
+          <Disclosure
+            isOpenAtStart={isProviderGroupOpenAtStart(group.key, group.rows, viewModel.rows)}
+            summary={
+              <>
+                <h2 id={`providers-${group.key}`} className="text-base font-semibold">
+                  {text(group.labelKey)}
+                </h2>
+                <span className="ml-auto text-xs text-muted-foreground">
+                  {text("providers.groupReady", {
+                    ready: countReadyProviders(group.rows),
+                    total: group.rows.length,
+                  })}
+                </span>
+              </>
+            }
           >
-            {text(group.labelKey)}
-          </h2>
-          <Card>
             <ul className="flex flex-col divide-y divide-border">
               {group.rows.map((row) => (
                 <ProviderRow
@@ -70,11 +80,12 @@ function ProvidersScreen({ settingsDirectory }: { settingsDirectory: string | un
                 />
               ))}
             </ul>
-          </Card>
+          </Disclosure>
         </section>
       ))}
       <CustomProviders
         rows={viewModel.customRows}
+        isOpenAtStart={isProviderGroupOpenAtStart("custom", viewModel.customRows, viewModel.rows)}
         takenIds={viewModel.rows.map((row) => row.id)}
         overrides={viewModel.overrides}
         applyPage={viewModel.applyPage}

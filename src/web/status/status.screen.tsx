@@ -11,13 +11,14 @@ import { settingsApi } from "@/api/settings.service.ts";
 import { Alert } from "@/components/ui/alert.tsx";
 import { Badge } from "@/components/ui/badge.tsx";
 import { Card } from "@/components/ui/card.tsx";
+import { Disclosure } from "@/components/ui/disclosure.tsx";
 import { Switch } from "@/components/ui/switch.tsx";
 import { useText } from "@/i18n/language.context.tsx";
 import type { TextKey } from "@/i18n/text.en.ts";
 import { LoadError, LoadingRows, ProblemAlert, ScreenFrame } from "@/shell/screen.frame.tsx";
 import { CooldownSection } from "./status.cooldowns.tsx";
-import { RestartRow } from "./status.restart.tsx";
-import { UpdateRows } from "./status.update.tsx";
+import { RestartControl, RestartForegroundNote } from "./status.restart.tsx";
+import { UpdateRows, UpdateSwitches } from "./status.update.tsx";
 import {
   type AutostartView,
   buildRequestRows,
@@ -150,31 +151,44 @@ function ServiceSection() {
             <ServiceFact label={text("status.serviceProcess")} value={service.pid} />
             <ServiceFact label={text("status.serviceSince")} value={service.since} />
           </dl>
+          <RestartControl facts={facts} />
         </div>
-        <SystemSwitchRow
-          id="autostart"
-          label="status.autostart"
-          hint="status.autostartHint"
-          unknownHint="status.autostartUnknown"
-          view={service.autostart}
-          isBusy={autostartChange.isRunning}
-          onChange={(isOn) => void switchEntry("autostart", autostartChange.start(isOn))}
-        />
-        <SystemSwitchRow
-          id="shortcut"
-          label="status.shortcut"
-          hint={describeShortcutPlace(navigator.userAgent)}
-          unknownHint="status.shortcutUnknown"
-          view={service.shortcut}
-          isBusy={shortcutChange.isRunning}
-          onChange={(isOn) => void switchEntry("shortcut", shortcutChange.start(isOn))}
-        />
-        <RestartRow facts={facts} />
         <UpdateRows facts={facts} onChange={server.replace} />
-        <p className="px-4 py-3 text-xs text-muted-foreground">
-          {text("status.stopHint")}{" "}
-          <code className="font-mono text-foreground">flex-patchbay stop</code>
-        </p>
+        <Disclosure
+          frame="inset"
+          summary={
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="text-sm font-medium">{text("status.options")}</span>
+              <span className="text-xs text-muted-foreground">{text("status.optionsHint")}</span>
+            </span>
+          }
+          bodyClassName="flex flex-col divide-y divide-border"
+        >
+          <SystemSwitchRow
+            id="autostart"
+            label="status.autostart"
+            hint="status.autostartHint"
+            unknownHint="status.autostartUnknown"
+            view={service.autostart}
+            isBusy={autostartChange.isRunning}
+            onChange={(isOn) => void switchEntry("autostart", autostartChange.start(isOn))}
+          />
+          <SystemSwitchRow
+            id="shortcut"
+            label="status.shortcut"
+            hint={describeShortcutPlace(navigator.userAgent)}
+            unknownHint="status.shortcutUnknown"
+            view={service.shortcut}
+            isBusy={shortcutChange.isRunning}
+            onChange={(isOn) => void switchEntry("shortcut", shortcutChange.start(isOn))}
+          />
+          <UpdateSwitches facts={facts} onChange={server.replace} />
+          <RestartForegroundNote facts={facts} />
+          <p className="px-4 py-3 text-xs text-muted-foreground">
+            {text("status.stopHint")}{" "}
+            <code className="font-mono text-foreground">flex-patchbay stop</code>
+          </p>
+        </Disclosure>
       </Card>
       {failure === undefined ? null : (
         <ProblemAlert problem={failure.problem} title={text("state.saveFailed")} />

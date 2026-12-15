@@ -43,6 +43,8 @@ const TEXT_PT_BR: Record<TextKey, string> = {
   "providers.filterFree": "Gratuitos",
   "providers.filterPaid": "Pagos",
   "providers.filterAll": "Todos",
+  "providers.groupNone": "Nenhum ainda",
+  "providers.groupReady": "{ready} de {total} prontos",
   "providers.groupFree": "Plano gratuito",
   "providers.groupPaid": "Pagos",
   "providers.tierPaid": "Pago",
@@ -291,6 +293,8 @@ const TEXT_PT_BR: Record<TextKey, string> = {
   "offer.create": "Criar atalhos",
   "offer.later": "Agora não",
   "offer.close": "Fechar",
+  "status.optionsHint": "Iniciar com o sistema, atalho do app e verificação de atualizações",
+  "status.options": "Opções",
   "status.stopHint": "Para parar o proxy, rode",
   "status.restart": "Reiniciar",
   "status.restartHint":

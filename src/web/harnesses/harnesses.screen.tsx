@@ -6,12 +6,19 @@ import { Alert } from "@/components/ui/alert.tsx";
 import { Badge } from "@/components/ui/badge.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Card } from "@/components/ui/card.tsx";
+import { Disclosure } from "@/components/ui/disclosure.tsx";
 import { Label } from "@/components/ui/label.tsx";
 import { Select } from "@/components/ui/select.tsx";
 import { Skeleton } from "@/components/ui/skeleton.tsx";
 import { useText } from "@/i18n/language.context.tsx";
 import { LoadError, LoadingRows, ProblemAlert, ScreenFrame } from "@/shell/screen.frame.tsx";
-import { DONE_TEXTS, groupModelChoices, STATE_LABELS, STATE_TONES } from "./harnesses.view.ts";
+import {
+  DONE_TEXTS,
+  groupModelChoices,
+  isHarnessOpenAtStart,
+  STATE_LABELS,
+  STATE_TONES,
+} from "./harnesses.view.ts";
 import {
   type HarnessFeedback,
   useAccessTokenVM,
@@ -27,7 +34,7 @@ function HarnessesScreen() {
   ) : viewModel.error !== undefined ? (
     <LoadError problem={viewModel.error} onRetry={viewModel.reload} />
   ) : (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-3">
       <AccessTokenCard />
       {viewModel.views.map((view) => (
         <HarnessCard
@@ -64,7 +71,7 @@ function AccessTokenCard() {
   }
 
   const card = (
-    <Card className="flex flex-wrap items-center justify-between gap-3 p-5">
+    <Card className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
       <div className="flex min-w-0 flex-col gap-1">
         <h2 className="text-base font-semibold">{text("harnesses.tokenTitle")}</h2>
         <p className="text-sm text-muted-foreground">{text("harnesses.tokenHelp")}</p>
@@ -104,13 +111,25 @@ function HarnessCard({ view, choices, replaceView }: HarnessCardProps) {
   const isElsewhere = isCredential && view.state === "other-address";
   const result = (
     <section aria-labelledby={titleId}>
-      <Card className="flex flex-col gap-5 p-5">
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id={titleId} className="text-base font-semibold">
-            {view.name}
-          </h2>
-          <Badge tone={STATE_TONES[view.state]}>{text(STATE_LABELS[view.state])}</Badge>
-        </header>
+      <Disclosure
+        isOpenAtStart={isHarnessOpenAtStart(view)}
+        bodyClassName="flex flex-col gap-4 p-4"
+        summary={
+          <>
+            <h2 id={titleId} className="text-base font-semibold">
+              {view.name}
+            </h2>
+            {view.model === undefined ? null : (
+              <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
+                {view.model}
+              </span>
+            )}
+            <Badge className="ml-auto" tone={STATE_TONES[view.state]}>
+              {text(STATE_LABELS[view.state])}
+            </Badge>
+          </>
+        }
+      >
         <dl className="flex flex-col gap-1">
           <dt className="text-xs text-muted-foreground">
             {text(isCredential ? "harnesses.storedIn" : "harnesses.file")}
@@ -214,7 +233,7 @@ function HarnessCard({ view, choices, replaceView }: HarnessCardProps) {
           name={view.name}
           isCredential={isCredential}
         />
-      </Card>
+      </Disclosure>
     </section>
   );
 

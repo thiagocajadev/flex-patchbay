@@ -10,12 +10,14 @@ import type { Language, TextParams } from "@/i18n/text.format.ts";
 
 type UpdateSummary = { key: TextKey; params: TextParams };
 
+type UpdateSwitchId = "automatic" | "check";
+
 type UpdateView = {
   summary: UpdateSummary;
   checked: string | undefined;
   target: string | undefined;
   canUpdate: boolean;
-  canSwitch: boolean;
+  switches: readonly UpdateSwitchId[];
   isWorking: boolean;
   installCommand: string | undefined;
   releaseNotesUrl: string | undefined;
@@ -56,6 +58,9 @@ const AVAILABLE_KEYS: Readonly<Partial<Record<UpdateReason, TextKey>>> = {
   provenance: "update.availableUnverified",
 };
 const WORKING_STATES: ReadonlySet<UpdateFacts["state"]> = new Set(["waiting", "installing"]);
+// why: an install that cannot update itself (npm link, a checkout, npx, --foreground) would show the automatic switch locked off with no reason beside it
+const SELF_UPDATING_SWITCHES: readonly UpdateSwitchId[] = ["automatic", "check"];
+const CHECK_ONLY_SWITCHES: readonly UpdateSwitchId[] = ["check"];
 // why: the latest known version can be older than this one (a checkout ahead of npm), so the notes link shows only while a newer version is in play
 const NO_NEWS_STATES: ReadonlySet<UpdateFacts["state"]> = new Set(["current", "unavailable"]);
 const PROVENANCE_KEYS: Readonly<Record<ProvenanceVerdict, TextKey>> = {
@@ -81,7 +86,7 @@ function buildUpdateView(update: UpdateFacts, language: Language, nowMs: number)
         : new Date(update.checkedAt).toLocaleString(language, CHECKED_FORMAT),
     target,
     canUpdate,
-    canSwitch: update.state !== "unavailable",
+    switches: update.state === "unavailable" ? CHECK_ONLY_SWITCHES : SELF_UPDATING_SWITCHES,
     isWorking: WORKING_STATES.has(update.state) && !isSoaking,
     installCommand: update.reason === "not-global" ? INSTALL_COMMAND : undefined,
     releaseNotesUrl: isNewsInPlay ? `${RELEASES_URL}${target}` : undefined,
@@ -222,5 +227,12 @@ function judgeAnsweringProxy(watch: UpdateWatch, facts: ServerFacts): UpdateJudg
   return judgment;
 }
 
-export type { StoppedNotice, UpdateJudgment, UpdateSummary, UpdateView, UpdateWatch };
+export type {
+  StoppedNotice,
+  UpdateJudgment,
+  UpdateSummary,
+  UpdateSwitchId,
+  UpdateView,
+  UpdateWatch,
+};
 export { buildUpdateView, judgeUpdateAnswer };

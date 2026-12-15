@@ -57,11 +57,23 @@ function UpdateRows({ facts, onChange }: UpdateRowsProps) {
     <>
       <StoppedNoticeRow facts={facts} update={update} onChange={onChange} />
       <UpdateNowRow facts={facts} update={update} pid={facts.pid} />
-      <UpdateSwitchRows facts={facts} update={update} onChange={onChange} />
     </>
   );
 
   return view;
+}
+
+// why: the switches live in the folded options, apart from the update row that stays in view
+function UpdateSwitches({ facts, onChange }: UpdateRowsProps) {
+  const update = facts.update;
+
+  if (update === undefined) {
+    return null;
+  }
+
+  const switches = <UpdateSwitchRows facts={facts} update={update} onChange={onChange} />;
+
+  return switches;
 }
 
 type StoppedNoticeRowProps = {
@@ -315,10 +327,10 @@ type UpdateSwitchRowsProps = {
 };
 
 function UpdateSwitchRows({ facts, update, onChange }: UpdateSwitchRowsProps) {
-  const { text } = useText();
+  const { text, language } = useText();
+  const { switches } = buildUpdateView(update, language, Date.now());
   const save = useAction(settingsApi.saveUpdateChoices);
   const [problem, setProblem] = useState<ApiProblem | undefined>(undefined);
-  const isDisabled = save.isRunning || update.state === "unavailable";
   const change = async (choice: UpdateChoiceChange) => {
     const saved = await save.start(choice);
 
@@ -332,15 +344,17 @@ function UpdateSwitchRows({ facts, update, onChange }: UpdateSwitchRowsProps) {
   };
   const view = (
     <>
-      <UpdateSwitch
-        id="update-automatic"
-        label="update.automatic"
-        hint="update.automaticHint"
-        hintParams={{ hours: update.soakHours }}
-        isOn={update.isAutomatic}
-        isDisabled={isDisabled}
-        onChange={(isOn) => void change({ automatic: isOn })}
-      />
+      {switches.includes("automatic") ? (
+        <UpdateSwitch
+          id="update-automatic"
+          label="update.automatic"
+          hint="update.automaticHint"
+          hintParams={{ hours: update.soakHours }}
+          isOn={update.isAutomatic}
+          isDisabled={save.isRunning}
+          onChange={(isOn) => void change({ automatic: isOn })}
+        />
+      ) : null}
       <UpdateSwitch
         id="update-check"
         label="update.check"
@@ -396,4 +410,4 @@ function UpdateSwitch(props: UpdateSwitchProps) {
   return view;
 }
 
-export { UpdateRows };
+export { UpdateRows, UpdateSwitches };

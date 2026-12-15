@@ -8,6 +8,13 @@ This file records the notable changes to flex-patchbay, newest first. The format
 
 ### Fixed
 
+## [0.20.1] - 2026-12-15
+
+### Fixed
+
+- **Automatic updates** on **Status** no longer sits switched off and grayed out with no reason beside it. A proxy that cannot install a new version by itself (an `npm link` checkout, a checkout, an `npx` run, or one started with `--foreground`) now leaves the switch out, and the **Updates** row above says why. A global install shows it as before.
+- The settings page shows less at once. On **Status**, the **Proxy** card keeps its header, with **Restart** beside the version and process, and the **Updates** row in view. **Start with the system**, **App shortcut**, the update switches and the stop command fold into **Options**. On **Harnesses**, each harness folds to one line with its name, model and state, and a harness whose state needs attention starts open. On **Providers**, the free, paid and custom groups fold, each with how many of its providers are ready. A group with a ready provider starts open, and on a fresh install only the free group does. Each section stays as you left it while the page refreshes.
+
 ## [0.20.0] - 2026-12-15
 
 ### Added

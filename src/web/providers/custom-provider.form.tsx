@@ -2,18 +2,20 @@ import { Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import type { SettingsPage } from "@/api/api.contract.ts";
 import { Button } from "@/components/ui/button.tsx";
-import { Card } from "@/components/ui/card.tsx";
+import { Disclosure } from "@/components/ui/disclosure.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { Label } from "@/components/ui/label.tsx";
 import { Select } from "@/components/ui/select.tsx";
 import { useText } from "@/i18n/language.context.tsx";
 import type { TextKey } from "@/i18n/text.en.ts";
 import { ProblemAlert } from "@/shell/screen.frame.tsx";
+import { countReadyProviders } from "./providers.filter.ts";
 import type { CustomProviderForm, ProviderRowView } from "./providers.view.ts";
 import { useCustomProviderVM } from "./providers.vm.ts";
 
 type CustomProvidersProps = {
   rows: ProviderRowView[];
+  isOpenAtStart: boolean;
   takenIds: readonly string[];
   overrides: SettingsPage["overrides"];
   applyPage: (page: SettingsPage) => void;
@@ -36,7 +38,8 @@ const FIELD_HELP: Partial<Record<keyof CustomProviderForm, TextKey>> = {
   models: "providers.fieldModelsHelp",
 };
 
-function CustomProviders({ rows, takenIds, overrides, applyPage }: CustomProvidersProps) {
+function CustomProviders(props: CustomProvidersProps) {
+  const { rows, takenIds, overrides, applyPage } = props;
   const { text } = useText();
   const viewModel = useCustomProviderVM(overrides, takenIds, applyPage);
   const list =
@@ -64,26 +67,41 @@ function CustomProviders({ rows, takenIds, overrides, applyPage }: CustomProvide
       </ul>
     );
   const view = (
-    <section className="flex flex-col gap-4" aria-labelledby="custom-providers-title">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h2 id="custom-providers-title" className="text-base font-semibold">
-            {text("providers.customTitle")}
-          </h2>
+    <section aria-labelledby="custom-providers-title">
+      <Disclosure
+        isOpenAtStart={props.isOpenAtStart}
+        bodyClassName="flex flex-col gap-4 p-4"
+        summary={
+          <>
+            <h2 id="custom-providers-title" className="text-base font-semibold">
+              {text("providers.customTitle")}
+            </h2>
+            <span className="ml-auto text-xs text-muted-foreground">
+              {rows.length === 0
+                ? text("providers.groupNone")
+                : text("providers.groupReady", {
+                    ready: countReadyProviders(rows),
+                    total: rows.length,
+                  })}
+            </span>
+          </>
+        }
+      >
+        <div className="flex flex-wrap items-end justify-between gap-3">
           <p className="text-muted-foreground">{text("providers.customDescription")}</p>
+          {viewModel.isOpen ? null : (
+            <Button onClick={viewModel.open}>
+              <Plus aria-hidden />
+              {text("providers.customAdd")}
+            </Button>
+          )}
         </div>
-        {viewModel.isOpen ? null : (
-          <Button onClick={viewModel.open}>
-            <Plus aria-hidden />
-            {text("providers.customAdd")}
-          </Button>
-        )}
-      </div>
-      {list}
-      {viewModel.feedback?.kind === "problem" ? (
-        <ProblemAlert problem={viewModel.feedback.problem} title={text("state.saveFailed")} />
-      ) : null}
-      {viewModel.isOpen ? <CustomProviderFields viewModel={viewModel} /> : null}
+        {list}
+        {viewModel.feedback?.kind === "problem" ? (
+          <ProblemAlert problem={viewModel.feedback.problem} title={text("state.saveFailed")} />
+        ) : null}
+        {viewModel.isOpen ? <CustomProviderFields viewModel={viewModel} /> : null}
+      </Disclosure>
     </section>
   );
 
@@ -144,7 +162,7 @@ function CustomProviderFields({
     />
   );
   const view = (
-    <Card className="p-4">
+    <div className="rounded-md border border-border bg-muted/60 p-4">
       <form
         className="flex flex-col gap-4"
         onSubmit={(event) => {
@@ -201,7 +219,7 @@ function CustomProviderFields({
           </Button>
         </div>
       </form>
-    </Card>
+    </div>
   );
 
   return view;

@@ -38,6 +38,15 @@ const STATE_TONES: Readonly<Record<HarnessState, NonNullable<BadgeProps["tone"]>
   unreadable: "destructive",
 };
 
+const CALM_TONES: ReadonlySet<NonNullable<BadgeProps["tone"]>> = new Set(["success", "neutral"]);
+
+// why: a folded card hides its warning, so a harness whose badge asks for attention starts open
+function isHarnessOpenAtStart(view: HarnessView): boolean {
+  const isOpen = view.detail !== undefined || !CALM_TONES.has(STATE_TONES[view.state]);
+
+  return isOpen;
+}
+
 // why: the server offers the names it can route in the Any model order; the page groups them by heading, keeps that order inside each one, and puts first the heading whose model comes first, so paid models placed first in the queue lead
 function groupModelChoices(models: readonly OfferedModel[]): ModelGroup[] {
   const isRouteModel = (model: OfferedModel): boolean =>
@@ -74,4 +83,12 @@ function maskToken(token: string): string {
 }
 
 export type { ModelGroup };
-export { chooseInitialModel, DONE_TEXTS, groupModelChoices, maskToken, STATE_LABELS, STATE_TONES };
+export {
+  chooseInitialModel,
+  DONE_TEXTS,
+  groupModelChoices,
+  isHarnessOpenAtStart,
+  maskToken,
+  STATE_LABELS,
+  STATE_TONES,
+};

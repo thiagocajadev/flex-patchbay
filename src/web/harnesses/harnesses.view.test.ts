@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { HarnessView, OfferedModel } from "@/api/api.contract.ts";
-import { chooseInitialModel, groupModelChoices, maskToken } from "./harnesses.view.ts";
+import {
+  chooseInitialModel,
+  groupModelChoices,
+  isHarnessOpenAtStart,
+  maskToken,
+} from "./harnesses.view.ts";
 
 const VIEW: HarnessView = {
   id: "codex",
@@ -87,5 +92,21 @@ describe("maskToken", () => {
     const actual = maskToken("abcdefghijklmnop");
 
     expect(actual).toBe("••••mnop");
+  });
+});
+
+describe("isHarnessOpenAtStart", () => {
+  it("opens a harness that needs attention and folds the rest", () => {
+    const actualFolded = (["connected", "not-connected"] as const).map((state) =>
+      isHarnessOpenAtStart({ ...VIEW, state }),
+    );
+    const actualOpen = (
+      ["outdated-token", "outdated-setup", "other-address", "unreadable"] as const
+    ).map((state) => isHarnessOpenAtStart({ ...VIEW, state }));
+    const actualWithDetail = isHarnessOpenAtStart({ ...VIEW, detail: "the file is not JSON" });
+
+    expect(actualFolded).toEqual([false, false]);
+    expect(actualOpen).toEqual([true, true, true, true]);
+    expect(actualWithDetail).toBe(true);
   });
 });

@@ -19,8 +19,8 @@ const RESTART_POLL_MS = 500;
 // why: any status but 0, which ProblemAlert reads as "the server is not answering"
 const RESTART_PROBLEM_STATUS = 503;
 
-// why: a terminal run belongs to its terminal, so only a background proxy offers the button (SPEC)
-function RestartRow({ facts }: { facts: ServerFacts }) {
+// why: a terminal run belongs to its terminal, so only a background proxy offers the button (SPEC); it sits in the card's header row, and its hint and problem wrap onto their own line
+function RestartControl({ facts }: { facts: ServerFacts }) {
   const { text } = useText();
   const restart = useProxyRestart();
   const confirmRef = useRef<HTMLButtonElement>(null);
@@ -35,64 +35,73 @@ function RestartRow({ facts }: { facts: ServerFacts }) {
   }, [isConfirming]);
 
   if (facts.mode !== "service") {
-    const terminalHint = (
-      <p className="px-4 py-3 text-xs text-muted-foreground">{text("status.restartForeground")}</p>
-    );
-
-    return terminalHint;
+    return null;
   }
 
   const problem = describeRestartProblem(state, facts.settingsDirectory, text);
   const view = (
-    <div className="flex flex-col gap-3 px-4 py-3">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex min-w-0 flex-col gap-1">
-          <span className="text-sm font-medium">{text("status.restart")}</span>
-          <span id="restart-hint" className="text-xs text-muted-foreground">
-            {text("status.restartHint")}
-          </span>
-        </div>
-        {isConfirming ? (
-          <div className="flex items-center gap-2">
-            <Button variant="ghost" size="small" onClick={restart.cancel}>
-              {text("status.restartCancel")}
-            </Button>
-            <Button
-              ref={confirmRef}
-              variant="primary"
-              size="small"
-              aria-describedby="restart-hint"
-              onClick={() => void restart.confirm()}
-            >
-              <RotateCw aria-hidden />
-              {text("status.restartConfirm")}
-            </Button>
-          </div>
-        ) : (
-          <Button
-            size="small"
-            disabled={isRestarting}
-            aria-describedby="restart-hint"
-            onClick={restart.ask}
-          >
-            <RotateCw
-              aria-hidden
-              className={isRestarting ? "motion-safe:animate-spin" : undefined}
-            />
-            {text(isRestarting ? "status.restarting" : "status.restart")}
+    <>
+      {isConfirming ? (
+        <div className="ml-auto flex items-center gap-2">
+          <Button variant="ghost" size="small" onClick={restart.cancel}>
+            {text("status.restartCancel")}
           </Button>
-        )}
-      </div>
+          <Button
+            ref={confirmRef}
+            variant="primary"
+            size="small"
+            aria-describedby="restart-hint"
+            onClick={() => void restart.confirm()}
+          >
+            <RotateCw aria-hidden />
+            {text("status.restartConfirm")}
+          </Button>
+        </div>
+      ) : (
+        <Button
+          className="ml-auto"
+          size="small"
+          disabled={isRestarting}
+          title={text("status.restartHint")}
+          aria-describedby="restart-hint"
+          onClick={restart.ask}
+        >
+          <RotateCw aria-hidden className={isRestarting ? "motion-safe:animate-spin" : undefined} />
+          {text(isRestarting ? "status.restarting" : "status.restart")}
+        </Button>
+      )}
+      <span
+        id="restart-hint"
+        className={isConfirming ? "basis-full text-right text-xs text-muted-foreground" : "sr-only"}
+      >
+        {text("status.restartHint")}
+      </span>
       <span role="status" className="sr-only">
         {isRestarting ? text("status.restarting") : ""}
       </span>
       {problem === undefined ? null : (
-        <ProblemAlert problem={problem} title={text("status.restartFailed")} />
+        <div className="basis-full">
+          <ProblemAlert problem={problem} title={text("status.restartFailed")} />
+        </div>
       )}
-    </div>
+    </>
   );
 
   return view;
+}
+
+function RestartForegroundNote({ facts }: { facts: ServerFacts }) {
+  const { text } = useText();
+
+  if (facts.mode === "service") {
+    return null;
+  }
+
+  const note = (
+    <p className="px-4 py-3 text-xs text-muted-foreground">{text("status.restartForeground")}</p>
+  );
+
+  return note;
 }
 
 function describeRestartProblem(
@@ -173,4 +182,4 @@ function useProxyRestart() {
   return restart;
 }
 
-export { RestartRow };
+export { RestartControl, RestartForegroundNote };

@@ -42,6 +42,8 @@ const TEXT_EN = {
   "providers.filterFree": "Free",
   "providers.filterPaid": "Paid",
   "providers.filterAll": "All",
+  "providers.groupNone": "None yet",
+  "providers.groupReady": "{ready} of {total} ready",
   "providers.groupFree": "Free tier",
   "providers.groupPaid": "Paid",
   "providers.tierPaid": "Paid",
@@ -289,6 +291,8 @@ const TEXT_EN = {
   "offer.create": "Create shortcuts",
   "offer.later": "Not now",
   "offer.close": "Close",
+  "status.optionsHint": "Start with the system, app shortcut and update checks",
+  "status.options": "Options",
   "status.stopHint": "To stop the proxy, run",
   "status.restart": "Restart",
   "status.restartHint":

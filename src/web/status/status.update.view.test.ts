@@ -113,7 +113,7 @@ describe("buildUpdateView", () => {
     expect(actual.canUpdate).toBe(expectedCanUpdate);
   });
 
-  it("gives the install command when the install is not global, and locks the switches", () => {
+  it("gives the install command when the install is not global, and offers only the check switch", () => {
     const actual = buildUpdateView(
       { ...BASE, state: "unavailable", reason: "not-global" },
       "en",
@@ -121,7 +121,25 @@ describe("buildUpdateView", () => {
     );
 
     expect(actual.installCommand).toBe("npm i -g flex-patchbay");
-    expect(actual.canSwitch).toBe(false);
+    expect(actual.switches).toEqual(["check"]);
+  });
+
+  it("offers no automatic switch when the install cannot update itself", () => {
+    const actualLinked = buildUpdateView(
+      { ...BASE, state: "unavailable", reason: "linked" },
+      "en",
+      NOW_MS,
+    );
+    const actualForeground = buildUpdateView(
+      { ...BASE, state: "unavailable", reason: "foreground" },
+      "en",
+      NOW_MS,
+    );
+    const actualGlobal = buildUpdateView(BASE, "en", NOW_MS);
+
+    expect(actualLinked.switches).toEqual(["check"]);
+    expect(actualForeground.switches).toEqual(["check"]);
+    expect(actualGlobal.switches).toEqual(["automatic", "check"]);
   });
 
   it("links release notes only while a newer version is in play", () => {
